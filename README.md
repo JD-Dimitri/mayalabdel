@@ -1,7 +1,7 @@
 # Maya l'abdel® — Luxury Honey
 
 Site vitrine multilingue de **Maya l'abdel®**, miels d'exception de l'île de la Réunion.
-Production : [mayalabdel.com](https://mayalabdel.com)
+Production : [www.mayalabdel.com](https://www.mayalabdel.com)
 
 *[English version below](#english)*
 
