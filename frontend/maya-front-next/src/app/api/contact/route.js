@@ -146,7 +146,8 @@ export async function POST(request) {
   const id        = generateId();
   const baseUrl   = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
   const fields    = { id, lang, profil, nom, prenom, email, contexte, message };
-  const recipient = process.env.CONTACT_EMAIL || "contact@mayalabdel.com";
+  // Adresse publique : contact@mayalabdel.com — livraison réelle dans la boîte Gmail
+  const recipient = process.env.CONTACT_EMAIL || "mayalabdel@gmail.com";
   // Sujet ASCII-safe : pas de ® pour éviter les caractères bizarres dans Outlook
   const subject   = `[Maya l'abdel] Correspondance de ${prenom} ${nom}`;
 

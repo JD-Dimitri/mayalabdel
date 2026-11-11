@@ -471,7 +471,7 @@ export const translations = {
         { h3: "Responsabilité", blocks: [
           { p: "Bien que chaque page soit régulièrement mise à jour, le site peut contenir des inexactitudes, omissions ou informations périmées." },
           { p: "Coco des îles distribution décline toute responsabilité quant aux contenus obsolètes et ne garantit ni l'exactitude ni l'exhaustivité des informations." },
-          { p: "Si vous constatez une erreur, merci de nous contacter par email à : mayalabdel@gmail.com" },
+          { p: "Si vous constatez une erreur, merci de nous contacter par email à : contact@mayalabdel.com" },
         ]},
         { h3: "Copyright et propriété intellectuelle", blocks: [
           { p: "L'ensemble des données, images, graphismes et contenus présents sur ce site sont la propriété de Coco des îles distribution, issus de banques d'images libres de droits ou mentionnant leurs sources." },
@@ -489,7 +489,7 @@ export const translations = {
           { h4: "3) Droit d'accès et de rectification" },
           { p: "Conformément à la loi « Informatique et Libertés » du 6 janvier 1978, l'utilisateur dispose d'un droit d'accès, d'opposition et de rectification des données le concernant." },
           { p: "Ce droit peut être exercé :" },
-          { list: ["par courrier : 79 avenue Leconte de Lisle, 97490 Sainte-Clotilde, Île de la Réunion", "par email : mayalabdel@gmail.com"] },
+          { list: ["par courrier : 79 avenue Leconte de Lisle, 97490 Sainte-Clotilde, Île de la Réunion", "par email : contact@mayalabdel.com"] },
         ]},
         { h3: "Règles de confidentialité", blocks: [
           { p: "Les informations personnelles collectées sur le site www.mayalabdel.com sont strictement confidentielles et ne sont jamais vendues ni cédées à des tiers." },
@@ -1047,7 +1047,7 @@ export const translations = {
         { h3: "Liability", blocks: [
           { p: "Although each page is regularly updated, the site may contain inaccuracies, omissions or outdated information." },
           { p: "Coco des îles distribution disclaims all liability regarding outdated content and does not guarantee the accuracy or completeness of the information." },
-          { p: "If you notice an error, please contact us by email at: mayalabdel@gmail.com" },
+          { p: "If you notice an error, please contact us by email at: contact@mayalabdel.com" },
         ]},
         { h3: "Copyright and Intellectual Property", blocks: [
           { p: "All data, images, graphics and content present on this site are the property of Coco des îles distribution, sourced from royalty-free image banks or mentioning their sources." },
@@ -1065,7 +1065,7 @@ export const translations = {
           { h4: "3) Right of Access and Rectification" },
           { p: "In accordance with the French \"Informatique et Libertés\" Act of 6 January 1978, the user has a right of access, objection and rectification regarding the data concerning them." },
           { p: "This right may be exercised:" },
-          { list: ["by mail: 79 avenue Leconte de Lisle, 97490 Sainte-Clotilde, Réunion Island", "by email: mayalabdel@gmail.com"] },
+          { list: ["by mail: 79 avenue Leconte de Lisle, 97490 Sainte-Clotilde, Réunion Island", "by email: contact@mayalabdel.com"] },
         ]},
         { h3: "Privacy Rules", blocks: [
           { p: "Personal information collected on the website www.mayalabdel.com is strictly confidential and is never sold or transferred to third parties." },
@@ -1623,7 +1623,7 @@ export const translations = {
         { h3: "المسؤولية", blocks: [
           { p: "على الرغم من التحديث المنتظم لكل صفحة، قد يحتوي الموقع على معلومات غير دقيقة أو ناقصة أو قديمة." },
           { p: "تخلي شركة Coco des îles distribution مسؤوليتها عن أي محتوى قديم ولا تضمن دقة أو اكتمال المعلومات." },
-          { p: "إذا لاحظتم وجود خطأ، يرجى التواصل معنا عبر البريد الإلكتروني: mayalabdel@gmail.com" },
+          { p: "إذا لاحظتم وجود خطأ، يرجى التواصل معنا عبر البريد الإلكتروني: contact@mayalabdel.com" },
         ]},
         { h3: "حقوق النشر والملكية الفكرية", blocks: [
           { p: "جميع البيانات والصور والرسومات والمحتويات الموجودة على هذا الموقع هي ملك لشركة Coco des îles distribution، وهي مستمدة من بنوك صور خالية من حقوق الملكية أو مع ذكر مصادرها." },
@@ -1641,7 +1641,7 @@ export const translations = {
           { h4: "3) حق الوصول والتصحيح" },
           { p: "وفقاً لقانون «المعلوماتية والحريات» الصادر في 6 يناير 1978، يتمتع المستخدم بحق الوصول إلى بياناته والاعتراض عليها وتصحيحها." },
           { p: "يمكن ممارسة هذا الحق:" },
-          { list: ["عبر البريد: 79 avenue Leconte de Lisle، 97490 Sainte-Clotilde، جزيرة لا ريونيون", "عبر البريد الإلكتروني: mayalabdel@gmail.com"] },
+          { list: ["عبر البريد: 79 avenue Leconte de Lisle، 97490 Sainte-Clotilde، جزيرة لا ريونيون", "عبر البريد الإلكتروني: contact@mayalabdel.com"] },
         ]},
         { h3: "قواعد السرية", blocks: [
           { p: "المعلومات الشخصية المجمَّعة على موقع www.mayalabdel.com سرية للغاية ولا تُباع أو تُحال أبداً إلى أطراف ثالثة." },
@@ -2196,7 +2196,7 @@ export const translations = {
         { h3: "责任", blocks: [
           { p: "尽管每个页面均定期更新，网站仍可能包含不准确、遗漏或过时的信息。" },
           { p: "Coco des îles distribution对任何过时内容不承担责任，并不保证信息的准确性或完整性。" },
-          { p: "如发现错误，请通过以下邮箱与我们联系：mayalabdel@gmail.com" },
+          { p: "如发现错误，请通过以下邮箱与我们联系：contact@mayalabdel.com" },
         ]},
         { h3: "版权与知识产权", blocks: [
           { p: "本网站上的所有数据、图像、图形及内容均为Coco des îles distribution所有，来源于免版税图库或已注明出处。" },
@@ -2214,7 +2214,7 @@ export const translations = {
           { h4: "3) 访问权与更正权" },
           { p: "根据1978年1月6日法国《信息与自由法》，用户对其相关数据享有访问权、反对权及更正权。" },
           { p: "该权利可通过以下方式行使：" },
-          { list: ["邮寄：79 avenue Leconte de Lisle, 97490 Sainte-Clotilde，留尼汪岛", "电子邮箱：mayalabdel@gmail.com"] },
+          { list: ["邮寄：79 avenue Leconte de Lisle, 97490 Sainte-Clotilde，留尼汪岛", "电子邮箱：contact@mayalabdel.com"] },
         ]},
         { h3: "保密规则", blocks: [
           { p: "在网站www.mayalabdel.com上收集的个人信息严格保密，绝不出售或转让给第三方。" },
@@ -2772,7 +2772,7 @@ export const translations = {
         { h3: "責任", blocks: [
           { p: "各ページは定期的に更新されていますが、本サイトには不正確な情報、記載漏れ、または古い情報が含まれる場合があります。" },
           { p: "Coco des îles distributionは、古いコンテンツに関する一切の責任を負わず、情報の正確性または完全性を保証するものではありません。" },
-          { p: "誤りにお気づきの場合は、以下のメールアドレスまでご連絡ください：mayalabdel@gmail.com" },
+          { p: "誤りにお気づきの場合は、以下のメールアドレスまでご連絡ください：contact@mayalabdel.com" },
         ]},
         { h3: "著作権および知的財産", blocks: [
           { p: "本サイトに掲載されているすべてのデータ、画像、グラフィック、コンテンツは、Coco des îles distributionの所有物であり、ロイヤリティフリーの画像バンクから取得されたもの、または出典が明記されたものです。" },
@@ -2790,7 +2790,7 @@ export const translations = {
           { h4: "3) アクセス権および訂正権" },
           { p: "1978年1月6日付フランス「情報処理と自由」法に従い、利用者は自身に関するデータへのアクセス、異議申し立て、および訂正の権利を有します。" },
           { p: "この権利は以下の方法で行使できます：" },
-          { list: ["郵送：79 avenue Leconte de Lisle, 97490 Sainte-Clotilde、レユニオン島", "メール：mayalabdel@gmail.com"] },
+          { list: ["郵送：79 avenue Leconte de Lisle, 97490 Sainte-Clotilde、レユニオン島", "メール：contact@mayalabdel.com"] },
         ]},
         { h3: "プライバシー規定", blocks: [
           { p: "ウェブサイトwww.mayalabdel.comで収集される個人情報は厳重に機密として扱われ、第三者に販売または譲渡されることは一切ありません。" },
@@ -3347,7 +3347,7 @@ export const translations = {
         { h3: "책임", blocks: [
           { p: "각 페이지가 정기적으로 업데이트됨에도 불구하고, 본 사이트에는 부정확하거나 누락되거나 오래된 정보가 포함될 수 있습니다." },
           { p: "Coco des îles distribution은 오래된 콘텐츠에 대해 어떠한 책임도 지지 않으며, 정보의 정확성이나 완전성을 보장하지 않습니다." },
-          { p: "오류를 발견하신 경우, 다음 이메일로 연락해 주시기 바랍니다: mayalabdel@gmail.com" },
+          { p: "오류를 발견하신 경우, 다음 이메일로 연락해 주시기 바랍니다: contact@mayalabdel.com" },
         ]},
         { h3: "저작권 및 지적 재산권", blocks: [
           { p: "본 사이트에 게재된 모든 데이터, 이미지, 그래픽 및 콘텐츠는 Coco des îles distribution의 소유이며, 무료 이미지 뱅크에서 가져왔거나 출처가 명시되어 있습니다." },
@@ -3365,7 +3365,7 @@ export const translations = {
           { h4: "3) 접근권 및 정정권" },
           { p: "1978년 1월 6일자 프랑스 '정보와 자유' 법에 따라, 이용자는 자신과 관련된 데이터에 대한 접근권, 이의제기권 및 정정권을 가집니다." },
           { p: "이 권리는 다음을 통해 행사할 수 있습니다:" },
-          { list: ["우편: 79 avenue Leconte de Lisle, 97490 Sainte-Clotilde, 레위니옹 섬", "이메일: mayalabdel@gmail.com"] },
+          { list: ["우편: 79 avenue Leconte de Lisle, 97490 Sainte-Clotilde, 레위니옹 섬", "이메일: contact@mayalabdel.com"] },
         ]},
         { h3: "기밀 보호 규정", blocks: [
           { p: "웹사이트 www.mayalabdel.com에서 수집된 개인정보는 엄격히 기밀로 처리되며, 제3자에게 판매되거나 양도되는 일은 결코 없습니다." },

@@ -12,7 +12,6 @@ use Symfony\Component\Routing\Attribute\Route;
 class ContactController extends AbstractController
 {
     private const RECIPIENTS = [
-        'damourdimitri@hotmail.com',
         'mayalabdel@gmail.com',
     ];
 
