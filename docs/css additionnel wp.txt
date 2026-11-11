@@ -1,0 +1,2083 @@
+/* ==================================================================
+   MAYA L'ABDEL® — CSS ADDITIONNEL WORDPRESS
+   ==================================================================
+   Version  : V4.1 — CSS corrigé sans Contact Form 7
+   Cible    : Flatsome + WordPress + WPCode
+
+   Important :
+   - Ce fichier contient uniquement du SS.
+   - Aucun PHP.
+   - Aucun JavaScript.
+   - Aucun balisage HTML.
+   - Aucun code Contact Form 7.
+   ================================================================== */
+
+/* ==================================================================
+   00. VARIABLES — PALETTE & TYPOGRAPHIE
+   ================================================================== */
+
+:root {
+    --maya-or: #c58b4a;
+    --maya-or-clair: #d4af77;
+    --maya-or-soft: rgba(197, 139, 74, 0.35);
+    --maya-or-line: rgba(197, 139, 74, 0.25);
+
+    --maya-orange: #ef8800;
+    --maya-orange-hi: #ff9f1a;
+    --maya-orange-soft: rgba(239, 136, 0, 0.35);
+
+    --maya-miel: #c89b3c;
+    --maya-miel-hi: #e0a100;
+
+    --maya-black: #0b0b0b;
+    --maya-noir-card: #1a1a1a;
+    --maya-noir-soft: rgba(0, 0, 0, 0.62);
+    --maya-text: #e6e6e6;
+    --maya-text-soft: #9a9a9a;
+    --maya-white: #ffffff;
+
+    --maya-vert: #2ecc71;
+    --maya-vert-soft: #bff5d1;
+    --maya-rouge: #ff3b30;
+    --maya-or-error: #f5c26b;
+
+    --maya-serif: "Lora", Georgia, serif;
+    --maya-decor: "Cormorant Garamond", "Playfair Display", serif;
+}
+
+
+/* ==================================================================
+   01. RESET GLOBAL
+   ================================================================== */
+
+#top-bar {
+    display: none !important;
+}
+
+html,
+body {
+    overflow-x: hidden;
+}
+
+
+/* ==================================================================
+   02. TYPOGRAPHIE GLOBALE
+   ================================================================== */
+
+h1 {
+    font-size: 38px;
+    line-height: 1.2;
+}
+
+h2 {
+    font-size: 22px;
+    line-height: 1.4;
+}
+
+p {
+    margin-top: 6px;
+    margin-bottom: 6px;
+    padding-top: 8px;
+    padding-bottom: 5px;
+    line-height: 1.6;
+}
+
+p[style*="font-weight: 300"] {
+    margin-bottom: 0.1em;
+    padding-bottom: 7px;
+    padding-top: 40px;
+}
+
+p[style*="font-weight: 300"] + p {
+    margin-top: 1px;
+    padding-top: 5px;
+}
+
+@media (max-width: 768px) {
+    h1 {
+        font-size: 26px;
+    }
+
+    h2 {
+        font-size: 18px;
+    }
+
+    .page-content p,
+    .entry-content p,
+    .section-content p,
+    .ux-text p,
+    .col-inner p {
+        font-size: 16px !important;
+        line-height: 1.9 !important;
+    }
+
+    .page-content,
+    .entry-content,
+    .section-content,
+    .ux-text,
+    .col-inner {
+        padding-left: 14px;
+        padding-right: 14px;
+    }
+}
+
+
+/* ==================================================================
+   03. ÉLÉMENTS DE DESIGN
+   ================================================================== */
+
+.titre-ecrin {
+    font-size: 22px;
+    line-height: 1.15;
+}
+
+.section-title {
+    font-size: 120%;
+    color: #c0c0c0;
+    text-transform: uppercase;
+}
+
+.text-process {
+    text-align: center;
+    color: #c0c0c0;
+    font-size: 115%;
+    line-height: 1.8;
+    max-width: 900px;
+    margin: 0 auto 40px;
+    font-style: italic;
+}
+
+.text.lisere-orange {
+    position: relative;
+    padding-left: 22px;
+}
+
+.text.lisere-orange::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 17px;
+    bottom: 15px;
+    width: 1px;
+    background: #c97a1f;
+    border-radius: 2px;
+}
+
+@media (max-width: 768px) {
+    .text.lisere-orange {
+        padding-left: 18px;
+    }
+
+    .text.lisere-orange::before {
+        top: 8px;
+        bottom: 8px;
+    }
+}
+
+.logo-centre {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-left: 120px;
+}
+
+.logo-centre img {
+    display: block;
+    margin: 0 auto;
+}
+
+
+/* ==================================================================
+   04. MENU DESKTOP
+   ================================================================== */
+
+.header-nav-main .menu-item-has-children > a,
+.header-nav-main .menu-item-has-children > a span {
+    color: var(--maya-miel) !important;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.header-nav-main .menu-item-has-children > a:hover,
+.header-nav-main .menu-item-has-children > a:hover span {
+    color: var(--maya-miel-hi) !important;
+}
+
+.header-nav-main .nav-dropdown,
+.header-nav-main .nav-dropdown ul,
+.header-nav-main li.menu-item-has-children > ul.sub-menu {
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+.header-nav-main .nav-dropdown::before,
+.header-nav-main .nav-dropdown::after,
+.header-nav-main li.menu-item-has-children > ul.sub-menu::after {
+    content: none !important;
+}
+
+@media (min-width: 992px) {
+    .header-main .logo {
+        margin: 0 !important;
+        padding: 0 !important;
+        flex: 0 0 auto !important;
+        max-width: 90px !important;
+    }
+
+    .header-main .logo img {
+        width: auto !important;
+        max-width: 180px !important;
+        height: auto !important;
+    }
+
+    .header-main .header-inner {
+        align-items: center !important;
+    }
+
+    .header-main .nav,
+    .header-main .header-nav {
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+}
+
+
+/* ==================================================================
+   05. MENU MOBILE — PANNEAU FLATSOME
+   ================================================================== */
+
+@media (max-width: 849px) {
+    .off-canvas,
+    .off-canvas .mfp-content,
+    .off-canvas .nav-sidebar,
+    .off-canvas .mobile-sidebar {
+        border-left: 0 !important;
+        box-shadow: none !important;
+        background-image: none !important;
+        filter: none !important;
+    }
+
+    .off-canvas .mfp-content,
+    .mfp-content,
+    .mobile-sidebar,
+    .off-canvas .mobile-sidebar,
+    #main-menu,
+    .sidebar-menu {
+        background: #000 !important;
+        color: #f2eee7 !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        padding-top: 48px !important;
+    }
+
+    .mobile-sidebar .nav-sidebar,
+    .off-canvas .nav-sidebar,
+    #main-menu .nav-sidebar,
+    .mobile-sidebar ul.nav,
+    .off-canvas ul.nav,
+    #main-menu ul.nav {
+        display: block !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        margin-top: 0 !important;
+        padding-top: 0 !important;
+        background: transparent !important;
+    }
+
+    .mobile-sidebar .menu-item,
+    .off-canvas .menu-item,
+    #main-menu .menu-item,
+    .mobile-sidebar .nav-sidebar > li,
+    .off-canvas .nav-sidebar > li,
+    #main-menu .nav-sidebar > li {
+        display: list-item !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+    }
+
+    .mobile-sidebar .menu-item > a,
+    .off-canvas .menu-item > a,
+    #main-menu .menu-item > a,
+    .mobile-sidebar .nav-sidebar > li > a,
+    .off-canvas .nav-sidebar > li > a,
+    #main-menu .nav-sidebar > li > a {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        color: #f2eee7 !important;
+        font-size: 11.5px !important;
+        line-height: 1.2 !important;
+        letter-spacing: 0.075em !important;
+        font-weight: 600 !important;
+        text-transform: uppercase !important;
+        padding: 8px 20px !important;
+        min-height: 32px !important;
+        border-bottom: 1px solid rgba(197, 139, 74, 0.16) !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        background: transparent !important;
+    }
+
+    .mobile-sidebar .menu-item-has-children > a,
+    .off-canvas .menu-item-has-children > a,
+    #main-menu .menu-item-has-children > a {
+        color: var(--maya-miel) !important;
+        font-size: 11.5px !important;
+        font-weight: 700 !important;
+        letter-spacing: 0.085em !important;
+    }
+
+    .mobile-sidebar a[href*="residence"],
+    .off-canvas a[href*="residence"],
+    #main-menu a[href*="residence"],
+    .mobile-sidebar a[href*="résidence"],
+    .off-canvas a[href*="résidence"],
+    #main-menu a[href*="résidence"] {
+        display: flex !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        color: #f2eee7 !important;
+    }
+
+    .mobile-sidebar ul.sub-menu,
+    .off-canvas ul.sub-menu,
+    #main-menu ul.sub-menu {
+        margin: 0 !important;
+        padding: 3px 0 5px 10px !important;
+        background: transparent !important;
+    }
+
+    .mobile-sidebar .menu-item.active > ul.sub-menu,
+    .off-canvas .menu-item.active > ul.sub-menu,
+    #main-menu .menu-item.active > ul.sub-menu,
+    .mobile-sidebar .menu-item.current-menu-ancestor > ul.sub-menu,
+    .off-canvas .menu-item.current-menu-ancestor > ul.sub-menu,
+    #main-menu .menu-item.current-menu-ancestor > ul.sub-menu {
+        display: block !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        max-height: none !important;
+        height: auto !important;
+        overflow: visible !important;
+    }
+
+    .mobile-sidebar ul.sub-menu li a,
+    .off-canvas ul.sub-menu li a,
+    #main-menu ul.sub-menu li a {
+        color: #e8e1d5 !important;
+        font-size: 10.8px !important;
+        line-height: 1.2 !important;
+        letter-spacing: 0.025em !important;
+        font-weight: 400 !important;
+        text-transform: none !important;
+        padding: 4px 18px 4px 28px !important;
+        min-height: 25px !important;
+    }
+
+    .mobile-sidebar .toggle,
+    .off-canvas .toggle,
+    #main-menu .toggle,
+    .mobile-sidebar .icon-angle-down,
+    .off-canvas .icon-angle-down,
+    #main-menu .icon-angle-down {
+        font-size: 13px !important;
+        opacity: 0.75 !important;
+    }
+}
+
+
+/* ==================================================================
+   06. SOUS-MENUS MOBILES — LISERÉ ET ALIGNEMENT
+   ================================================================== */
+
+@media (max-width: 849px) {
+    .off-canvas .nav-sidebar li.active > ul.sub-menu,
+    .mfp-content .nav-sidebar li.active > ul.sub-menu,
+    .mobile-sidebar .nav-sidebar li.active > ul.sub-menu {
+        position: relative !important;
+        width: 245px !important;
+        max-width: 82vw !important;
+        margin: 4px auto 10px !important;
+        padding: 4px 0 4px 10px !important;
+        display: block !important;
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+        border-left: none !important;
+        text-align: left !important;
+    }
+
+    .off-canvas .nav-sidebar li.active > ul.sub-menu::before,
+    .mfp-content .nav-sidebar li.active > ul.sub-menu::before,
+    .mobile-sidebar .nav-sidebar li.active > ul.sub-menu::before {
+        content: "" !important;
+        position: absolute !important;
+        left: 0 !important;
+        top: 12px !important;
+        bottom: 12px !important;
+        width: 1px !important;
+        background: rgba(201, 122, 31, 0.95) !important;
+        border-radius: 2px !important;
+        display: block !important;
+    }
+
+    .off-canvas .nav-sidebar li.active > ul.sub-menu > li,
+    .mfp-content .nav-sidebar li.active > ul.sub-menu > li,
+    .mobile-sidebar .nav-sidebar li.active > ul.sub-menu > li {
+        display: block !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        text-align: left !important;
+    }
+
+    .off-canvas .nav-sidebar li.active > ul.sub-menu > li > a,
+    .mfp-content .nav-sidebar li.active > ul.sub-menu > li > a,
+    .mobile-sidebar .nav-sidebar li.active > ul.sub-menu > li > a {
+        display: block !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 2px 0 !important;
+        text-align: left !important;
+        font-size: 13px !important;
+        line-height: 1.3 !important;
+        letter-spacing: 0.2px !important;
+        color: #e8e1d5 !important;
+        white-space: nowrap !important;
+    }
+
+    .off-canvas .nav-sidebar li.active > ul.sub-menu > li > a span,
+    .mfp-content .nav-sidebar li.active > ul.sub-menu > li > a span,
+    .mobile-sidebar .nav-sidebar li.active > ul.sub-menu > li > a span {
+        display: inline-block !important;
+        text-align: left !important;
+    }
+}
+
+
+/* ==================================================================
+   07. HEADER MOBILE — PROPRE ET STABLE
+   ================================================================== */
+
+@media (max-width: 849px) {
+    #header,
+    .header-wrapper,
+    .header-main,
+    .header-mobile,
+    .header-mobile .header-inner,
+    .header-mobile .flex-row {
+        opacity: 1 !important;
+        visibility: visible !important;
+        background: rgba(0, 0, 0, 0.96) !important;
+        backdrop-filter: blur(4px) !important;
+        -webkit-backdrop-filter: blur(4px) !important;
+        border-top: none !important;
+        border-bottom: 1px solid rgba(197, 139, 74, 0.32) !important;
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55) !important;
+        z-index: 1000000 !important;
+    }
+
+    .header-main,
+    .header-mobile,
+    .header-mobile .header-inner,
+    .header-mobile .flex-row {
+        min-height: 54px !important;
+        height: 54px !important;
+        max-height: 54px !important;
+    }
+
+    .header-mobile .header-inner,
+    .header-mobile .flex-row,
+    .header-main .header-inner,
+    .header-main .flex-row {
+        position: relative !important;
+    }
+
+    .header-mobile .logo,
+    .header-mobile .header-logo,
+    .header-mobile .logo-center,
+    .header-mobile #logo {
+        display: flex !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: auto !important;
+        height: 54px !important;
+        max-height: 54px !important;
+        margin-left: auto !important;
+        margin-right: auto !important;
+        position: relative !important;
+        z-index: 1000010 !important;
+        pointer-events: auto !important;
+    }
+
+    .header-mobile .logo a,
+    .header-mobile .header-logo a,
+    .header-mobile #logo a {
+        display: flex !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: auto !important;
+        height: 54px !important;
+        max-height: 54px !important;
+    }
+
+    .header-mobile .logo img,
+    .header-mobile .header-logo img,
+    .header-mobile #logo img {
+        display: block !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        max-height: 30px !important;
+        width: auto !important;
+        max-width: 130px !important;
+        object-fit: contain !important;
+    }
+
+    .header-main > .header-inner .logo,
+    .header-main > .header-inner .header-logo,
+    .header-main > .header-inner .logo-center {
+        display: none !important;
+    }
+}
+
+
+/* ==================================================================
+   08. HEADER MOBILE — DRAPEAU
+   ================================================================== */
+
+@media (max-width: 849px) {
+    .maya-nav-lang-mobile-wrap {
+        position: fixed !important;
+        left: 3px !important;
+        right: auto !important;
+        top: 27px !important;
+        transform: translateY(-50%) !important;
+        width: 24px !important;
+        height: 24px !important;
+        min-width: 24px !important;
+        min-height: 24px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        z-index: 10020 !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        pointer-events: auto !important;
+    }
+
+    .maya-nav-lang--mobile,
+    .maya-nav-lang--mobile .maya-nav-lang__current {
+        width: 24px !important;
+        height: 24px !important;
+        min-width: 24px !important;
+        min-height: 24px !important;
+    }
+
+    .maya-nav-lang--mobile .maya-nav-lang__flag,
+    .maya-nav-lang-mobile-wrap img,
+    .maya-lang-mobile-wrap img,
+    .maya-lang-flag,
+    .maya-nav-lang__flag {
+        width: 17px !important;
+        height: 17px !important;
+        min-width: 17px !important;
+        min-height: 17px !important;
+        max-width: 17px !important;
+        max-height: 17px !important;
+        border-radius: 50% !important;
+        object-fit: cover !important;
+    }
+}
+
+
+/* ==================================================================
+   09. HEADER MOBILE — BURGER SIMPLE
+   ================================================================== */
+
+@media (max-width: 849px) {
+    .header-main .nav-icon,
+    .header-mobile .nav-icon,
+    .header-main .header-button,
+    .header-mobile .header-button,
+    .header-main .header-right,
+    .header-mobile .header-right {
+        position: fixed !important;
+        top: 23px !important;
+        right: 5px !important;
+        left: auto !important;
+        transform: translateY(-50%) !important;
+        width: 24px !important;
+        height: 24px !important;
+        min-width: 24px !important;
+        min-height: 24px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        z-index: 1000020 !important;
+        pointer-events: auto !important;
+    }
+
+    .header-main .nav-icon a,
+    .header-mobile .nav-icon a,
+    .header-button > a.icon.button.circle {
+        position: relative !important;
+        width: 24px !important;
+        height: 24px !important;
+        min-width: 24px !important;
+        min-height: 24px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        line-height: 24px !important;
+        border-radius: 50% !important;
+        border: 1px solid rgba(197, 139, 74, 0.75) !important;
+        background: rgba(0, 0, 0, 0.35) !important;
+        color: transparent !important;
+        z-index: 1000030 !important;
+        pointer-events: auto !important;
+    }
+
+    .header-main .nav-icon i,
+    .header-mobile .nav-icon i,
+    .header-button > a.icon.button.circle i,
+    .icon-menu {
+        font-size: 0 !important;
+        color: transparent !important;
+        opacity: 0 !important;
+    }
+
+    .mfp-close,
+    .mfp-close-btn-in .mfp-close,
+    button.mfp-close,
+    .off-canvas .mfp-close,
+    .mobile-sidebar .mfp-close,
+    #main-menu .mfp-close {
+        font-size: 0 !important;
+        color: transparent !important;
+        opacity: 0 !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+    }
+
+    .header-main .nav-icon a::before,
+    .header-mobile .nav-icon a::before,
+    .header-button > a.icon.button.circle::before {
+        content: "" !important;
+        position: absolute !important;
+        left: 50% !important;
+        top: 50% !important;
+        width: 12px !important;
+        height: 1px !important;
+        background: #c58b4a !important;
+        box-shadow:
+            0 -3px 0 #c58b4a,
+            0 3px 0 #c58b4a !important;
+        transform: translate(-50%, -50%) rotate(0deg) !important;
+        transform-origin: center !important;
+        transition:
+            box-shadow 0.22s ease,
+            transform 0.22s ease !important;
+    }
+
+    .header-main .nav-icon a::after,
+    .header-mobile .nav-icon a::after,
+    .header-button > a.icon.button.circle::after {
+        content: "" !important;
+        position: absolute !important;
+        left: 50% !important;
+        top: 50% !important;
+        width: 12px !important;
+        height: 1px !important;
+        background: #c58b4a !important;
+        opacity: 0 !important;
+        transform: translate(-50%, -50%) rotate(0deg) !important;
+        transform-origin: center !important;
+        transition:
+            opacity 0.22s ease,
+            transform 0.22s ease !important;
+    }
+
+    body.maya-mobile-menu-open .header-main .nav-icon a::before,
+    body.maya-mobile-menu-open .header-mobile .nav-icon a::before,
+    body.maya-mobile-menu-open .header-button > a.icon.button.circle::before {
+        box-shadow: none !important;
+        transform: translate(-50%, -50%) rotate(45deg) !important;
+    }
+
+    body.maya-mobile-menu-open .header-main .nav-icon a::after,
+    body.maya-mobile-menu-open .header-mobile .nav-icon a::after,
+    body.maya-mobile-menu-open .header-button > a.icon.button.circle::after {
+        opacity: 1 !important;
+        transform: translate(-50%, -50%) rotate(-45deg) !important;
+    }
+}
+
+
+/* ==================================================================
+   10. SWITCHER LANGUES ANCIEN ID — VERSION CORRIGÉE
+   ================================================================== */
+
+#langSwitch.lang-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    z-index: 9999;
+}
+
+#langSwitch .lang-current,
+#langSwitch .lang-menu .lang-item {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 1px solid #c8a24a;
+    background: transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    line-height: 1;
+    cursor: pointer;
+}
+
+#langSwitch .flag-svg {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+#langSwitch .lang-menu {
+    position: absolute;
+    top: 34px;
+    left: 0;
+    display: flex;
+    gap: 7px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-6px) scale(0.98);
+    transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+#langSwitch.open .lang-menu {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0) scale(1);
+}
+
+#langSwitch .lang-menu .lang-item:hover,
+#langSwitch .lang-current:hover {
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.22);
+    transform: translateY(-1px);
+}
+
+.maya-lang-btn .maya-lang-flag {
+    width: 26px !important;
+    height: 26px !important;
+    border-radius: 999px !important;
+    object-fit: cover !important;
+    clip-path: circle(45% at 50% 50%);
+    max-width: 26px !important;
+    max-height: 26px !important;
+    display: inline-block !important;
+    flex: 0 0 26px !important;
+}
+
+@media (max-width: 768px) {
+    #langSwitch .lang-menu {
+        flex-direction: column;
+        gap: 8px;
+    }
+}
+
+@media (max-width: 849px) {
+    #langSwitch:hover .lang-menu {
+        opacity: 0;
+        visibility: hidden;
+        transform: translateY(-5px);
+    }
+}
+
+
+
+
+/* ==================================================================
+   12. FOOTER GLOBAL MOBILE
+   ================================================================== */
+
+.footer-brand,
+.footer-link {
+    color: inherit;
+    text-decoration: none;
+}
+
+.footer-secondary-block,
+.footer-primary-block {
+    text-align: center;
+}
+
+@media (max-width: 768px) {
+    .footer-bottom,
+    .footer-bar {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+    }
+
+    .footer-secondary-block {
+        order: 1 !important;
+    }
+
+    .footer-primary-block {
+        order: 2 !important;
+    }
+
+    .footer-tagline {
+        opacity: 0.85;
+        margin-bottom: 14px;
+    }
+
+    .footer-links {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 18px;
+    }
+
+    .footer-link-item {
+        width: 100%;
+        text-align: center;
+    }
+
+    .footer-copyline {
+        margin-bottom: 8px;
+    }
+
+    .footer-location {
+        opacity: 0.75;
+        font-style: normal !important;
+    }
+}
+
+
+/* ==================================================================
+   13. LIENS CONTACT
+   ================================================================== */
+
+a[href*="mayalabel.com/contact"] {
+    color: inherit !important;
+    text-decoration: none !important;
+    transition: color 0.2s ease;
+}
+
+a[href*="mayalabel.com/contact"]:hover,
+a[href*="mayalabel.com/contact"]:visited {
+    color: inherit !important;
+}
+
+a[href*="mayalabel.com/contact"]:active {
+    color: var(--maya-orange) !important;
+}
+
+
+/* ==================================================================
+   14. PAGE ACCÈS EUROFINS
+   ================================================================== */
+
+body.page-acces-certificats-eurofins h1.entry-title,
+body.page-acces-certificats-eurofins .entry-title,
+body.page-acces-certificats-eurofins .page-title,
+body.page-acces-certificats-eurofins .page-header {
+    display: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+
+/* ==================================================================
+   15. LISTES PUCE + LIGNE ORANGE
+   ================================================================== */
+
+.maya-list-o-mini {
+    margin: 1.4rem auto 2rem;
+    max-width: 720px;
+    padding-left: 0;
+}
+
+.maya-list-o-mini p {
+    position: relative;
+    padding-left: 22px;
+    margin-bottom: 1.05rem;
+    font-size: 1.05rem;
+    line-height: 1.72;
+    color: #e8e4dc;
+    text-align: left;
+}
+
+.maya-list-o-mini p svg {
+    margin-right: 8px;
+}
+
+.maya-list-o-mini p::after {
+    content: "";
+    position: absolute;
+    left: 22px;
+    bottom: -3px;
+    width: 28px;
+    height: 1px;
+    background-color: var(--maya-orange);
+}
+
+@media (max-width: 768px) {
+    .maya-list-o-mini p {
+        margin-bottom: 1.1rem;
+        font-size: 1.02rem;
+    }
+
+    .maya-list-o-mini p::after {
+        width: 26px;
+        bottom: -4px;
+    }
+}
+
+
+/* ==================================================================
+   16. LIGNE TRAVERSANT LA GOUTTE DE MIEL
+   ================================================================== */
+
+#image_487663905 {
+    position: relative;
+}
+
+#image_487663905::before {
+    content: "";
+    position: absolute;
+    left: -100vw;
+    right: -100vw;
+    top: 50%;
+    height: 1px;
+    background: var(--maya-or);
+    opacity: 0.85;
+    z-index: 1;
+    pointer-events: none;
+    transform: translateY(-0.5px);
+}
+
+#image_487663905 .img-inner,
+#image_487663905 img {
+    position: relative;
+    z-index: 2;
+}
+
+#col-867245279,
+#col-867245279 .col-inner,
+#col-867245279 .img-inner,
+#row-962527400 {
+    overflow: visible !important;
+}
+
+
+/* ==================================================================
+   FIN — CSS ADDITIONNEL CORRIGÉ SANS CF7
+   ================================================================== */
+/* ==================================================================
+   MAYA L'ABDEL® — NETTOYAGE CSS ADDITIONNEL FINAL V1
+   À coller APRÈS :
+   FIN — CSS ADDITIONNEL CORRIGÉ SANS CF7
+
+   Objectif :
+   - supprimer les conflits des anciens patchs
+   - stabiliser le header mobile
+   - stabiliser le panneau mobile
+   - donner la même hauteur à chaque item principal
+   - garder les sous-menus fermés par défaut
+   - ouvrir les sous-menus uniquement au clic via .active / .current-menu-ancestor / .jd-open
+   - conserver l’effet luxe noir / or / champagne
+   - stabiliser les icônes sociales Correspondance
+   ================================================================== */
+
+
+/* ==================================================
+   01. TYPOGRAPHIE MENU LUXE — PC + MOBILE
+================================================== */
+
+.header-nav > li > a,
+.header-main .nav > li > a,
+.header-wrapper .nav > li > a,
+#masthead .nav > li > a,
+.nav-dropdown > li > a,
+.nav-dropdown .menu-item > a,
+.mobile-sidebar a,
+.off-canvas a,
+#main-menu a {
+    font-family: "Cormorant Garamond", "Playfair Display", Georgia, serif !important;
+}
+
+
+/* ==================================================
+   02. HEADER MOBILE STABLE
+================================================== */
+
+@media (max-width: 849px) {
+
+    #header,
+    .header-wrapper,
+    .header-main,
+    .header-mobile,
+    .header-mobile .header-inner,
+    .header-mobile .flex-row,
+    .header-main .header-inner,
+    .header-main .flex-row {
+        background: rgba(0, 0, 0, 0.96) !important;
+        border-top: none !important;
+        border-bottom: none !important;
+        box-shadow: none !important;
+        outline: none !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        z-index: 1000000 !important;
+    }
+
+    .header-main,
+    .header-mobile,
+    .header-mobile .header-inner,
+    .header-mobile .flex-row {
+        height: 54px !important;
+        min-height: 54px !important;
+        max-height: 54px !important;
+    }
+}
+
+
+/* ==================================================
+   03. LOGO MOBILE INJECTÉ — CENTRÉ ET PLUS DISCRET
+================================================== */
+
+@media (max-width: 849px) {
+
+    .maya-mobile-injected-logo,
+    .maya-mobile-injected-logo * {
+        pointer-events: none !important;
+    }
+
+    .maya-mobile-injected-logo {
+        position: fixed !important;
+        left: 50% !important;
+        top: 27px !important;
+        transform: translate(-50%, -50%) !important;
+
+        z-index: 1000025 !important;
+
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+
+        width: auto !important;
+        max-width: 140px !important;
+        height: 34px !important;
+
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+    }
+
+    .maya-mobile-injected-logo img {
+        display: block !important;
+
+        max-height: 24px !important;
+        max-width: 118px !important;
+
+        width: auto !important;
+        height: auto !important;
+
+        object-fit: contain !important;
+
+        opacity: 1 !important;
+        visibility: visible !important;
+    }
+
+    .header-main > .header-inner .logo,
+    .header-main > .header-inner .header-logo,
+    .header-main > .header-inner .logo-center {
+        display: none !important;
+    }
+}
+
+@media (min-width: 850px) {
+    .maya-mobile-injected-logo {
+        display: none !important;
+        opacity: 0 !important;
+        visibility: hidden !important;
+    }
+}
+
+
+/* ==================================================
+   04. DRAPEAU MOBILE — DRAPEAU SEUL FERMÉ
+================================================== */
+
+@media (max-width: 849px) {
+
+    .maya-nav-lang-mobile-wrap {
+        position: fixed !important;
+        left: 6px !important;
+        top: 27px !important;
+        right: auto !important;
+        transform: translateY(-50%) !important;
+
+        width: 24px !important;
+        height: 24px !important;
+        min-width: 24px !important;
+        min-height: 24px !important;
+
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+
+        margin: 0 !important;
+        padding: 0 !important;
+
+        z-index: 10020 !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        pointer-events: auto !important;
+    }
+
+    .maya-nav-lang--mobile,
+    .maya-nav-lang--mobile .maya-nav-lang__current,
+    .maya-nav-lang-mobile-wrap .maya-nav-lang__current {
+        width: 24px !important;
+        height: 24px !important;
+        min-width: 24px !important;
+        min-height: 24px !important;
+
+        border: none !important;
+        outline: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
+    }
+
+    .maya-nav-lang--mobile .maya-nav-lang__current::before,
+    .maya-nav-lang--mobile .maya-nav-lang__current::after,
+    .maya-nav-lang-mobile-wrap .maya-nav-lang__current::before,
+    .maya-nav-lang-mobile-wrap .maya-nav-lang__current::after {
+        content: none !important;
+        display: none !important;
+    }
+
+    .maya-nav-lang--mobile .maya-nav-lang__flag,
+    .maya-nav-lang-mobile-wrap img,
+    .maya-nav-lang__flag {
+        width: 18px !important;
+        height: 18px !important;
+        min-width: 18px !important;
+        min-height: 18px !important;
+        max-width: 18px !important;
+        max-height: 18px !important;
+
+        border-radius: 50% !important;
+        object-fit: cover !important;
+
+        border: none !important;
+        outline: none !important;
+        box-shadow: none !important;
+    }
+
+    /* Cercles dorés seulement dans le tiroir ouvert */
+    .maya-nav-lang.is-open .maya-nav-lang__drawer a,
+    .maya-nav-lang.is-open .maya-nav-lang__drawer button,
+    .maya-nav-lang.is-open .maya-nav-lang__item {
+        border: 1px solid rgba(212, 175, 119, 0.72) !important;
+        border-radius: 50% !important;
+
+        background: rgba(0, 0, 0, 0.34) !important;
+
+        box-shadow:
+            0 0 6px rgba(212, 175, 119, 0.22),
+            inset 0 0 4px rgba(255, 255, 255, 0.08) !important;
+    }
+}
+
+
+/* ==================================================
+   05. BURGER MOBILE — STABLE
+================================================== */
+
+@media (max-width: 849px) {
+
+    .header-main .nav-icon,
+    .header-mobile .nav-icon,
+    .header-main .header-button,
+    .header-mobile .header-button,
+    .header-main .header-right,
+    .header-mobile .header-right {
+        position: fixed !important;
+
+        top: 27px !important;
+        right: 6px !important;
+        left: auto !important;
+        transform: translateY(-50%) !important;
+
+        width: 24px !important;
+        height: 24px !important;
+        min-width: 24px !important;
+        min-height: 24px !important;
+
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+
+        margin: 0 !important;
+        padding: 0 !important;
+
+        z-index: 1000030 !important;
+        pointer-events: auto !important;
+    }
+
+    .header-main .nav-icon a,
+    .header-mobile .nav-icon a,
+    .header-button > a.icon.button.circle {
+        position: relative !important;
+
+        width: 24px !important;
+        height: 24px !important;
+        min-width: 24px !important;
+        min-height: 24px !important;
+
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+
+        padding: 0 !important;
+        margin: 0 !important;
+        line-height: 24px !important;
+
+        border-radius: 50% !important;
+        border: 1px solid rgba(197, 139, 74, 0.55) !important;
+
+        background: rgba(0, 0, 0, 0.32) !important;
+
+        box-shadow:
+            0 0 3px rgba(212, 175, 119, 0.16),
+            inset 0 0 2px rgba(255, 255, 255, 0.08) !important;
+
+        color: transparent !important;
+    }
+
+    .header-main .nav-icon i,
+    .header-mobile .nav-icon i,
+    .header-button > a.icon.button.circle i,
+    .icon-menu {
+        font-size: 0 !important;
+        opacity: 0 !important;
+        color: transparent !important;
+    }
+
+    .header-main .nav-icon a::before,
+    .header-mobile .nav-icon a::before,
+    .header-button > a.icon.button.circle::before {
+        content: "" !important;
+        position: absolute !important;
+
+        left: 50% !important;
+        top: 50% !important;
+
+        width: 12px !important;
+        height: 1px !important;
+
+        background: #c58b4a !important;
+
+        box-shadow:
+            0 -3px 0 #c58b4a,
+            0 3px 0 #c58b4a !important;
+
+        transform: translate(-50%, -50%) rotate(0deg) !important;
+        transform-origin: center !important;
+
+        transition:
+            box-shadow 0.22s ease,
+            transform 0.22s ease !important;
+    }
+
+    .header-main .nav-icon a::after,
+    .header-mobile .nav-icon a::after,
+    .header-button > a.icon.button.circle::after {
+        content: "" !important;
+        position: absolute !important;
+
+        left: 50% !important;
+        top: 50% !important;
+
+        width: 12px !important;
+        height: 1px !important;
+
+        background: #c58b4a !important;
+
+        opacity: 0 !important;
+
+        transform: translate(-50%, -50%) rotate(0deg) !important;
+        transform-origin: center !important;
+
+        transition:
+            opacity 0.22s ease,
+            transform 0.22s ease !important;
+    }
+
+    body.maya-mobile-menu-open .header-main .nav-icon a::before,
+    body.maya-mobile-menu-open .header-mobile .nav-icon a::before,
+    body.maya-mobile-menu-open .header-button > a.icon.button.circle::before {
+        box-shadow: none !important;
+        transform: translate(-50%, -50%) rotate(45deg) !important;
+    }
+
+    body.maya-mobile-menu-open .header-main .nav-icon a::after,
+    body.maya-mobile-menu-open .header-mobile .nav-icon a::after,
+    body.maya-mobile-menu-open .header-button > a.icon.button.circle::after {
+        opacity: 1 !important;
+        transform: translate(-50%, -50%) rotate(-45deg) !important;
+    }
+
+    .mfp-close,
+    .mfp-close-btn-in .mfp-close,
+    button.mfp-close,
+    .off-canvas .mfp-close,
+    .mobile-sidebar .mfp-close,
+    #main-menu .mfp-close {
+        font-size: 0 !important;
+        color: transparent !important;
+        opacity: 0 !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+    }
+}
+
+
+/* ==================================================
+   06. VOILE LUXE DERRIÈRE LE PANNEAU MOBILE
+================================================== */
+
+@media (max-width: 849px) {
+
+    body.maya-mobile-menu-open::before {
+        content: "" !important;
+        position: fixed !important;
+        inset: 0 !important;
+
+        z-index: 999800 !important;
+        pointer-events: none !important;
+
+        background:
+            linear-gradient(
+                118deg,
+                transparent 0%,
+                transparent 34%,
+                rgba(255, 244, 218, 0.08) 39%,
+                rgba(212, 175, 119, 0.11) 43%,
+                rgba(255, 255, 255, 0.045) 47%,
+                transparent 55%,
+                transparent 100%
+            ),
+            radial-gradient(
+                ellipse at 22% 18%,
+                rgba(212, 175, 119, 0.14),
+                transparent 46%
+            ),
+            linear-gradient(
+                135deg,
+                rgba(19, 15, 8, 0.98) 0%,
+                rgba(7, 6, 4, 0.98) 54%,
+                rgba(12, 9, 5, 0.98) 100%
+            ) !important;
+
+        opacity: 1 !important;
+    }
+
+    body.maya-mobile-menu-open::after {
+        content: "" !important;
+        position: fixed !important;
+
+        left: -30vw !important;
+        top: -18vh !important;
+
+        width: 80vw !important;
+        height: 145vh !important;
+
+        z-index: 999810 !important;
+        pointer-events: none !important;
+
+        background:
+            linear-gradient(
+                112deg,
+                transparent 0%,
+                transparent 42%,
+                rgba(255, 255, 255, 0.055) 47%,
+                rgba(255, 232, 185, 0.13) 50%,
+                rgba(212, 175, 119, 0.09) 53%,
+                transparent 60%,
+                transparent 100%
+            ) !important;
+
+        filter: blur(1.4px) !important;
+        opacity: 0.88 !important;
+    }
+}
+
+
+/* ==================================================
+   07. PANNEAU MOBILE — STRUCTURE PROPRE
+================================================== */
+
+@media (max-width: 849px) {
+
+    body.maya-mobile-menu-open .mfp-wrap,
+    body.maya-mobile-menu-open .mfp-bg,
+    body.maya-mobile-menu-open .mfp-container,
+    body.maya-mobile-menu-open .mfp-content,
+    body.maya-mobile-menu-open .off-canvas,
+    body.maya-mobile-menu-open .mobile-sidebar,
+    body.maya-mobile-menu-open #main-menu,
+    body.maya-mobile-menu-open .sidebar-menu {
+        z-index: 999900 !important;
+    }
+
+    .off-canvas .mfp-content,
+    .mfp-content,
+    .mobile-sidebar,
+    .off-canvas .mobile-sidebar,
+    #main-menu,
+    .sidebar-menu {
+        position: relative !important;
+
+        width: 240px !important;
+        max-width: 76vw !important;
+
+        padding-top: 58px !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+        padding-bottom: 28px !important;
+
+        background:
+            linear-gradient(
+                115deg,
+                rgba(255, 255, 255, 0.035) 0%,
+                rgba(212, 175, 119, 0.07) 14%,
+                rgba(0, 0, 0, 0.98) 38%,
+                rgba(0, 0, 0, 1) 100%
+            ) !important;
+
+        border: none !important;
+
+        box-shadow:
+            inset 1px 0 0 rgba(255, 255, 255, 0.32),
+            inset 2px 0 0 rgba(235, 210, 160, 0.36),
+            inset 3px 0 0 rgba(197, 139, 74, 0.22),
+            -10px 0 34px rgba(0, 0, 0, 0.78) !important;
+
+        overflow-x: hidden !important;
+        overflow-y: auto !important;
+    }
+
+    .off-canvas .mfp-content::before,
+    .mfp-content::before,
+    .mobile-sidebar::before,
+    #main-menu::before {
+        content: "" !important;
+        position: absolute !important;
+
+        left: -45% !important;
+        top: -24% !important;
+
+        width: 92% !important;
+        height: 155% !important;
+
+        pointer-events: none !important;
+        z-index: 1 !important;
+
+        background:
+            linear-gradient(
+                112deg,
+                transparent 0%,
+                transparent 31%,
+                rgba(255, 255, 255, 0.035) 38%,
+                rgba(255, 232, 185, 0.105) 43%,
+                rgba(212, 175, 119, 0.08) 48%,
+                rgba(255, 255, 255, 0.03) 53%,
+                transparent 66%,
+                transparent 100%
+            ) !important;
+
+        filter: blur(1.4px) !important;
+        opacity: 0.88 !important;
+    }
+
+    .off-canvas .mfp-content::after,
+    .mfp-content::after,
+    .mobile-sidebar::after,
+    #main-menu::after {
+        content: "" !important;
+        position: absolute !important;
+
+        left: 0 !important;
+        top: 0 !important;
+        bottom: 0 !important;
+
+        width: 2px !important;
+
+        pointer-events: none !important;
+        z-index: 6 !important;
+
+        background:
+            linear-gradient(
+                180deg,
+                transparent 0%,
+                rgba(255, 255, 255, 0.92) 8%,
+                rgba(235, 220, 185, 0.96) 18%,
+                rgba(212, 175, 119, 0.98) 32%,
+                rgba(255, 255, 255, 0.74) 48%,
+                rgba(185, 185, 185, 0.62) 62%,
+                rgba(212, 175, 119, 0.90) 78%,
+                rgba(255, 244, 218, 0.74) 90%,
+                transparent 100%
+            ) !important;
+
+        box-shadow:
+            0 0 6px rgba(255, 244, 218, 0.38),
+            0 0 13px rgba(212, 175, 119, 0.34),
+            0 0 24px rgba(197, 139, 74, 0.16) !important;
+    }
+}
+
+
+/* ==================================================
+   08. MENU MOBILE — HAUTEUR STRICTEMENT IDENTIQUE
+================================================== */
+
+@media (max-width: 849px) {
+
+    .mobile-sidebar .nav-sidebar,
+    .off-canvas .nav-sidebar,
+    #main-menu .nav-sidebar,
+    .mobile-sidebar ul.nav,
+    .off-canvas ul.nav,
+    #main-menu ul.nav {
+        position: relative !important;
+        z-index: 4 !important;
+
+        display: block !important;
+
+        width: 100% !important;
+        max-width: 100% !important;
+
+        margin: 0 !important;
+        padding: 0 !important;
+
+        background: transparent !important;
+        overflow: visible !important;
+        transform: none !important;
+    }
+
+    .mobile-sidebar .nav-sidebar > li,
+    .off-canvas .nav-sidebar > li,
+    #main-menu .nav-sidebar > li,
+    .mobile-sidebar .menu-item,
+    .off-canvas .menu-item,
+    #main-menu .menu-item {
+        display: block !important;
+
+        width: 100% !important;
+        max-width: 100% !important;
+
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+
+        margin: 0 !important;
+        padding: 0 !important;
+
+        background: transparent !important;
+        overflow: visible !important;
+        transform: none !important;
+    }
+
+    .mobile-sidebar .nav-sidebar > li + li,
+    .off-canvas .nav-sidebar > li + li,
+    #main-menu .nav-sidebar > li + li,
+    .mobile-sidebar .menu-item + .menu-item,
+    .off-canvas .menu-item + .menu-item,
+    #main-menu .menu-item + .menu-item {
+        margin-top: 0 !important;
+    }
+
+    .mobile-sidebar .nav-sidebar > li > a,
+    .off-canvas .nav-sidebar > li > a,
+    #main-menu .nav-sidebar > li > a,
+    .mobile-sidebar .menu-item > a,
+    .off-canvas .menu-item > a,
+    #main-menu .menu-item > a {
+        position: relative !important;
+
+        display: flex !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+
+        box-sizing: border-box !important;
+
+        width: 100% !important;
+
+        height: 44px !important;
+        min-height: 44px !important;
+        max-height: 44px !important;
+
+        margin: 0 !important;
+        padding: 0 15px 0 38px !important;
+
+        transform: none !important;
+
+        font-family: "Cormorant Garamond", "Playfair Display", Georgia, serif !important;
+        font-size: 12.7px !important;
+        font-weight: 700 !important;
+        line-height: 1 !important;
+        letter-spacing: 0.095em !important;
+        text-transform: uppercase !important;
+        white-space: nowrap !important;
+
+        color: #f7ecd8 !important;
+
+        border-top: none !important;
+        border-left: none !important;
+        border-right: none !important;
+        border-bottom: 1px solid rgba(197, 139, 74, 0.15) !important;
+
+        background:
+            linear-gradient(
+                90deg,
+                rgba(212, 175, 119, 0.075) 0%,
+                rgba(255, 255, 255, 0.018) 44%,
+                rgba(0, 0, 0, 0) 100%
+            ) !important;
+
+        text-shadow:
+            0 0 4px rgba(255, 245, 220, 0.20),
+            0 0 10px rgba(212, 175, 119, 0.16) !important;
+    }
+
+    .mobile-sidebar .nav-sidebar > li > a::before,
+    .off-canvas .nav-sidebar > li > a::before,
+    #main-menu .nav-sidebar > li > a::before,
+    .mobile-sidebar .menu-item > a::before,
+    .off-canvas .menu-item > a::before,
+    #main-menu .menu-item > a::before {
+        content: none !important;
+        display: none !important;
+    }
+}
+
+
+/* ==================================================
+   09. SOUS-MENUS MOBILES — FERMÉS / OUVERTS PROPREMENT
+================================================== */
+
+@media (max-width: 849px) {
+
+    .mobile-sidebar .menu-item-has-children > ul.sub-menu,
+    .off-canvas .menu-item-has-children > ul.sub-menu,
+    #main-menu .menu-item-has-children > ul.sub-menu {
+        position: relative !important;
+        display: block !important;
+
+        width: 100% !important;
+        max-width: 100% !important;
+
+        height: 0 !important;
+        min-height: 0 !important;
+        max-height: 0 !important;
+
+        margin: 0 !important;
+        padding: 0 !important;
+
+        opacity: 0 !important;
+        visibility: hidden !important;
+        overflow: hidden !important;
+
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+
+        pointer-events: none !important;
+
+        transition:
+            max-height 0.26s ease,
+            opacity 0.2s ease,
+            visibility 0.2s ease !important;
+    }
+
+    .mobile-sidebar .menu-item-has-children.active > ul.sub-menu,
+    .off-canvas .menu-item-has-children.active > ul.sub-menu,
+    #main-menu .menu-item-has-children.active > ul.sub-menu,
+    .mobile-sidebar .menu-item-has-children.current-menu-ancestor > ul.sub-menu,
+    .off-canvas .menu-item-has-children.current-menu-ancestor > ul.sub-menu,
+    #main-menu .menu-item-has-children.current-menu-ancestor > ul.sub-menu,
+    .mobile-sidebar .menu-item-has-children.jd-open > ul.sub-menu,
+    .off-canvas .menu-item-has-children.jd-open > ul.sub-menu,
+    #main-menu .menu-item-has-children.jd-open > ul.sub-menu {
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: 700px !important;
+
+        margin: 0 !important;
+        padding: 6px 0 8px 36px !important;
+
+        opacity: 1 !important;
+        visibility: visible !important;
+        overflow: visible !important;
+
+        background:
+            linear-gradient(
+                90deg,
+                rgba(212, 175, 119, 0.06),
+                rgba(255, 255, 255, 0.018),
+                rgba(0, 0, 0, 0)
+            ) !important;
+
+        pointer-events: auto !important;
+    }
+
+    .mobile-sidebar .menu-item-has-children.active > ul.sub-menu::before,
+    .off-canvas .menu-item-has-children.active > ul.sub-menu::before,
+    #main-menu .menu-item-has-children.active > ul.sub-menu::before,
+    .mobile-sidebar .menu-item-has-children.current-menu-ancestor > ul.sub-menu::before,
+    .off-canvas .menu-item-has-children.current-menu-ancestor > ul.sub-menu::before,
+    #main-menu .menu-item-has-children.current-menu-ancestor > ul.sub-menu::before,
+    .mobile-sidebar .menu-item-has-children.jd-open > ul.sub-menu::before,
+    .off-canvas .menu-item-has-children.jd-open > ul.sub-menu::before,
+    #main-menu .menu-item-has-children.jd-open > ul.sub-menu::before {
+        content: "" !important;
+        position: absolute !important;
+
+        left: 24px !important;
+        top: 7px !important;
+        bottom: 7px !important;
+
+        width: 1px !important;
+
+        background:
+            linear-gradient(
+                180deg,
+                transparent,
+                rgba(255, 255, 255, 0.82),
+                rgba(212, 175, 119, 0.96),
+                rgba(197, 139, 74, 0.80),
+                transparent
+            ) !important;
+
+        box-shadow:
+            0 0 5px rgba(255, 244, 218, 0.32),
+            0 0 12px rgba(212, 175, 119, 0.24) !important;
+
+        border-radius: 999px !important;
+        pointer-events: none !important;
+    }
+
+    .mobile-sidebar ul.sub-menu > li,
+    .off-canvas ul.sub-menu > li,
+    #main-menu ul.sub-menu > li {
+        display: block !important;
+
+        width: 100% !important;
+
+        margin: 0 !important;
+        padding: 0 !important;
+
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+
+        overflow: visible !important;
+        background: transparent !important;
+    }
+
+    .mobile-sidebar ul.sub-menu > li > a,
+    .off-canvas ul.sub-menu > li > a,
+    #main-menu ul.sub-menu > li > a {
+        display: block !important;
+
+        height: auto !important;
+        min-height: 20px !important;
+        max-height: none !important;
+
+        margin: 0 !important;
+        padding: 2px 0 2px 12px !important;
+
+        font-family: "Cormorant Garamond", "Charm", Georgia, serif !important;
+        font-size: 12px !important;
+        font-weight: 400 !important;
+        line-height: 1.25 !important;
+        letter-spacing: 0.035em !important;
+        text-transform: none !important;
+
+        color: #f1e6d3 !important;
+
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+
+        text-align: left !important;
+        white-space: normal !important;
+
+        text-shadow:
+            0 0 3px rgba(255, 245, 220, 0.12),
+            0 0 8px rgba(212, 175, 119, 0.12) !important;
+
+        pointer-events: auto !important;
+        cursor: pointer !important;
+    }
+
+    .mobile-sidebar .toggle,
+    .off-canvas .toggle,
+    #main-menu .toggle,
+    .mobile-sidebar .icon-angle-down,
+    .off-canvas .icon-angle-down,
+    #main-menu .icon-angle-down {
+        display: inline-flex !important;
+        visibility: visible !important;
+        opacity: 0.72 !important;
+
+        margin-left: auto !important;
+        padding: 0 !important;
+
+        font-size: 12px !important;
+        color: rgba(212, 175, 119, 0.86) !important;
+
+        pointer-events: auto !important;
+    }
+}
+
+
+/* ==================================================
+   10. ICÔNES SOCIALES — CORRESPONDANCE PRIVÉE
+================================================== */
+
+.maya-correspondance-page .maya-social-footer,
+body .maya-correspondance-page .maya-social-footer,
+html body .maya-correspondance-page div.maya-social-footer {
+    display: grid !important;
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+
+    width: 248px !important;
+    max-width: 248px !important;
+
+    row-gap: 5px !important;
+    column-gap: 0 !important;
+
+    margin: 8px auto 42px !important;
+    padding: 0 !important;
+
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    outline: none !important;
+
+    align-items: center !important;
+    justify-items: center !important;
+    text-align: center !important;
+}
+
+.maya-correspondance-page .maya-social-footer::before,
+.maya-correspondance-page .maya-social-footer::after,
+body .maya-correspondance-page .maya-social-footer::before,
+body .maya-correspondance-page .maya-social-footer::after,
+html body .maya-correspondance-page div.maya-social-footer::before,
+html body .maya-correspondance-page div.maya-social-footer::after {
+    content: none !important;
+    display: none !important;
+}
+
+.maya-correspondance-page .maya-social-footer > a:nth-child(1),
+body .maya-correspondance-page .maya-social-footer > a:nth-child(1) {
+    grid-column: 1 / span 2 !important;
+    grid-row: 1 !important;
+}
+
+.maya-correspondance-page .maya-social-footer > a:nth-child(2),
+body .maya-correspondance-page .maya-social-footer > a:nth-child(2) {
+    grid-column: 3 / span 2 !important;
+    grid-row: 1 !important;
+}
+
+.maya-correspondance-page .maya-social-footer > a:nth-child(3),
+body .maya-correspondance-page .maya-social-footer > a:nth-child(3) {
+    grid-column: 5 / span 2 !important;
+    grid-row: 1 !important;
+}
+
+.maya-correspondance-page .maya-social-footer > a:nth-child(4),
+body .maya-correspondance-page .maya-social-footer > a:nth-child(4) {
+    grid-column: 2 / span 2 !important;
+    grid-row: 2 !important;
+}
+
+.maya-correspondance-page .maya-social-footer > a:nth-child(5),
+body .maya-correspondance-page .maya-social-footer > a:nth-child(5) {
+    grid-column: 4 / span 2 !important;
+    grid-row: 2 !important;
+}
+
+.maya-correspondance-page .maya-social-footer > a,
+body .maya-correspondance-page .maya-social-footer > a,
+html body .maya-correspondance-page div.maya-social-footer > a {
+    display: inline-flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+
+    gap: 5px !important;
+
+    width: auto !important;
+    min-width: 0 !important;
+
+    margin: 0 !important;
+    padding: 0 !important;
+
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    outline: none !important;
+
+    text-decoration: none !important;
+    white-space: nowrap !important;
+}
+
+.maya-correspondance-page .maya-social-icon,
+body .maya-correspondance-page .maya-social-icon,
+html body .maya-correspondance-page .maya-social-icon {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+
+    width: 21px !important;
+    height: 21px !important;
+    min-width: 21px !important;
+    min-height: 21px !important;
+
+    border: 1px solid rgba(175, 145, 82, 0.82) !important;
+    border-radius: 50% !important;
+
+    background: rgba(255, 255, 255, 0.01) !important;
+
+    color: rgba(245, 240, 230, 0.94) !important;
+
+    font-family: "Cormorant Garamond", "Playfair Display", Georgia, serif !important;
+    font-size: 11.5px !important;
+    font-weight: 500 !important;
+    line-height: 1 !important;
+
+    box-shadow:
+        0 0 4px rgba(212, 175, 119, 0.13),
+        inset 0 0 3px rgba(255, 255, 255, 0.04) !important;
+
+    text-shadow:
+        0 0 3px rgba(255, 255, 255, 0.12),
+        0 0 6px rgba(212, 175, 119, 0.10) !important;
+}
+
+.maya-correspondance-page .maya-social-label,
+body .maya-correspondance-page .maya-social-label,
+html body .maya-correspondance-page .maya-social-label {
+    display: inline-block !important;
+
+    margin: 0 !important;
+    padding: 0 !important;
+
+    color: rgba(250, 246, 238, 0.94) !important;
+
+    font-family: "Cormorant Garamond", "Playfair Display", Georgia, serif !important;
+    font-size: 10.7px !important;
+    font-weight: 400 !important;
+    line-height: 1 !important;
+    letter-spacing: 0.2px !important;
+
+    text-align: left !important;
+    white-space: nowrap !important;
+
+    text-shadow:
+        0 0 3px rgba(255, 255, 255, 0.10),
+        0 0 7px rgba(212, 175, 119, 0.10) !important;
+}
+
+@media (max-width: 600px) {
+    .maya-correspondance-page .maya-social-footer,
+    body .maya-correspondance-page .maya-social-footer,
+    html body .maya-correspondance-page div.maya-social-footer {
+        width: 235px !important;
+        max-width: 235px !important;
+        row-gap: 4px !important;
+        margin: 6px auto 38px !important;
+    }
+
+    .maya-correspondance-page .maya-social-footer > a,
+    body .maya-correspondance-page .maya-social-footer > a {
+        gap: 4.5px !important;
+    }
+
+    .maya-correspondance-page .maya-social-icon,
+    body .maya-correspondance-page .maya-social-icon {
+        width: 20px !important;
+        height: 20px !important;
+        min-width: 20px !important;
+        min-height: 20px !important;
+        font-size: 11px !important;
+    }
+
+    .maya-correspondance-page .maya-social-label,
+    body .maya-correspondance-page .maya-social-label {
+        font-size: 10.2px !important;
+    }
+}
+
+
+/* ==================================================
+   11. PHRASE CONFIDENTIALITÉ
+================================================== */
+
+.maya-correspondance-page .maya-confidential {
+    display: block !important;
+
+    max-width: 360px !important;
+    margin: 24px auto 8px !important;
+
+    text-align: center !important;
+
+    font-size: 16px !important;
+    line-height: 1.45 !important;
+
+    color: #d8d0c3 !important;
+}
+
+@media (max-width: 480px) {
+    .maya-correspondance-page .maya-confidential {
+        max-width: 330px !important;
+        font-size: 15px !important;
+        line-height: 1.45 !important;
+    }
+}
+
+/* ==================================================================
+   FIN — NETTOYAGE CSS ADDITIONNEL FINAL V1
+   ================================================================== */

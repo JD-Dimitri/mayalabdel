@@ -1,0 +1,759 @@
+/**
+ * Plugin Name: MAYA - MULTILINGUE GLOBAL
+ * Description: Moteur de traduction custom Maya l'abdel® — compatible avec le language switcher ?lang=fr|en|ar|zh|ja|ko.
+ * Version: 1.2.0
+ * Author: Maya l'abdel®
+ *
+ * Usage site normal :
+ * [maya_residence_intro]
+ * [maya_elegance_intro]
+ *
+ * Usage pages maintenance :
+ * [maya_residence_intro_maintenance]
+ * [maya_elegance_intro_maintenance]
+ *
+ * Usage clés directes :
+ * [maya_t key="residence.site.intro.poem"]
+ * [maya_t key="residence.maintenance.intro.poem"]
+ * [maya_t key="elegance.site.intro.main"]
+ * [maya_t key="elegance.maintenance.intro.main"]
+ */
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+
+/* ==================================================
+ * MAYA — LANGUE ACTIVE
+ * Compatible avec le switcher existant :
+ * ?lang=fr / en / ar / zh / ja / ko
+ * ================================================== */
+
+if (!function_exists('maya_i18n_get_current_lang')) {
+    function maya_i18n_get_current_lang() {
+        $supported = ['fr', 'en', 'ar', 'zh', 'ja', 'ko'];
+
+        /*
+         * PRIORITÉ ABSOLUE À L'URL :
+         * ?lang=fr / en / ar / zh / ja / ko
+         *
+         * Important pour les pages maintenance :
+         * /residence-maintenance/?lang=zh
+         * /elegance-origines-maintenance/?lang=en
+         */
+        if (isset($_GET['lang'])) {
+            $query_lang = strtolower((string) $_GET['lang']);
+
+            if (in_array($query_lang, $supported, true)) {
+                return $query_lang;
+            }
+        }
+
+        /*
+         * Ensuite seulement, on réutilise la langue du switcher global.
+         */
+        if (function_exists('maya_nav_get_current_lang')) {
+            $lang = maya_nav_get_current_lang();
+
+            if (in_array($lang, $supported, true)) {
+                return $lang;
+            }
+        }
+
+        /*
+         * Dernier recours : langue navigateur.
+         */
+        $lang = 'fr';
+
+        $accept_language = isset($_SERVER['HTTP_ACCEPT_LANGUAGE'])
+            ? strtolower((string) $_SERVER['HTTP_ACCEPT_LANGUAGE'])
+            : '';
+
+        if (strpos($accept_language, 'ar') !== false) {
+            $lang = 'ar';
+        } elseif (strpos($accept_language, 'zh') !== false) {
+            $lang = 'zh';
+        } elseif (strpos($accept_language, 'ja') !== false) {
+            $lang = 'ja';
+        } elseif (strpos($accept_language, 'ko') !== false) {
+            $lang = 'ko';
+        } elseif (strpos($accept_language, 'en') !== false && strpos($accept_language, 'fr') === false) {
+            $lang = 'en';
+        }
+
+        return $lang;
+    }
+}
+
+        $lang = 'fr';
+
+        $accept_language = isset($_SERVER['HTTP_ACCEPT_LANGUAGE'])
+            ? strtolower((string) $_SERVER['HTTP_ACCEPT_LANGUAGE'])
+            : '';
+
+        if (strpos($accept_language, 'ar') !== false) {
+            $lang = 'ar';
+        } elseif (strpos($accept_language, 'zh') !== false) {
+            $lang = 'zh';
+        } elseif (strpos($accept_language, 'ja') !== false) {
+            $lang = 'ja';
+        } elseif (strpos($accept_language, 'ko') !== false) {
+            $lang = 'ko';
+        } elseif (strpos($accept_language, 'en') !== false && strpos($accept_language, 'fr') === false) {
+            $lang = 'en';
+        }
+
+        if (isset($_GET['lang'])) {
+            $query_lang = strtolower((string) $_GET['lang']);
+
+            if (in_array($query_lang, $supported, true)) {
+                $lang = $query_lang;
+            }
+        }
+
+        return $lang;
+    }
+}
+
+
+/* ==================================================
+ * MAYA — BASE DE TRADUCTIONS
+ *
+ * Organisation :
+ *
+ * residence.site.*
+ * => textes de la vraie page Résidence du site
+ *
+ * residence.maintenance.*
+ * => textes de la page /residence-maintenance/
+ *
+ * elegance.site.*
+ * => textes de la vraie page Élégance & Origines du site
+ *
+ * elegance.maintenance.*
+ * => textes de la page /elegance-origines-maintenance/
+ *
+ * IMPORTANT :
+ * Les anciennes clés sont gardées en alias pour ne pas casser
+ * les shortcodes déjà posés dans WordPress.
+ * ================================================== */
+
+if (!function_exists('maya_i18n_get_translations')) {
+    function maya_i18n_get_translations() {
+        return [
+
+            /* ==================================================
+             * RÉSIDENCE — SITE NORMAL
+             * ================================================== */
+
+            'residence.site.intro.poem' => [
+                'fr' => '<p>Dans le silence<br />des forêts de La Réunion,<br />naît un miel rare, presque secret.<br />Empreinte sauvage, élégance pure,<br />suspendue dans le temps.<br />Un luxe discret,<br />réservé à l’essentiel.</p>',
+
+                'en' => '<p>In the silence<br />of the forests of Reunion Island,<br />a rare and almost secret honey is born.<br />A wild imprint, pure elegance,<br />suspended in time.<br />A discreet luxury,<br />reserved for the essential.</p>',
+
+                'ar' => '<p dir="rtl">في صمتِ<br />غاباتِ جزيرة لا ريونيون،<br />يُولَدُ عسلٌ نادر، يكاد يكون سرّاً.<br />بصمةٌ بريّة، أناقةٌ صافية،<br />معلّقةٌ في الزمن.<br />ترفٌ متحفّظ،<br />مخصّصٌ لما هو جوهري.</p>',
+
+                'zh' => '<p>于寂静之中，<br />留尼汪岛的森林深处，<br />诞生一款稀世珍蜜，近乎秘藏。<br />野性印记，纯粹优雅，<br />悬于时光之外。<br />内敛的奢华，<br />只献予真正的本质。</p>',
+
+                'ja' => '<p>静寂のなか、<br />レユニオン島の森より、<br />稀少にして、ほとんど秘められた蜜が生まれる。<br />野生の刻印、純粋なる優雅、<br />時のなかに佇むがごとく。<br />控えめなる奢侈、<br />本質のためだけに。</p>',
+
+                'ko' => '<p>고요함 속에서,<br />레위니옹 섬의 숲으로부터,<br />희귀하고 거의 비밀스러운 꿀이 태어난다.<br />야생의 흔적, 순수한 우아함,<br />시간 속에 머무는 듯하다.<br />절제된 사치,<br />본질을 위하여만.</p>',
+            ],
+
+            'residence.site.intro.tagline' => [
+                'fr' => '<p><span class="maya-t-silver">Le trésor secret de l’apiculture de luxe</span></p>',
+                'en' => '<p><span class="maya-t-silver">The secret treasure of luxury apiculture</span></p>',
+                'ar' => '<p dir="rtl"><span class="maya-t-silver">الكنز السرّي لتربية النحل الفاخرة</span></p>',
+                'zh' => '<p><span class="maya-t-silver">奢华养蜂艺术的秘藏珍宝</span></p>',
+                'ja' => '<p><span class="maya-t-silver">奢侈なる養蜂芸術の秘められし宝</span></p>',
+                'ko' => '<p><span class="maya-t-silver">럭셔리 양봉 예술의 비밀스러운 보물</span></p>',
+            ],
+
+
+            /* ==================================================
+             * RÉSIDENCE — MAINTENANCE
+             *
+             * Tu pourras modifier ces textes plus tard
+             * sans toucher à residence.site.*
+             * ================================================== */
+
+            'residence.maintenance.intro.poem' => [
+                'fr' => '<p>Dans le silence<br />des forêts de La Réunion,<br />naît un miel rare, presque secret.<br />Empreinte sauvage, élégance pure,<br />suspendue dans le temps.<br />Un luxe discret,<br />réservé à l’essentiel.</p>',
+
+                'en' => '<p>In the silence<br />of the forests of Reunion Island,<br />a rare and almost secret honey is born.<br />A wild imprint, pure elegance,<br />suspended in time.<br />A discreet luxury,<br />reserved for the essential.</p>',
+
+                'ar' => '<p dir="rtl">في صمتِ<br />غاباتِ جزيرة لا ريونيون،<br />يُولَدُ عسلٌ نادر، يكاد يكون سرّاً.<br />بصمةٌ بريّة، أناقةٌ صافية،<br />معلّقةٌ في الزمن.<br />ترفٌ متحفّظ،<br />مخصّصٌ لما هو جوهري.</p>',
+
+                'zh' => '<p>于寂静之中，<br />留尼汪岛的森林深处，<br />诞生一款稀世珍蜜，近乎秘藏。<br />野性印记，纯粹优雅，<br />悬于时光之外。<br />内敛的奢华，<br />只献予真正的本质。</p>',
+
+                'ja' => '<p>静寂のなか、<br />レユニオン島の森より、<br />稀少にして、ほとんど秘められた蜜が生まれる。<br />野生の刻印、純粋なる優雅、<br />時のなかに佇むがごとく。<br />控えめなる奢侈、<br />本質のためだけに。</p>',
+
+                'ko' => '<p>고요함 속에서,<br />레위니옹 섬의 숲으로부터,<br />희귀하고 거의 비밀스러운 꿀이 태어난다.<br />야생의 흔적, 순수한 우아함,<br />시간 속에 머무는 듯하다.<br />절제된 사치,<br />본질을 위하여만.</p>',
+            ],
+
+            'residence.maintenance.intro.tagline' => [
+                'fr' => '<p><span class="maya-t-silver">Le trésor secret de l’apiculture de luxe</span></p>',
+                'en' => '<p><span class="maya-t-silver">The secret treasure of luxury apiculture</span></p>',
+                'ar' => '<p dir="rtl"><span class="maya-t-silver">الكنز السرّي لتربية النحل الفاخرة</span></p>',
+                'zh' => '<p><span class="maya-t-silver">奢华养蜂艺术的秘藏珍宝</span></p>',
+                'ja' => '<p><span class="maya-t-silver">奢侈なる養蜂芸術の秘められし宝</span></p>',
+                'ko' => '<p><span class="maya-t-silver">럭셔리 양봉 예술의 비밀스러운 보물</span></p>',
+            ],
+
+
+            /* ==================================================
+             * ÉLÉGANCE & ORIGINES — SITE NORMAL
+             * ================================================== */
+
+            'elegance.site.intro.main' => [
+                'fr' => '<p>Depuis 2007,<br /><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> révèle le secret<br />des abeilles noires de La Réunion.<br />Libres, sauvages, elles créent des miels<br />rares et précieux, purs, sans artifice.</p><p>Chaque millésime,<br />issu de micro-récoltes ultra-limitées,<br />révèle l’élégance d’une nature intacte<br />et d’un savoir-faire ancestral.</p>',
+
+                'en' => '<p>Since 2007,<br /><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> has revealed the secret<br />of the black bees of Reunion Island.<br />Free and untamed, they create honeys<br />rare and precious, pure, without artifice.</p><p>Each vintage,<br />born from ultra-limited micro-harvests,<br />reveals the elegance of an untouched nature<br />and an ancestral savoir-faire.</p>',
+
+                'ar' => '<p dir="rtl">منذ عام 2007،<br /><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> تكشف سرَّ<br />النحل الأسود في جزيرة لا ريونيون.<br />حُرّةً وبريّة، تبدع هذه النحلات عسلاً<br />نادراً وثميناً، نقياً بلا تصنّع.</p><p dir="rtl">كل إصدارٍ سنوي،<br />مولود من حصادات دقيقة فائقة الندرة،<br />يكشف أناقة طبيعةٍ لم تُمسّ<br />ومعرفةً عريقة متوارثة.</p>',
+
+                'zh' => '<p>自 2007 年以来，<br /><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> 揭示着<br />留尼汪岛黑蜂的秘境。<br />自由而野性，它们酿造出<br />稀世而珍贵、纯净无饰的蜂蜜。</p><p>每一个年份，<br />皆源自极为限量的微型采收，<br />呈现未被扰动之自然的优雅，<br />以及世代传承的古老匠艺。</p>',
+
+                'ja' => '<p>2007年より、<br /><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> は、<br />レユニオン島の黒い蜜蜂の秘められた物語を伝えてまいりました。<br />自由に、野生のままに、蜂たちは<br />稀少で貴重な、飾りなき純粋の蜂蜜を生み出します。</p><p>それぞれのヴィンテージは、<br />極めて限られた微小な採蜜より生まれ、<br />手つかずの自然が宿す優雅さと、<br />祖先より受け継がれた技を映し出します。</p>',
+
+                'ko' => '<p>2007년부터,<br /><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> 는<br />레위니옹 섬 검은 벌들의 비밀을 드러내고 있습니다.<br />자유롭고 야생적인 그들은<br />희귀하고 귀중하며, 어떠한 인위도 없는 순수한 꿀을 빚어냅니다.</p><p>각각의 빈티지는,<br />극히 한정된 마이크로 수확에서 비롯되어,<br />훼손되지 않은 자연의 우아함과<br />선대로부터 이어진 장인의 지혜를 드러냅니다.</p>',
+            ],
+
+            'elegance.site.signature.estate' => [
+                'fr' => '<p><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> <span class="maya-signature-separator">|</span> <strong>𝐅𝐫𝐞𝐧𝐜𝐡 𝐅𝐚𝐦𝐢𝐥𝐲 𝐄𝐬𝐭𝐚𝐭𝐞</strong><br /><em>A Living Elixir, Born of Exceptional Terroirs</em></p>',
+
+                'en' => '<p><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> <span class="maya-signature-separator">|</span> <strong>𝐅𝐫𝐞𝐧𝐜𝐡 𝐅𝐚𝐦𝐢𝐥𝐲 𝐄𝐬𝐭𝐚𝐭𝐞</strong><br /><em>A Living Elixir, Born of Exceptional Terroirs</em></p>',
+
+                'ar' => '<p dir="rtl"><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> <span class="maya-signature-separator">|</span> دار عائلية فرنسية<br /><em>إكسير حيّ، وُلد من أراضٍ استثنائية</em></p>',
+
+                'zh' => '<p><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> <span class="maya-signature-separator">|</span> 法国家族庄园<br /><em>源自非凡风土的生命灵液</em></p>',
+
+                'ja' => '<p><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> <span class="maya-signature-separator">|</span> フランスのファミリー・エステート<br /><em>卓越したテロワールより生まれた、生きたエリクサー</em></p>',
+
+                'ko' => '<p><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> <span class="maya-signature-separator">|</span> 프렌치 패밀리 에스테이트<br /><em>탁월한 떼루아에서 태어난 살아 있는 엘릭서</em></p>',
+            ],
+
+
+            /* ==================================================
+             * ÉLÉGANCE & ORIGINES — MAINTENANCE
+             *
+             * Tu pourras modifier ces textes plus tard
+             * sans toucher à elegance.site.*
+             * ================================================== */
+
+            'elegance.maintenance.intro.main' => [
+                'fr' => '<p>Depuis 2007,<br /><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> révèle le secret<br />des abeilles noires de La Réunion.<br />Libres, sauvages, elles créent des miels<br />rares et précieux, purs, sans artifice.</p><p>Chaque millésime,<br />issu de micro-récoltes ultra-limitées,<br />révèle l’élégance d’une nature intacte<br />et d’un savoir-faire ancestral.</p>',
+
+                'en' => '<p>Since 2007,<br /><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> has revealed the secret<br />of the black bees of Reunion Island.<br />Free and untamed, they create honeys<br />rare and precious, pure, without artifice.</p><p>Each vintage,<br />born from ultra-limited micro-harvests,<br />reveals the elegance of an untouched nature<br />and an ancestral savoir-faire.</p>',
+
+                'ar' => '<p dir="rtl">منذ عام 2007،<br /><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> تكشف سرَّ<br />النحل الأسود في جزيرة لا ريونيون.<br />حُرّةً وبريّة، تبدع هذه النحلات عسلاً<br />نادراً وثميناً، نقياً بلا تصنّع.</p><p dir="rtl">كل إصدارٍ سنوي،<br />مولود من حصادات دقيقة فائقة الندرة،<br />يكشف أناقة طبيعةٍ لم تُمسّ<br />ومعرفةً عريقة متوارثة.</p>',
+
+                'zh' => '<p>自 2007 年以来，<br /><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> 揭示着<br />留尼汪岛黑蜂的秘境。<br />自由而野性，它们酿造出<br />稀世而珍贵、纯净无饰的蜂蜜。</p><p>每一个年份，<br />皆源自极为限量的微型采收，<br />呈现未被扰动之自然的优雅，<br />以及世代传承的古老匠艺。</p>',
+
+                'ja' => '<p>2007年より、<br /><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> は、<br />レユニオン島の黒い蜜蜂の秘められた物語を伝えてまいりました。<br />自由に、野生のままに、蜂たちは<br />稀少で貴重な、飾りなき純粋の蜂蜜を生み出します。</p><p>それぞれのヴィンテージは、<br />極めて限られた微小な採蜜より生まれ、<br />手つかずの自然が宿す優雅さと、<br />祖先より受け継がれた技を映し出します。</p>',
+
+                'ko' => '<p>2007년부터,<br /><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> 는<br />레위니옹 섬 검은 벌들의 비밀을 드러내고 있습니다.<br />자유롭고 야생적인 그들은<br />희귀하고 귀중하며, 어떠한 인위도 없는 순수한 꿀을 빚어냅니다.</p><p>각각의 빈티지는,<br />극히 한정된 마이크로 수확에서 비롯되어,<br />훼손되지 않은 자연의 우아함과<br />선대로부터 이어진 장인의 지혜를 드러냅니다.</p>',
+            ],
+
+            'elegance.maintenance.signature.estate' => [
+                'fr' => '<p><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> <span class="maya-signature-separator">|</span> <strong>𝐅𝐫𝐞𝐧𝐜𝐡 𝐅𝐚𝐦𝐢𝐥𝐲 𝐄𝐬𝐭𝐚𝐭𝐞</strong><br /><em>A Living Elixir, Born of Exceptional Terroirs</em></p>',
+
+                'en' => '<p><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> <span class="maya-signature-separator">|</span> <strong>𝐅𝐫𝐞𝐧𝐜𝐡 𝐅𝐚𝐦𝐢𝐥𝐲 𝐄𝐬𝐭𝐚𝐭𝐞</strong><br /><em>A Living Elixir, Born of Exceptional Terroirs</em></p>',
+
+                'ar' => '<p dir="rtl"><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> <span class="maya-signature-separator">|</span> دار عائلية فرنسية<br /><em>إكسير حيّ، وُلد من أراضٍ استثنائية</em></p>',
+
+                'zh' => '<p><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> <span class="maya-signature-separator">|</span> 法国家族庄园<br /><em>源自非凡风土的生命灵液</em></p>',
+
+                'ja' => '<p><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> <span class="maya-signature-separator">|</span> フランスのファミリー・エステート<br /><em>卓越したテロワールより生まれた、生きたエリクサー</em></p>',
+
+                'ko' => '<p><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> <span class="maya-signature-separator">|</span> 프렌치 패밀리 에스테이트<br /><em>탁월한 떼루아에서 태어난 살아 있는 엘릭서</em></p>',
+            ],
+
+
+            /* ==================================================
+             * ALIAS ANCIENNES CLÉS
+             * Pour compatibilité avec les shortcodes déjà posés.
+             * ================================================== */
+
+            'residence.intro.poem' => [
+                'fr' => '<p>Dans le silence<br />des forêts de La Réunion,<br />naît un miel rare, presque secret.<br />Empreinte sauvage, élégance pure,<br />suspendue dans le temps.<br />Un luxe discret,<br />réservé à l’essentiel.</p>',
+                'en' => '<p>In the silence<br />of the forests of Reunion Island,<br />a rare and almost secret honey is born.<br />A wild imprint, pure elegance,<br />suspended in time.<br />A discreet luxury,<br />reserved for the essential.</p>',
+                'ar' => '<p dir="rtl">في صمتِ<br />غاباتِ جزيرة لا ريونيون،<br />يُولَدُ عسلٌ نادر، يكاد يكون سرّاً.<br />بصمةٌ بريّة، أناقةٌ صافية،<br />معلّقةٌ في الزمن.<br />ترفٌ متحفّظ،<br />مخصّصٌ لما هو جوهري.</p>',
+                'zh' => '<p>于寂静之中，<br />留尼汪岛的森林深处，<br />诞生一款稀世珍蜜，近乎秘藏。<br />野性印记，纯粹优雅，<br />悬于时光之外。<br />内敛的奢华，<br />只献予真正的本质。</p>',
+                'ja' => '<p>静寂のなか、<br />レユニオン島の森より、<br />稀少にして、ほとんど秘められた蜜が生まれる。<br />野生の刻印、純粋なる優雅、<br />時のなかに佇むがごとく。<br />控えめなる奢侈、<br />本質のためだけに。</p>',
+                'ko' => '<p>고요함 속에서,<br />레위니옹 섬의 숲으로부터,<br />희귀하고 거의 비밀스러운 꿀이 태어난다.<br />야생의 흔적, 순수한 우아함,<br />시간 속에 머무는 듯하다.<br />절제된 사치,<br />본질을 위하여만.</p>',
+            ],
+
+            'residence.intro.tagline' => [
+                'fr' => '<p><span class="maya-t-silver">Le trésor secret de l’apiculture de luxe</span></p>',
+                'en' => '<p><span class="maya-t-silver">The secret treasure of luxury apiculture</span></p>',
+                'ar' => '<p dir="rtl"><span class="maya-t-silver">الكنز السرّي لتربية النحل الفاخرة</span></p>',
+                'zh' => '<p><span class="maya-t-silver">奢华养蜂艺术的秘藏珍宝</span></p>',
+                'ja' => '<p><span class="maya-t-silver">奢侈なる養蜂芸術の秘められし宝</span></p>',
+                'ko' => '<p><span class="maya-t-silver">럭셔리 양봉 예술의 비밀스러운 보물</span></p>',
+            ],
+
+            'elegance.intro.main' => [
+                'fr' => '<p>Depuis 2007,<br /><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> révèle le secret<br />des abeilles noires de La Réunion.<br />Libres, sauvages, elles créent des miels<br />rares et précieux, purs, sans artifice.</p><p>Chaque millésime,<br />issu de micro-récoltes ultra-limitées,<br />révèle l’élégance d’une nature intacte<br />et d’un savoir-faire ancestral.</p>',
+                'en' => '<p>Since 2007,<br /><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> has revealed the secret<br />of the black bees of Reunion Island.<br />Free and untamed, they create honeys<br />rare and precious, pure, without artifice.</p><p>Each vintage,<br />born from ultra-limited micro-harvests,<br />reveals the elegance of an untouched nature<br />and an ancestral savoir-faire.</p>',
+                'ar' => '<p dir="rtl">منذ عام 2007،<br /><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> تكشف سرَّ<br />النحل الأسود في جزيرة لا ريونيون.<br />حُرّةً وبريّة، تبدع هذه النحلات عسلاً<br />نادراً وثميناً، نقياً بلا تصنّع.</p><p dir="rtl">كل إصدارٍ سنوي،<br />مولود من حصادات دقيقة فائقة الندرة،<br />يكشف أناقة طبيعةٍ لم تُمسّ<br />ومعرفةً عريقة متوارثة.</p>',
+                'zh' => '<p>自 2007 年以来，<br /><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> 揭示着<br />留尼汪岛黑蜂的秘境。<br />自由而野性，它们酿造出<br />稀世而珍贵、纯净无饰的蜂蜜。</p><p>每一个年份，<br />皆源自极为限量的微型采收，<br />呈现未被扰动之自然的优雅，<br />以及世代传承的古老匠艺。</p>',
+                'ja' => '<p>2007年より、<br /><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> は、<br />レユニオン島の黒い蜜蜂の秘められた物語を伝えてまいりました。<br />自由に、野生のままに、蜂たちは<br />稀少で貴重な、飾りなき純粋の蜂蜜を生み出します。</p><p>それぞれのヴィンテージは、<br />極めて限られた微小な採蜜より生まれ、<br />手つかずの自然が宿す優雅さと、<br />祖先より受け継がれた技を映し出します。</p>',
+                'ko' => '<p>2007년부터,<br /><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> 는<br />레위니옹 섬 검은 벌들의 비밀을 드러내고 있습니다.<br />자유롭고 야생적인 그들은<br />희귀하고 귀중하며, 어떠한 인위도 없는 순수한 꿀을 빚어냅니다.</p><p>각각의 빈티지는,<br />극히 한정된 마이크로 수확에서 비롯되어,<br />훼손되지 않은 자연의 우아함과<br />선대로부터 이어진 장인의 지혜를 드러냅니다.</p>',
+            ],
+
+            'elegance.signature.estate' => [
+                'fr' => '<p><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> <span class="maya-signature-separator">|</span> <strong>𝐅𝐫𝐞𝐧𝐜𝐡 𝐅𝐚𝐦𝐢𝐥𝐲 𝐄𝐬𝐭𝐚𝐭𝐞</strong><br /><em>A Living Elixir, Born of Exceptional Terroirs</em></p>',
+                'en' => '<p><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> <span class="maya-signature-separator">|</span> <strong>𝐅𝐫𝐞𝐧𝐜𝐡 𝐅𝐚𝐦𝐢𝐥𝐲 𝐄𝐬𝐭𝐚𝐭𝐞</strong><br /><em>A Living Elixir, Born of Exceptional Terroirs</em></p>',
+                'ar' => '<p dir="rtl"><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> <span class="maya-signature-separator">|</span> دار عائلية فرنسية<br /><em>إكسير حيّ، وُلد من أراضٍ استثنائية</em></p>',
+                'zh' => '<p><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> <span class="maya-signature-separator">|</span> 法国家族庄园<br /><em>源自非凡风土的生命灵液</em></p>',
+                'ja' => '<p><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> <span class="maya-signature-separator">|</span> フランスのファミリー・エステート<br /><em>卓越したテロワールより生まれた、生きたエリクサー</em></p>',
+                'ko' => '<p><strong>𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®</strong> <span class="maya-signature-separator">|</span> 프렌치 패밀리 에스테이트<br /><em>탁월한 떼루아에서 태어난 살아 있는 엘릭서</em></p>',
+            ],
+
+        ];
+    }
+}
+
+
+/* ==================================================
+ * MAYA — FONCTION DE TRADUCTION
+ * ================================================== */
+
+if (!function_exists('maya_t')) {
+    function maya_t($key, $fallback = '') {
+        $lang = maya_i18n_get_current_lang();
+        $translations = maya_i18n_get_translations();
+
+        $key = trim((string) $key);
+        $key = str_replace(['>>', '«', '»'], '', $key);
+        $key = trim($key);
+
+        if (isset($translations[$key][$lang])) {
+            return $translations[$key][$lang];
+        }
+
+        if (isset($translations[$key]['fr'])) {
+            return $translations[$key]['fr'];
+        }
+
+        if ($fallback !== '') {
+            return $fallback;
+        }
+
+        if (defined('MAYA_I18N_DEBUG') && MAYA_I18N_DEBUG === true) {
+            return '[?? ' . esc_html($key) . ' ??]';
+        }
+
+        return '';
+    }
+}
+
+
+/* ==================================================
+ * MAYA — SHORTCODE [maya_t key="..."]
+ * ================================================== */
+
+if (!function_exists('maya_t_shortcode')) {
+    function maya_t_shortcode($atts) {
+        $atts = shortcode_atts(
+            [
+                'key' => '',
+                'fallback' => '',
+            ],
+            $atts,
+            'maya_t'
+        );
+
+        $key = trim((string) $atts['key']);
+
+        if ($key === '') {
+            return '';
+        }
+
+        return maya_t($key, (string) $atts['fallback']);
+    }
+
+    add_shortcode('maya_t', 'maya_t_shortcode');
+}
+
+
+/* ==================================================
+ * MAYA — SHORTCODES DIRECTS SITE NORMAL + MAINTENANCE
+ * ================================================== */
+
+
+/* RÉSIDENCE — SITE NORMAL */
+if (!function_exists('maya_residence_intro_shortcode')) {
+    function maya_residence_intro_shortcode() {
+        return '<div class="maya-i18n-block maya-residence-i18n-block maya-residence-site-i18n-block">'
+            . maya_t('residence.site.intro.poem')
+            . maya_t('residence.site.intro.tagline')
+            . '</div>';
+    }
+
+    add_shortcode('maya_residence_intro', 'maya_residence_intro_shortcode');
+}
+
+
+/* RÉSIDENCE — MAINTENANCE */
+if (!function_exists('maya_residence_intro_maintenance_shortcode')) {
+    function maya_residence_intro_maintenance_shortcode() {
+        return '<div class="maya-i18n-block maya-residence-i18n-block maya-residence-maintenance-i18n-block">'
+            . maya_t('residence.maintenance.intro.poem')
+            . maya_t('residence.maintenance.intro.tagline')
+            . '</div>';
+    }
+
+    add_shortcode('maya_residence_intro_maintenance', 'maya_residence_intro_maintenance_shortcode');
+}
+
+
+/* ÉLÉGANCE & ORIGINES — SITE NORMAL */
+if (!function_exists('maya_elegance_intro_shortcode')) {
+    function maya_elegance_intro_shortcode() {
+        return '<div class="maya-i18n-block maya-elegance-i18n-block maya-elegance-site-i18n-block">'
+            . maya_t('elegance.site.intro.main')
+            . maya_t('elegance.site.signature.estate')
+            . '</div>';
+    }
+
+    add_shortcode('maya_elegance_intro', 'maya_elegance_intro_shortcode');
+}
+
+
+/* ÉLÉGANCE & ORIGINES — MAINTENANCE */
+if (!function_exists('maya_elegance_intro_maintenance_shortcode')) {
+    function maya_elegance_intro_maintenance_shortcode() {
+        return '<div class="maya-i18n-block maya-elegance-i18n-block maya-elegance-maintenance-i18n-block">'
+            . maya_t('elegance.maintenance.intro.main')
+            . maya_t('elegance.maintenance.signature.estate')
+            . '</div>';
+    }
+
+    add_shortcode('maya_elegance_intro_maintenance', 'maya_elegance_intro_maintenance_shortcode');
+}
+
+
+/* ==================================================
+ * MAYA — ACTIVER LES SHORTCODES DANS LES MENUS
+ * ================================================== */
+
+add_filter('walker_nav_menu_start_el', function ($item_output) {
+    return do_shortcode($item_output);
+}, 20);
+
+
+/* ==================================================
+ * MAYA — ACTIVER LES SHORTCODES DANS LES WIDGETS / FOOTER
+ * ================================================== */
+
+add_filter('widget_text', 'do_shortcode', 20);
+add_filter('widget_text_content', 'do_shortcode', 20);
+
+
+/* ==================================================
+ * MAYA — CLASSES BODY SELON LA LANGUE
+ * ================================================== */
+
+add_filter('body_class', function ($classes) {
+    $lang = maya_i18n_get_current_lang();
+
+    $classes[] = 'maya-lang-' . sanitize_html_class($lang);
+
+    if ($lang === 'ar') {
+        $classes[] = 'maya-rtl';
+    }
+
+    return $classes;
+});
+
+
+/* ==================================================
+ * MAYA — ATTRIBUTS HTML LANG / DIR
+ * ================================================== */
+
+add_filter('language_attributes', function ($output) {
+    $lang = maya_i18n_get_current_lang();
+
+    $html_lang = [
+        'fr' => 'fr-FR',
+        'en' => 'en',
+        'ar' => 'ar',
+        'zh' => 'zh-CN',
+        'ja' => 'ja',
+        'ko' => 'ko-KR',
+    ];
+
+    $lang_attr = isset($html_lang[$lang]) ? $html_lang[$lang] : 'fr-FR';
+    $dir_attr  = ($lang === 'ar') ? 'rtl' : 'ltr';
+
+    return 'lang="' . esc_attr($lang_attr) . '" dir="' . esc_attr($dir_attr) . '"';
+}, 20);
+
+
+/* ==================================================
+ * MAYA — CSS GLOBAL TRADUCTIONS + RTL
+ * ================================================== */
+
+add_action('wp_head', function () {
+    ?>
+    <style id="maya-i18n-global-styles">
+
+/* ==================================================
+   BLOCS DE TEXTE TRADUITS
+================================================== */
+
+.maya-i18n-block {
+    text-align: center;
+    color: #f5f1ea;
+    font-family: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+}
+
+.maya-i18n-block p {
+    margin: 0 0 54px;
+    line-height: 1.72;
+    letter-spacing: 0.015em;
+}
+
+.maya-i18n-block strong {
+    font-weight: 600;
+    color: #ffffff;
+    text-shadow:
+        0 0 8px rgba(255, 255, 255, 0.18),
+        0 0 14px rgba(255, 177, 42, 0.10);
+}
+
+.maya-i18n-block em {
+    display: inline-block;
+    margin-top: 8px;
+    font-style: italic;
+    color: #f8f4ed;
+}
+
+.maya-signature-separator {
+    font-family: Arial, sans-serif;
+    opacity: 0.75;
+    padding: 0 3px;
+}
+
+.maya-residence-i18n-block {
+    font-size: clamp(20px, 4vw, 30px);
+    font-style: italic;
+}
+
+.maya-elegance-i18n-block {
+    font-size: clamp(18px, 3.4vw, 26px);
+    font-style: italic;
+}
+
+.maya-elegance-i18n-block p:last-child {
+    margin-top: 70px;
+    margin-bottom: 0;
+    font-style: normal;
+    font-size: clamp(17px, 3vw, 22px);
+    line-height: 1.55;
+    color: #fff7df;
+    text-shadow:
+        0 0 8px rgba(255, 255, 255, 0.16),
+        0 0 18px rgba(255, 177, 42, 0.12);
+}
+
+.maya-t-silver {
+    color: #cfcfcf !important;
+    font-size: 110%;
+    text-shadow:
+        0 0 8px rgba(255, 255, 255, 0.08),
+        0 0 18px rgba(255, 177, 42, 0.08);
+}
+
+
+/* ==================================================
+   DIFFÉRENCIATION SITE NORMAL / MAINTENANCE
+================================================== */
+
+.maya-residence-maintenance-i18n-block,
+.maya-elegance-maintenance-i18n-block {
+    max-width: 620px;
+    margin: 0 auto;
+    padding: 70px 18px 30px;
+}
+
+.maya-residence-site-i18n-block,
+.maya-elegance-site-i18n-block {
+    max-width: 620px;
+    margin: 0 auto;
+}
+
+
+/* ==================================================
+   RTL GÉNÉRAL
+================================================== */
+
+body.maya-rtl {
+    direction: rtl;
+}
+
+body.maya-rtl p[dir="rtl"],
+body.maya-rtl div[dir="rtl"],
+body.maya-rtl span[dir="rtl"] {
+    direction: rtl !important;
+    text-align: center;
+}
+
+body.maya-rtl input,
+body.maya-rtl textarea {
+    direction: rtl;
+    text-align: right;
+}
+
+body.maya-rtl .maya-nav-lang,
+body.maya-rtl .maya-nav-lang *,
+body.maya-rtl .maya-nav-lang-mobile-wrap,
+body.maya-rtl .maya-nav-lang-mobile-wrap * {
+    direction: ltr !important;
+}
+
+body.maya-rtl .maya-correspondance-page {
+    direction: rtl;
+}
+
+
+/* ==================================================
+   HEADER MOBILE / SWITCHER LANGUE
+================================================== */
+
+@media (max-width: 849px) {
+
+    body.maya-rtl .header-mobile,
+    body.maya-rtl .header-mobile .header-inner,
+    body.maya-rtl .header-mobile .flex-row,
+    body.maya-rtl .header-mobile .header-left,
+    body.maya-rtl .header-mobile .header-center,
+    body.maya-rtl .header-mobile .header-right {
+        direction: ltr !important;
+    }
+
+    body.maya-rtl .header-mobile .header-inner,
+    body.maya-rtl .header-mobile .flex-row {
+        position: relative !important;
+    }
+
+    body.maya-rtl .maya-nav-lang-mobile-wrap {
+        position: absolute !important;
+        left: 18px !important;
+        right: auto !important;
+        top: 50% !important;
+        transform: translateY(-50%) !important;
+        margin: 0 !important;
+        z-index: 99999 !important;
+        display: inline-flex !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+        pointer-events: auto !important;
+    }
+
+    body.maya-rtl .maya-nav-lang--mobile {
+        direction: ltr !important;
+    }
+
+    body.maya-rtl .maya-nav-lang--mobile .maya-nav-lang__drawer {
+        left: 50% !important;
+        right: auto !important;
+        transform: translateX(-50%) translateY(-6px) !important;
+    }
+
+    body.maya-rtl .maya-nav-lang--mobile:hover .maya-nav-lang__drawer,
+    body.maya-rtl .maya-nav-lang--mobile:focus-within .maya-nav-lang__drawer,
+    body.maya-rtl .maya-nav-lang--mobile.is-open .maya-nav-lang__drawer {
+        transform: translateX(-50%) translateY(0) !important;
+    }
+}
+
+
+/* ==================================================
+   MASQUER LES DOUBLONS DE SWITCHER DANS OFF-CANVAS
+================================================== */
+
+@media (max-width: 849px) {
+
+    .mfp-content .maya-nav-lang-li,
+    .mfp-content .maya-nav-lang--desktop,
+    .mfp-content .maya-nav-lang:not(.maya-nav-lang--mobile),
+
+    .mobile-sidebar .maya-nav-lang-li,
+    .mobile-sidebar .maya-nav-lang--desktop,
+    .mobile-sidebar .maya-nav-lang:not(.maya-nav-lang--mobile),
+
+    .off-canvas .maya-nav-lang-li,
+    .off-canvas .maya-nav-lang--desktop,
+    .off-canvas .maya-nav-lang:not(.maya-nav-lang--mobile),
+
+    .nav-sidebar .maya-nav-lang-li,
+    .nav-sidebar .maya-nav-lang--desktop,
+    .nav-sidebar .maya-nav-lang:not(.maya-nav-lang--mobile),
+
+    #main-menu .maya-nav-lang-li,
+    #main-menu .maya-nav-lang--desktop,
+    #main-menu .maya-nav-lang:not(.maya-nav-lang--mobile),
+
+    .sidebar-menu .maya-nav-lang-li,
+    .sidebar-menu .maya-nav-lang--desktop,
+    .sidebar-menu .maya-nav-lang:not(.maya-nav-lang--mobile) {
+        display: none !important;
+        visibility: hidden !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+        width: 0 !important;
+        height: 0 !important;
+        min-width: 0 !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+    }
+
+    .mobile-sidebar li.maya-nav-lang-li,
+    .off-canvas li.maya-nav-lang-li,
+    .mfp-content li.maya-nav-lang-li,
+    .nav-sidebar li.maya-nav-lang-li,
+    #main-menu li.maya-nav-lang-li {
+        display: none !important;
+    }
+}
+
+
+/* ==================================================
+   MOBILE TEXTES TRADUITS
+================================================== */
+
+@media (max-width: 520px) {
+    .maya-residence-maintenance-i18n-block,
+    .maya-elegance-maintenance-i18n-block {
+        padding-top: 54px;
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+
+    .maya-residence-i18n-block {
+        font-size: clamp(18px, 5.4vw, 24px);
+        line-height: 1.68;
+    }
+
+    .maya-elegance-i18n-block {
+        font-size: clamp(17px, 5.2vw, 22px);
+        line-height: 1.68;
+    }
+
+    .maya-i18n-block p {
+        margin-bottom: 38px;
+    }
+
+    .maya-elegance-i18n-block p:last-child {
+        margin-top: 58px;
+        font-size: clamp(16px, 4.7vw, 20px);
+    }
+}
+
+    </style>
+    <?php
+}, 100);

@@ -1,0 +1,9 @@
+{
+  "enabled": false,
+  "extraPaths": [
+    "/recherches-apicoles",
+    "/residence",
+    "/elegance-origines",
+    "/correspondance-privee"
+  ]
+}

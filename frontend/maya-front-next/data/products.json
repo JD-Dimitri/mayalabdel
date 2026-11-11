@@ -1,0 +1,551 @@
+[
+  {
+    "id": "d8034427-11b2-404d-a820-83f5ff0dae08",
+    "identification": {
+      "productType": "Miel de Tan Rouge ",
+      "commercialName": "Miel Tan Rouge",
+      "internalReference": "TR",
+      "productNumber": "01",
+      "accessCode": "RUXJEOZV ",
+      "status": "published"
+    },
+    "details": {
+      "family": "miel",
+      "essence": "Tan Rouge",
+      "scientificName": "Red Tan",
+      "vintage": "2024",
+      "vintageHarvest": true,
+      "limitedEdition": true,
+      "editionSize": 30,
+      "serialNumber": 3,
+      "annualProduction": "2026"
+    },
+    "provenance": {
+      "origin": "La Réunion",
+      "harvestLocation": "La Montagne ",
+      "zone": "Nord",
+      "altitude": "1000m ",
+      "commune": "La Montagne",
+      "country": "La Réunion",
+      "unescoClassification": "Patrimoine mondial",
+      "endemicSpecies": true,
+      "provenanceDescription": "Miel de haute qualité Tan Rouge"
+    },
+    "presentation": {
+      "summary": "A remplir",
+      "detailedPresentation": "A remplir",
+      "notes": "A remplir",
+      "advice": "A remplir"
+    },
+    "documents": {
+      "eurofinsPdf": {
+        "fileName": "a0e0368f-433c-42d9-b6b6-417269d867a8.pdf",
+        "url": "",
+        "uploadedAt": "2026-09-05T19:57:20.341Z"
+      },
+      "certificate": {
+        "fileName": "a763b43a-a8e0-4ea8-938a-4983ae3837ca.pdf",
+        "url": "",
+        "uploadedAt": "2026-09-05T19:57:33.178Z"
+      },
+      "additionalDocuments": [
+        {
+          "fileName": "23176a69-8fe6-45d1-a700-0045de7fc0a3.pdf",
+          "url": "",
+          "uploadedAt": "2026-09-05T19:57:46.359Z"
+        }
+      ]
+    },
+    "gallery": {
+      "mainImage": {
+        "fileName": "84feffda-f109-4779-9008-99b805ab1adb.png",
+        "url": "/uploads/products/84feffda-f109-4779-9008-99b805ab1adb.png"
+      },
+      "gallery": [],
+      "photographs": []
+    },
+    "settings": {
+      "visible": true,
+      "private": true,
+      "authenticationRequired": true
+    },
+    "createdAt": "2026-09-05T19:57:00.756Z",
+    "updatedAt": "2026-09-05T19:58:21.822Z"
+  },
+  {
+    "id": "f1dd88d8-57aa-4ba4-8ea9-26e0b6637f03",
+    "identification": {
+      "productType": "test",
+      "commercialName": "test",
+      "internalReference": "test",
+      "productNumber": "test",
+      "accessCode": "test",
+      "status": "published"
+    },
+    "details": {
+      "family": "miel",
+      "essence": "test",
+      "scientificName": "test",
+      "vintage": "2026",
+      "vintageHarvest": true,
+      "limitedEdition": true,
+      "editionSize": null,
+      "serialNumber": null,
+      "annualProduction": "test"
+    },
+    "provenance": {
+      "origin": "test",
+      "harvestLocation": "test",
+      "zone": "test",
+      "altitude": "test",
+      "commune": "test",
+      "country": "test",
+      "unescoClassification": "test",
+      "endemicSpecies": true,
+      "provenanceDescription": "test"
+    },
+    "presentation": {
+      "summary": "test",
+      "detailedPresentation": "test",
+      "notes": "test",
+      "advice": "test"
+    },
+    "documents": {
+      "eurofinsPdf": {
+        "fileName": "2304669e-ba63-4379-8b3b-f33ff2e18a0a.pdf",
+        "url": "",
+        "uploadedAt": "2026-09-05T20:35:45.483Z"
+      },
+      "certificate": {
+        "fileName": "fa823591-de73-4e53-9682-69adaa3538fb.pdf",
+        "url": "",
+        "uploadedAt": "2026-09-05T20:35:57.867Z"
+      },
+      "additionalDocuments": []
+    },
+    "gallery": {
+      "mainImage": null,
+      "gallery": [],
+      "photographs": []
+    },
+    "settings": {
+      "visible": true,
+      "private": false,
+      "authenticationRequired": false
+    },
+    "analysis": {
+      "documentAuthenticityStatus": "unknown",
+      "reportMetadata": {
+        "sampleNumber": "test",
+        "reportNumber": "test",
+        "clientReference": "test",
+        "receivedAt": "test",
+        "analysisStartedAt": "test",
+        "issuedAt": "test",
+        "laboratory": "test",
+        "accreditation": "test",
+        "signatory": "test",
+        "sampleWeight": "test",
+        "transportMode": "test"
+      },
+      "parameters": [
+        {
+          "key": "humidity",
+          "label": "Humidité à 20 °C",
+          "value": "",
+          "uncertainty": "",
+          "unit": "%",
+          "guideValue": "≤ 20 % · ≤ 23 % bruyère et miel de boulangerie",
+          "method": "Réfractométrie",
+          "compliant": null,
+          "status": "confirmed",
+          "note": ""
+        },
+        {
+          "key": "fructoseNmr",
+          "label": "Fructose (RMN ¹H)",
+          "value": "",
+          "uncertainty": "",
+          "unit": "g/100 g",
+          "guideValue": "",
+          "method": "RMN ¹H",
+          "compliant": null,
+          "status": "confirmed",
+          "note": ""
+        },
+        {
+          "key": "glucoseNmr",
+          "label": "Glucose (RMN ¹H)",
+          "value": "",
+          "uncertainty": "",
+          "unit": "g/100 g",
+          "guideValue": "",
+          "method": "RMN ¹H",
+          "compliant": null,
+          "status": "confirmed",
+          "note": ""
+        },
+        {
+          "key": "fructoseGlucoseSum",
+          "label": "Fructose + Glucose",
+          "value": "",
+          "uncertainty": "",
+          "unit": "g/100 g",
+          "guideValue": "≥ 60 g/100 g · ≥ 45 g/100 g miel de miellat",
+          "method": "RMN ¹H",
+          "compliant": null,
+          "status": "confirmed",
+          "note": ""
+        },
+        {
+          "key": "fructoseGlucoseRatio",
+          "label": "Rapport F/G",
+          "value": "",
+          "uncertainty": "",
+          "unit": "",
+          "guideValue": "",
+          "method": "Calcul",
+          "compliant": null,
+          "status": "confirmed",
+          "note": ""
+        },
+        {
+          "key": "sucrose",
+          "label": "Saccharose",
+          "value": "",
+          "uncertainty": "",
+          "unit": "g/100 g",
+          "guideValue": "≤ 5 g/100 g",
+          "method": "RMN ¹H",
+          "compliant": null,
+          "status": "confirmed",
+          "note": ""
+        },
+        {
+          "key": "hmfNmr",
+          "label": "5-HMF (RMN ¹H)",
+          "value": "",
+          "uncertainty": "",
+          "unit": "mg/kg",
+          "guideValue": "≤ 40 mg/kg · ≤ 80 mg/kg origine tropicale",
+          "method": "RMN ¹H",
+          "compliant": null,
+          "status": "confirmed",
+          "note": ""
+        },
+        {
+          "key": "freeAcidity",
+          "label": "Acidité libre",
+          "value": "",
+          "uncertainty": "",
+          "unit": "meq/kg",
+          "guideValue": "≤ 50 meq/kg",
+          "method": "Titrimétrie",
+          "compliant": null,
+          "status": "confirmed",
+          "note": ""
+        },
+        {
+          "key": "hmfLcVisDad",
+          "label": "5-HMF (LC/VIS/DAD)",
+          "value": "",
+          "uncertainty": "",
+          "unit": "mg/kg",
+          "guideValue": "≤ 40 mg/kg · ≤ 80 mg/kg origine tropicale",
+          "method": "LC/VIS/DAD",
+          "compliant": null,
+          "status": "to_verify",
+          "note": "Valeur à confirmer visuellement sur le PDF : l'extraction associe cette ligne à « Acidité libre », mais l'unité et la valeur guide désignent le 5-HMF."
+        },
+        {
+          "key": "citricAcid",
+          "label": "Acide citrique",
+          "value": "",
+          "uncertainty": "",
+          "unit": "g/100 g",
+          "guideValue": "",
+          "method": "RMN ¹H",
+          "compliant": null,
+          "status": "confirmed",
+          "note": ""
+        },
+        {
+          "key": "ethanol",
+          "label": "Éthanol",
+          "value": "",
+          "uncertainty": "",
+          "unit": "mg/kg",
+          "guideValue": "< 500 mg/kg",
+          "method": "RMN ¹H",
+          "compliant": null,
+          "status": "confirmed",
+          "note": ""
+        },
+        {
+          "key": "lacticAcid",
+          "label": "Acide lactique",
+          "value": "",
+          "uncertainty": "",
+          "unit": "mg/kg",
+          "guideValue": "",
+          "method": "RMN ¹H",
+          "compliant": null,
+          "status": "confirmed",
+          "note": ""
+        },
+        {
+          "key": "succinicAcid",
+          "label": "Acide succinique",
+          "value": "",
+          "uncertainty": "",
+          "unit": "mg/kg",
+          "guideValue": "< 20 mg/kg",
+          "method": "RMN ¹H",
+          "compliant": null,
+          "status": "confirmed",
+          "note": ""
+        },
+        {
+          "key": "proline",
+          "label": "Proline",
+          "value": "",
+          "uncertainty": "",
+          "unit": "mg/kg",
+          "guideValue": "",
+          "method": "RMN ¹H",
+          "compliant": null,
+          "status": "confirmed",
+          "note": ""
+        },
+        {
+          "key": "dihydroxyacetone",
+          "label": "Dihydroxyacétone",
+          "value": "",
+          "uncertainty": "",
+          "unit": "mg/kg",
+          "guideValue": "",
+          "method": "RMN ¹H",
+          "compliant": null,
+          "status": "confirmed",
+          "note": ""
+        },
+        {
+          "key": "spectralFingerprint",
+          "label": "Empreinte spectrale",
+          "value": "",
+          "uncertainty": "",
+          "unit": "mg/kg",
+          "guideValue": "",
+          "method": "RMN ¹H",
+          "compliant": null,
+          "status": "confirmed",
+          "note": ""
+        },
+        {
+          "key": "fructoseEnzymatic",
+          "label": "Fructose (enzymatique)",
+          "value": "",
+          "uncertainty": "",
+          "unit": "g/kg",
+          "guideValue": "",
+          "method": "Dosage enzymatique",
+          "compliant": null,
+          "status": "confirmed",
+          "note": ""
+        },
+        {
+          "key": "glucoseEnzymatic",
+          "label": "Glucose (enzymatique)",
+          "value": "",
+          "uncertainty": "",
+          "unit": "g/kg",
+          "guideValue": "",
+          "method": "Dosage enzymatique",
+          "compliant": null,
+          "status": "confirmed",
+          "note": ""
+        },
+        {
+          "key": "sucroseEnzymatic",
+          "label": "Saccharose (enzymatique)",
+          "value": "",
+          "uncertainty": "",
+          "unit": "g/kg",
+          "guideValue": "",
+          "method": "Dosage enzymatique",
+          "compliant": null,
+          "status": "confirmed",
+          "note": ""
+        },
+        {
+          "key": "totalSugars",
+          "label": "Somme des sucres (enzymatique)",
+          "value": "",
+          "uncertainty": "",
+          "unit": "g/kg",
+          "guideValue": "",
+          "method": "Calcul",
+          "compliant": null,
+          "status": "confirmed",
+          "note": ""
+        },
+        {
+          "key": "turanose",
+          "label": "Turanose",
+          "value": "",
+          "uncertainty": "",
+          "unit": "g/100 g",
+          "guideValue": "",
+          "method": "RMN ¹H",
+          "compliant": null,
+          "status": "not_measured",
+          "note": "Demandé au laboratoire, sans résultat dans les rapports préliminaires."
+        },
+        {
+          "key": "mannose",
+          "label": "Mannose",
+          "value": "",
+          "uncertainty": "",
+          "unit": "g/100 g",
+          "guideValue": "",
+          "method": "RMN ¹H",
+          "compliant": null,
+          "status": "not_measured",
+          "note": "Demandé au laboratoire, sans résultat dans les rapports préliminaires."
+        },
+        {
+          "key": "aceticAcid",
+          "label": "Acide acétique",
+          "value": "",
+          "uncertainty": "",
+          "unit": "mg/kg",
+          "guideValue": "",
+          "method": "RMN ¹H",
+          "compliant": null,
+          "status": "not_measured",
+          "note": "Demandé au laboratoire, sans résultat dans les rapports préliminaires."
+        }
+      ],
+      "pollenAnalysis": {
+        "available": true,
+        "dominantSpecies": "test",
+        "dominantPollenPercentage": "",
+        "method": "PTH04",
+        "note": "test"
+      },
+      "traceabilityNotes": ""
+    },
+    "createdAt": "2026-09-05T20:35:31.303Z",
+    "updatedAt": "2026-09-05T20:37:29.714Z"
+  },
+  {
+    "id": "b7a307cd-f2f0-4164-b1ce-fcf0caeffd44",
+    "identification": {
+      "productType": "Miel fictif",
+      "commercialName": "TEST CODEX - Miel fictif",
+      "internalReference": "TEST-CODEX",
+      "productNumber": "99",
+      "accessCode": "",
+      "status": "draft"
+    },
+    "details": {
+      "family": "miel",
+      "essence": "Fleur Bleue fictive",
+      "scientificName": "Floris testus",
+      "vintage": "2026",
+      "vintageHarvest": true,
+      "limitedEdition": true,
+      "editionSize": 1,
+      "serialNumber": 1,
+      "annualProduction": "1 pot fictif"
+    },
+    "provenance": {
+      "origin": "Ile de La Reunion - TEST",
+      "harvestLocation": "Rucher fictif Codex",
+      "zone": "Environnement local",
+      "altitude": "999 m",
+      "commune": "Commune fictive",
+      "country": "La Reunion",
+      "unescoClassification": "Aucune - test",
+      "endemicSpecies": false,
+      "provenanceDescription": "Fiche creee uniquement pour le test technique de bout en bout."
+    },
+    "presentation": {
+      "summary": "Miel fictif destine aux essais techniques.",
+      "detailedPresentation": "Cette fiche ne represente aucun produit commercial et ne doit jamais etre publiee.",
+      "notes": "TEST CODEX",
+      "advice": "Ne pas consommer : produit inexistant."
+    },
+    "documents": {
+      "eurofinsPdf": {
+        "fileName": "f896faaf-e11c-4368-b8d5-963c23b564e6.pdf",
+        "url": "",
+        "uploadedAt": "2026-09-05T21:14:12.002Z"
+      },
+      "certificate": null,
+      "additionalDocuments": []
+    },
+    "gallery": {
+      "mainImage": null,
+      "gallery": [],
+      "photographs": []
+    },
+    "settings": {
+      "visible": false,
+      "private": true,
+      "authenticationRequired": true
+    },
+    "analysis": {
+      "documentAuthenticityStatus": "declared_fake",
+      "reportMetadata": {
+        "sampleNumber": "TEST-2026-CODEX-001",
+        "reportNumber": "FAUX-RAPPORT-CODEX-001",
+        "clientReference": "TEST-CODEX",
+        "receivedAt": "05/09/2026",
+        "analysisStartedAt": "05/09/2026",
+        "issuedAt": "05/09/2026",
+        "laboratory": "Laboratoire fictif",
+        "accreditation": "Aucune - test",
+        "signatory": "Codex Test",
+        "sampleWeight": "100 g fictifs",
+        "transportMode": "Aucun"
+      },
+      "parameters": [
+        {
+          "method": "Methode fictive",
+          "status": "to_verify",
+          "key": "humidity-test",
+          "label": "Humidite a 20 C",
+          "value": "17,8",
+          "unit": "%",
+          "guideValue": "<= 20",
+          "compliant": null,
+          "uncertainty": "+/- 0,5",
+          "note": "Valeur fictive"
+        },
+        {
+          "method": "Methode fictive",
+          "status": "not_measured",
+          "key": "hmf-test",
+          "label": "5-HMF",
+          "value": "< 10",
+          "unit": "mg/kg",
+          "guideValue": "<= 40",
+          "compliant": null,
+          "uncertainty": "",
+          "note": "Test de conservation du signe <"
+        }
+      ],
+      "pollenAnalysis": {
+        "available": false,
+        "dominantSpecies": "",
+        "dominantPollenPercentage": "",
+        "method": "PTH04",
+        "note": "Analyse non realisee - test"
+      },
+      "traceabilityNotes": "Donnees entierement fictives. Usage de test uniquement."
+    },
+    "createdAt": "2026-09-05T21:14:11.277Z",
+    "updatedAt": "2026-09-05T21:14:12.004Z"
+  }
+]

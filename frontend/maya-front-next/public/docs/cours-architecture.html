@@ -1,0 +1,1662 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Architecture Maya l'abdel® — Cours complet</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --gold: #f4c77c;
+    --gold-light: #ffe5a0;
+    --bg: #050400;
+    --bg2: #0a0800;
+    --bg3: #111008;
+    --text: #ffffff;
+    --muted: rgba(255,255,255,0.96);
+    --border: rgba(244,199,124,0.25);
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.7;
+    font-size: 32px;
+    overflow-x: hidden;
+  }
+
+  h1 { font-size: clamp(60px, 12vw, 108px); font-weight: 300; letter-spacing: 0.1em; }
+  h2 { font-size: clamp(40px, 8vw, 68px);   font-weight: 300; letter-spacing: 0.08em; }
+  h3 { font-size: clamp(30px, 6vw, 40px);   font-weight: 400; letter-spacing: 0.06em; }
+  code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.78em;
+    background: rgba(255,255,255,0.10);
+    padding: 2px 8px;
+    border-radius: 3px;
+    color: #b8f0b8;
+  }
+
+  .container { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  section { padding: 80px 0; border-bottom: 1px solid var(--border); }
+
+  /* ─── PROGRESS BAR ─────────────────────────── */
+  #progress {
+    position: fixed; top: 0; left: 0;
+    height: 3px;
+    background: linear-gradient(90deg, #f4c77c, #ffe5a0, #f4c77c);
+    z-index: 200;
+    width: 0;
+    transition: width 0.08s linear;
+  }
+
+  /* ─── NAV LATERAL ──────────────────────────── */
+  #sidenav {
+    position: fixed; left: 0; top: 50%; transform: translateY(-50%);
+    display: flex; flex-direction: column; gap: 8px;
+    padding: 12px 8px;
+    z-index: 100;
+  }
+  .nav-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: rgba(244,199,124,0.40);
+    cursor: pointer;
+    transition: all 0.3s;
+    border: 1px solid transparent;
+  }
+  .nav-dot:hover, .nav-dot.active {
+    background: var(--gold);
+    box-shadow: 0 0 10px rgba(244,199,124,0.8);
+  }
+  @media (max-width: 800px) { #sidenav { display: none; } }
+
+  /* ─── FADE IN ───────────────────────────────── */
+  .fi {
+    opacity: 0; transform: translateY(18px);
+    transition: opacity 0.65s ease, transform 0.65s ease;
+  }
+  .fi.vis { opacity: 1; transform: translateY(0); }
+
+  /* ─── HERO ──────────────────────────────────── */
+  .hero {
+    min-height: 100vh;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    text-align: center; padding: 40px 24px;
+    background: radial-gradient(ellipse at 50% 35%, #1c1200 0%, #080600 55%, #000 100%);
+    position: relative; overflow: hidden;
+  }
+
+  .hero-hc {
+    position: absolute; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100'%3E%3Cpath d='M28 0 L56 16 L56 50 L28 66 L0 50 L0 16 Z' fill='none' stroke='rgba(244,199,124,0.06)' stroke-width='1'/%3E%3C/svg%3E");
+    background-size: 56px 100px;
+    animation: hcshift 18s linear infinite;
+    opacity: 0.9;
+  }
+  @keyframes hcshift {
+    0%   { background-position: 0 0; }
+    100% { background-position: 112px 200px; }
+  }
+
+  .hero-beam {
+    position: absolute;
+    width: 1px; height: 140%;
+    background: linear-gradient(to bottom, transparent 0%, rgba(244,199,124,0.22) 30%, rgba(255,235,160,0.10) 60%, transparent 100%);
+    transform-origin: top center;
+    animation: beam 12s ease-in-out infinite;
+    top: -20%; left: 50%;
+    filter: blur(1px);
+  }
+  @keyframes beam {
+    0%   { transform: rotate(-25deg) scaleY(1);   opacity: 0; }
+    15%  { opacity: 1; }
+    50%  { transform: rotate(18deg)  scaleY(1.1); opacity: 0.6; }
+    85%  { opacity: 1; }
+    100% { transform: rotate(-25deg) scaleY(1);   opacity: 0; }
+  }
+
+  .hero-label {
+    font-size: 22px; letter-spacing: 0.5em;
+    text-transform: uppercase;
+    color: #ffffff; margin-bottom: 20px;
+    position: relative;
+  }
+  .hero-title {
+    background: linear-gradient(135deg, #ffffff 0%, #ffe5a0 30%, #ffffff 58%, #f4c77c 80%, #fffbf0 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 18px; position: relative;
+  }
+  .hero-sub {
+    font-size: clamp(28px, 6vw, 38px); font-style: italic;
+    color: #ffffff; margin-bottom: 40px; position: relative;
+  }
+  .hero-pills {
+    display: flex; flex-wrap: wrap; gap: 10px;
+    justify-content: center; position: relative; margin-bottom: 56px;
+  }
+  .hero-pill {
+    padding: 8px 20px;
+    border: 1px solid rgba(255,255,255,0.35);
+    font-size: 22px; letter-spacing: 0.25em;
+    text-transform: uppercase; color: #ffffff;
+  }
+  .scroll-hint {
+    position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    color: rgba(244,199,124,0.75); font-size: 18px;
+    letter-spacing: 0.3em; text-transform: uppercase;
+    animation: bob 2.2s ease-in-out infinite;
+  }
+  @keyframes bob {
+    0%, 100% { transform: translateX(-50%) translateY(0); }
+    50%       { transform: translateX(-50%) translateY(7px); }
+  }
+
+  /* ─── SECTION HEADER ───────────────────────── */
+  .sec-label {
+    font-size: 22px; letter-spacing: 0.5em; text-transform: uppercase;
+    color: #ffffff; margin-bottom: 10px;
+  }
+  .sec-title { color: #fff; margin-bottom: 8px; }
+  .sec-desc {
+    font-size: 30px; font-style: italic;
+    color: var(--muted); margin-bottom: 40px; max-width: 700px;
+  }
+  .ornament {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 14px;
+  }
+  .ornament-line {
+    height: 1px; max-width: 70px; flex: 1;
+    background: linear-gradient(to right, transparent, var(--gold), transparent);
+  }
+  .ornament-star { color: var(--gold); font-size: 18px; }
+
+  /* ─── TECH CARDS ────────────────────────────── */
+  .tech-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 16px; margin-top: 36px;
+  }
+  .tech-card {
+    background: linear-gradient(160deg, #111008, #0a0800);
+    border: 1px solid rgba(244,199,124,0.18);
+    padding: 28px 24px;
+    transition: border-color 0.3s, transform 0.3s;
+    position: relative; overflow: hidden; cursor: default;
+  }
+  .tech-card::after {
+    content: ''; position: absolute; top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+    opacity: 0; transition: opacity 0.3s;
+  }
+  .tech-card:hover { border-color: rgba(244,199,124,0.5); transform: translateY(-3px); }
+  .tech-card:hover::after { opacity: 1; }
+  .tech-icon { font-size: 40px; margin-bottom: 14px; }
+  .tech-name { color: var(--gold-light); font-size: 26px; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 8px; }
+  .tech-desc { color: #ffffff; font-size: 24px; font-style: italic; line-height: 1.65; }
+
+  /* ─── HIGHLIGHT BOX ─────────────────────────── */
+  .hbox {
+    background: rgba(244,199,124,0.06);
+    border: 1px solid rgba(244,199,124,0.22);
+    border-left: 3px solid var(--gold);
+    padding: 22px 28px; margin: 24px 0;
+    font-size: 28px; line-height: 1.75;
+    color: #ffffff;
+  }
+
+  /* ─── ARBORESCENCE ──────────────────────────── */
+  .tree { margin-top: 28px; }
+  .tree-root > .tree-node::before { display: none; }
+  .tree-children {
+    border-left: 1px solid rgba(244,199,124,0.18);
+    margin-left: 20px;
+  }
+  .tree-node {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 10px 6px 0;
+    cursor: pointer; position: relative;
+    transition: background 0.18s; border-radius: 3px;
+    user-select: none;
+  }
+  .tree-node:hover { background: rgba(244,199,124,0.08); }
+  .tree-children .tree-node { padding-left: 12px; }
+  .tree-children .tree-node::before {
+    content: ''; position: absolute; left: 0; top: 50%;
+    width: 10px; height: 1px;
+    background: rgba(244,199,124,0.25);
+  }
+  .ti { font-size: 22px; flex-shrink: 0; width: 28px; text-align: center; }
+  .tn { font-family: 'JetBrains Mono', monospace; font-size: 22px; color: #ffffff; }
+  .tn.folder { color: var(--gold); }
+  .tn.star   { color: var(--gold-light); font-weight: 500; }
+  .tn.api    { color: #c8deff; }
+  .tn.page   { color: #d8f8c0; }
+  .tree-badge {
+    font-size: 18px; padding: 2px 10px;
+    border: 1px solid rgba(244,199,124,0.40);
+    color: rgba(244,199,124,0.90); letter-spacing: 0.2em;
+    text-transform: uppercase; flex-shrink: 0;
+  }
+  .tree-chevron { color: rgba(244,199,124,0.70); font-size: 18px; flex-shrink: 0; margin-left: auto; transition: transform 0.2s; }
+  .tree-panel {
+    display: none;
+    margin: 8px 0 8px 28px;
+    padding: 16px 20px;
+    background: rgba(0,0,0,0.3);
+    border: 1px solid rgba(244,199,124,0.15);
+    border-left: 2px solid rgba(244,199,124,0.55);
+    font-size: 26px; line-height: 1.75; color: #ffffff;
+  }
+  .tree-panel.open { display: block; animation: fadein 0.2s ease; }
+  @keyframes fadein { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+  .tree-panel .role { color: var(--gold-light); display: block; margin-bottom: 10px; font-style: normal; font-weight: 500; font-size: 24px; letter-spacing: 0.08em; }
+
+  /* ─── FLOW TABS ─────────────────────────────── */
+  .flow-tabs { display: flex; gap: 2px; flex-wrap: wrap; }
+  .flow-tab {
+    padding: 12px 22px; font-family: inherit; font-size: 22px;
+    letter-spacing: 0.18em; text-transform: uppercase; cursor: pointer;
+    background: transparent;
+    border: 1px solid rgba(244,199,124,0.22); border-bottom: none;
+    color: rgba(255,255,255,0.75); transition: all 0.2s;
+  }
+  .flow-tab.active { background: rgba(244,199,124,0.09); color: var(--gold); border-color: rgba(244,199,124,0.55); }
+  .flow-tab:hover:not(.active) { color: #ffffff; }
+  .flow-content {
+    border: 1px solid rgba(244,199,124,0.25);
+    padding: 32px; background: rgba(0,0,0,0.25);
+  }
+  .flow-panel { display: none; }
+  .flow-panel.active { display: block; }
+  .flow-title { color: var(--gold); font-size: 26px; letter-spacing: 0.15em; text-transform: uppercase; margin-bottom: 28px; }
+
+  .flow-step {
+    display: flex; align-items: stretch;
+    opacity: 0; transform: translateX(-8px);
+    transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+  .flow-step.shown { opacity: 1; transform: translateX(0); }
+  .flow-conn { display: flex; flex-direction: column; align-items: center; width: 40px; flex-shrink: 0; }
+  .flow-dot  { width: 14px; height: 14px; border-radius: 50%; background: var(--gold); margin-top: 14px; flex-shrink: 0; box-shadow: 0 0 12px rgba(244,199,124,0.7); }
+  .flow-line { flex: 1; width: 1px; background: linear-gradient(to bottom, rgba(244,199,124,0.55), rgba(244,199,124,0.10)); min-height: 20px; }
+  .flow-box  { flex: 1; margin: 4px 0 4px 10px; padding: 14px 18px; background: linear-gradient(160deg, #111008, #0d0b06); border: 1px solid rgba(244,199,124,0.22); }
+  .flow-file { font-family: 'JetBrains Mono', monospace; font-size: 22px; color: var(--gold); margin-bottom: 4px; }
+  .flow-desc { font-size: 24px; color: #ffffff; font-style: italic; line-height: 1.5; }
+
+  /* ─── RELATIONS DIAGRAM ─────────────────────── */
+  .rel-diagram { margin-top: 36px; padding: 32px; border: 1px solid rgba(244,199,124,0.18); background: rgba(0,0,0,0.2); overflow-x: auto; }
+  .rel-legend { font-size: 20px; color: rgba(244,199,124,0.90); letter-spacing: 0.3em; text-transform: uppercase; margin-bottom: 28px; }
+  .rel-section-title { font-size: 20px; color: #ffffff; letter-spacing: 0.3em; text-transform: uppercase; margin: 24px 0 12px; }
+  .rel-rows { display: flex; flex-direction: column; gap: 14px; min-width: 560px; }
+  .rel-row  { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; }
+  .rel-box  {
+    padding: 8px 14px; border: 1px solid rgba(244,199,124,0.35);
+    font-family: 'JetBrains Mono', monospace; font-size: 20px;
+    color: #ffffff; background: rgba(244,199,124,0.06);
+    white-space: nowrap; flex-shrink: 0;
+  }
+  .rel-box.main { border-color: var(--gold); color: var(--gold); background: rgba(244,199,124,0.12); }
+  .rel-box.sec  { border-color: rgba(255,229,160,0.6); color: var(--gold-light); }
+  .rel-box.api  { border-color: rgba(200,222,255,0.6); color: #c8deff; }
+  .rel-box.file { border-color: rgba(216,248,192,0.6); color: #d8f8c0; }
+  .rel-arr  { color: rgba(244,199,124,0.90); font-size: 28px; flex-shrink: 0; }
+  .rel-note { font-size: 20px; color: rgba(255,255,255,0.88); font-style: italic; flex-shrink: 0; }
+  .rel-sep  { height: 1px; background: rgba(244,199,124,0.12); margin: 6px 0; }
+
+  /* ─── TWO COLUMN CARDS ──────────────────────── */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 32px; }
+  @media (max-width: 680px) { .two-col { grid-template-columns: 1fr; } }
+  .kcard { background: linear-gradient(160deg, #111008, #080600); border: 1px solid rgba(244,199,124,0.18); padding: 28px; }
+  .kcard-title { font-size: 32px; margin-bottom: 8px; }
+  .kcard-role { font-size: 24px; font-style: italic; color: rgba(255,255,255,0.95); margin-bottom: 16px; line-height: 1.6; }
+  .kcard-points { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  .kcard-points li { font-size: 24px; color: #ffffff; padding-left: 22px; position: relative; line-height: 1.5; }
+  .kcard-points li::before { content: '→'; position: absolute; left: 0; color: var(--gold); font-size: 18px; top: 4px; }
+
+  /* ─── TABLE ─────────────────────────────────── */
+  table { width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 24px; }
+  th {
+    text-align: left; padding: 12px 16px;
+    background: rgba(244,199,124,0.08); color: var(--gold);
+    font-weight: 400; letter-spacing: 0.1em; text-transform: uppercase;
+    font-size: 20px; border-bottom: 1px solid rgba(244,199,124,0.35);
+  }
+  td { padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,0.10); color: #ffffff; vertical-align: top; }
+  td:first-child { font-family: 'JetBrains Mono', monospace; color: #b8f0b8; font-size: 22px; white-space: nowrap; }
+  tr:hover td { background: rgba(244,199,124,0.04); }
+
+  /* ─── DIVIDER ───────────────────────────────── */
+  .div { height: 1px; background: linear-gradient(90deg, transparent, rgba(244,199,124,0.5), transparent); margin: 56px 0; }
+
+  /* ─── FOOTER ────────────────────────────────── */
+  footer { text-align: center; padding: 56px 24px 40px; color: rgba(255,255,255,0.80); font-size: 22px; letter-spacing: 0.2em; }
+
+  /* ─── TOOLTIP (URL sur les nodes) ───────────── */
+  .tree-url { font-size: 18px; color: rgba(255,255,255,0.70); font-family: 'JetBrains Mono', monospace; margin-left: 6px; }
+
+
+  /* ─── RESPONSIVE DOCUMENTATION ─────────────────
+     Les schémas complexes deviennent verticaux sur mobile : aucun contenu
+     important ne dépend d'un débordement masqué ou d'un zoom arrière. */
+  img, video, svg { max-width: 100%; height: auto; }
+
+  @media (max-width: 720px) {
+    body { overflow-x: clip; }
+    .container { width: 100%; padding-inline: 16px; }
+    section { padding: 52px 0; }
+    .hero { min-height: 100svh; padding: 36px 16px; }
+    .hero-pills { gap: 8px; margin-bottom: 44px; }
+    .hero-pill { padding: 7px 12px; }
+    .sec-label { letter-spacing: 0.32em; }
+    .sec-title, .sec-desc, .tech-desc, .hbox, .flow-desc,
+    .kcard-role, .kcard-points li, .tree-panel { overflow-wrap: anywhere; }
+
+    .tech-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .tech-card, .kcard, .hbox { padding: 20px 16px; }
+
+    .tree-children { margin-left: 9px; }
+    .tree-node { align-items: flex-start; flex-wrap: wrap; }
+    .tree-url { width: 100%; margin: 2px 0 0 36px; overflow-wrap: anywhere; }
+    .tree-panel { margin-left: 10px; padding: 14px; }
+
+    .flow-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+    .flow-tab { width: 100%; padding: 10px 8px; border-bottom: 1px solid rgba(244,199,124,0.22); }
+    .flow-content { padding: 20px 12px; }
+    .flow-conn { width: 24px; }
+    .flow-box { min-width: 0; margin-left: 4px; padding: 12px; }
+    .flow-file { overflow-wrap: anywhere; }
+
+    .rel-diagram { margin-top: 24px; padding: 18px 14px; overflow: visible; }
+    .rel-legend { margin-bottom: 20px; letter-spacing: 0.18em; }
+    .rel-rows { min-width: 0; gap: 18px; }
+    .rel-section-title { margin: 20px 0 10px; letter-spacing: 0.18em; overflow-wrap: anywhere; }
+    .rel-row { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 6px; padding: 12px 0; border-bottom: 1px solid rgba(244,199,124,0.08); }
+    .rel-box { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+    .rel-arr { margin-left: 16px; transform: rotate(90deg); transform-origin: center; }
+    .rel-note { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+
+    .two-col { grid-template-columns: minmax(0, 1fr); }
+    div[style*="minmax(280px"] { grid-template-columns: minmax(0, 1fr) !important; }
+
+    table { display: block; max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; -webkit-overflow-scrolling: touch; }
+    th, td { min-width: 140px; padding: 10px 12px; }
+    td:first-child { white-space: normal; }
+
+    code { white-space: normal; overflow-wrap: anywhere; padding-inline: 4px; }
+    .div { margin: 40px 0; }
+    footer { padding-inline: 16px; }
+  }
+
+  @media (max-width: 420px) {
+    .container { padding-inline: 12px; }
+    section { padding: 42px 0; }
+    .flow-tabs { grid-template-columns: minmax(0, 1fr); }
+    .rel-diagram { margin-inline: 0; padding: 14px 10px; }
+    .hbox, .tech-card, .kcard { padding: 16px 13px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="progress"></div>
+
+<!-- Navigation latérale -->
+<nav id="sidenav">
+  <div class="nav-dot" title="Accueil"       data-section="s0"></div>
+  <div class="nav-dot" title="Technologies"   data-section="s1"></div>
+  <div class="nav-dot" title="Arborescence"   data-section="s2"></div>
+  <div class="nav-dot" title="Flux"           data-section="s3"></div>
+  <div class="nav-dot" title="Relations"      data-section="s4"></div>
+  <div class="nav-dot" title="SC vs CC"       data-section="s5"></div>
+  <div class="nav-dot" title="Déploiement"    data-section="s6"></div>
+  <div class="nav-dot" title="Page Maintenance" data-section="s7"></div>
+  <div class="nav-dot" title="Décor animé" data-section="s8"></div>
+</nav>
+
+<!-- ══════════════════════════════════════════════
+     HERO
+══════════════════════════════════════════════ -->
+<section class="hero" id="s0">
+  <div class="hero-hc"></div>
+  <div class="hero-beam"></div>
+
+  <p class="hero-label fi">Documentation Technique</p>
+  <h1 class="hero-title fi" style="transition-delay:.1s">Architecture<br>Maya l'abdel®</h1>
+  <p class="hero-sub fi" style="transition-delay:.2s">Cours complet — de l'arborescence aux flux de données</p>
+
+  <div class="hero-pills fi" style="transition-delay:.3s">
+    <span class="hero-pill">Next.js 15</span>
+    <span class="hero-pill">React App Router</span>
+    <span class="hero-pill">Tailwind CSS 4</span>
+    <span class="hero-pill">JWT · Cookies</span>
+    <span class="hero-pill">Node.js</span>
+    <span class="hero-pill">Edge Runtime</span>
+  </div>
+
+  <div class="scroll-hint">↓<span>Défiler</span></div>
+</section>
+
+<!-- ══════════════════════════════════════════════
+     PARTIE I — TECHNOLOGIES
+══════════════════════════════════════════════ -->
+<section id="s1">
+  <div class="container">
+    <p class="sec-label fi">Partie I</p>
+    <h2 class="sec-title fi">Les technologies fondamentales</h2>
+    <p class="sec-desc  fi">Avant de comprendre les fichiers, il faut connaître les briques qui composent le site.</p>
+
+    <div class="tech-grid">
+
+      <div class="tech-card fi">
+        <div class="tech-icon">⚡</div>
+        <div class="tech-name">Next.js 15</div>
+        <div class="tech-desc">Le framework React qui orchestre tout. Chaque dossier dans <code>src/app/</code> devient automatiquement une URL. Gère le rendu serveur, les API routes, et le middleware Edge.</div>
+      </div>
+
+      <div class="tech-card fi" style="transition-delay:.08s">
+        <div class="tech-icon">⚛️</div>
+        <div class="tech-name">React — SC + CC</div>
+        <div class="tech-desc"><strong>Server Component</strong> (défaut) = rendu côté serveur, accès aux fichiers. <strong>Client Component</strong> = <code>"use client"</code> en première ligne, gère les clics et l'état interactif.</div>
+      </div>
+
+      <div class="tech-card fi" style="transition-delay:.16s">
+        <div class="tech-icon">🎨</div>
+        <div class="tech-name">Tailwind CSS 4</div>
+        <div class="tech-desc">Classes utilitaires directement dans le HTML : <code>text-white</code>, <code>flex</code>, <code>border</code>. Pas de fichier CSS à créer pour la plupart des styles.</div>
+      </div>
+
+      <div class="tech-card fi" style="transition-delay:.24s">
+        <div class="tech-icon">🔐</div>
+        <div class="tech-name">JWT + Cookies HTTP</div>
+        <div class="tech-desc">Authentification admin <em>sans base de données</em>. Un token signé (JWT) est créé à la connexion et posé dans un cookie HTTP sécurisé. Vérifié à chaque requête.</div>
+      </div>
+
+      <div class="tech-card fi" style="transition-delay:.32s">
+        <div class="tech-icon">🟢</div>
+        <div class="tech-name">Node.js (runtime)</div>
+        <div class="tech-desc">Permet aux Server Components et API routes de lire/écrire des fichiers disque (<code>maintenance.json</code>) et d'envoyer des emails via Nodemailer.</div>
+      </div>
+
+      <div class="tech-card fi" style="transition-delay:.40s">
+        <div class="tech-icon">🌐</div>
+        <div class="tech-name">Edge Runtime</div>
+        <div class="tech-desc">Le <code>middleware.js</code> s'exécute sur le <strong>Edge</strong> — ultra-rapide, géographiquement distribué. Mais <em>sans accès au système de fichiers</em> Node.js.</div>
+      </div>
+
+    </div>
+
+    <div class="hbox fi" style="margin-top:28px">
+      <strong style="color:var(--gold)">La règle des noms de fichiers Next.js :</strong>
+      <code>page.js</code> → page visible · <code>route.js</code> → endpoint API · <code>layout.js</code> → enveloppe toutes les pages du dossier · <code>middleware.js</code> → intercepte toutes les requêtes avant tout le reste.
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════
+     PARTIE II — ARBORESCENCE
+══════════════════════════════════════════════ -->
+<section id="s2">
+  <div class="container">
+    <p class="sec-label fi">Partie II</p>
+    <h2 class="sec-title fi">L'arborescence expliquée</h2>
+    <p class="sec-desc  fi">Cliquez sur chaque dossier ou fichier pour comprendre son rôle et ses liens avec le reste.</p>
+
+    <div class="tree fi">
+
+      <!-- ── ROOT FILES ─────────────────── -->
+      <div class="tree-root">
+
+        <!-- middleware.js -->
+        <div class="tree-node" onclick="togglePanel('p-mw', this)">
+          <span class="ti">⚡</span>
+          <span class="tn star">middleware.js</span>
+          <span class="tree-badge">intercepte tout</span>
+          <span class="tree-chevron">▶</span>
+        </div>
+        <div id="p-mw" class="tree-panel">
+          <span class="role">S'exécute AVANT toute page — Edge Runtime (ultra-rapide)</span>
+          <strong style="color:#fff">Deux rôles :</strong><br>
+          1. <strong>Injecte le pathname</strong> dans les headers (<code>x-pathname: /residence</code>) pour que <code>layout.js</code> sache sur quelle page on est — sans jamais pouvoir le lire directement (les Server Components ne voient pas l'URL).<br>
+          2. <strong>Protège <code>/admin/*</code></strong> : si l'utilisateur n'a pas le cookie <code>maya-admin</code> → redirection immédiate vers <code>/admin/login</code>.<br><br>
+          <strong style="color:#f4c77c">Limite importante :</strong> Edge Runtime ne peut pas utiliser <code>fs</code> de Node.js → impossible de lire <code>maintenance.json</code>. C'est pourquoi la maintenance est gérée dans <code>layout.js</code>.
+        </div>
+
+        <!-- layout.js -->
+        <div class="tree-node" onclick="togglePanel('p-layout', this)">
+          <span class="ti">⭐</span>
+          <span class="tn star">src/app/layout.js</span>
+          <span class="tree-badge">LE + IMPORTANT</span>
+          <span class="tree-chevron">▶</span>
+        </div>
+        <div id="p-layout" class="tree-panel">
+          <span class="role">Enveloppe toutes les pages — chef d'orchestre du site</span>
+          C'est le fichier qui s'exécute à <strong>chaque requête</strong>, pour chaque page. Il :<br><br>
+          → Lit <code>x-pathname</code> (injecté par <code>middleware.js</code>) pour savoir sur quelle page on est<br>
+          → Vérifie si l'utilisateur est admin via <code>verifySession()</code> de <code>src/lib/admin-auth.js</code><br>
+          → Lit <code>data/maintenance.json</code> via <code>getMaintenanceState()</code> de <code>src/lib/maintenance.js</code><br>
+          → Si maintenance ON + pas admin → <code>redirect("/maintenance")</code><br>
+          → Décide d'afficher ou non le <code>Header</code> + <code>Footer</code> (masqués sur /admin et /maintenance)<br>
+          → Enveloppe tout dans <code>&lt;LanguageProvider&gt;</code> pour le multilinguisme<br>
+          → Injecte la police Cormorant Garamond (Google Fonts)<br><br>
+          <code>export const dynamic = "force-dynamic"</code> → <strong>jamais mis en cache</strong>, lit maintenance.json à chaque requête.
+        </div>
+
+        <!-- .env.local -->
+        <div class="tree-node" onclick="togglePanel('p-env', this)">
+          <span class="ti">🔑</span>
+          <span class="tn">.env.local.example</span>
+          <span class="tree-chevron">▶</span>
+        </div>
+        <div id="p-env" class="tree-panel">
+          <span class="role">Modèle pour les variables secrètes — le vrai fichier n'est jamais versionné</span>
+          Le fichier <code>.env.local</code> (dans <code>.gitignore</code>) contient :<br>
+          <code>ADMIN_EMAIL</code> / <code>ADMIN_PASSWORD</code> — identifiants de connexion admin<br>
+          <code>JWT_SECRET</code> — clé secrète pour signer les tokens JWT (doit être longue et aléatoire)<br>
+          <code>SMTP_HOST</code> / <code>SMTP_PORT</code> / <code>SMTP_USER</code> / <code>SMTP_PASS</code> — config email pour Nodemailer<br><br>
+          Ces variables sont accessibles dans les API routes via <code>process.env.NOM_VARIABLE</code>.
+        </div>
+
+        <!-- next.config.mjs -->
+        <div class="tree-node" onclick="togglePanel('p-nextconf', this)">
+          <span class="ti">⚙️</span>
+          <span class="tn">next.config.mjs</span>
+          <span class="tree-chevron">▶</span>
+        </div>
+        <div id="p-nextconf" class="tree-panel">
+          <span class="role">Configuration globale de Next.js</span>
+          Permet de configurer des options avancées : domaines autorisés pour les images, redirections permanentes, headers HTTP personnalisés, variables d'environnement publiques (préfixe <code>NEXT_PUBLIC_</code>), etc.
+        </div>
+
+      </div><!-- /tree-root -->
+
+      <!-- ── data/ ────────────────────── -->
+      <div class="tree-children">
+        <div class="tree-node" onclick="togglePanel('p-data', this)">
+          <span class="ti">📁</span>
+          <span class="tn folder">data/</span>
+          <span class="tree-chevron">▶</span>
+        </div>
+        <div id="p-data" class="tree-panel">
+          <span class="role">Données persistantes du serveur — non accessibles publiquement</span>
+          Lu directement par Node.js via <code>fs.readFileSync()</code>. Aucune URL ne pointe vers ce dossier.<br><br>
+          <code>maintenance.json</code> → <code>{"enabled": true/false, "extraPaths": [...]}</code> — l'unique source de vérité pour l'état maintenance<br>
+          <code>sent-emails.log</code> → log des emails envoyés via le formulaire de contact (date, expéditeur, succès/erreur)
+        </div>
+      </div>
+
+      <!-- ── public/images/ ────────────── -->
+      <div class="tree-children">
+        <div class="tree-node" onclick="togglePanel('p-public', this)">
+          <span class="ti">📁</span>
+          <span class="tn folder">public/images/</span>
+          <span class="tree-chevron">▶</span>
+        </div>
+        <div id="p-public" class="tree-panel">
+          <span class="role">Fichiers statiques — servis tels quels via URL directe</span>
+          Tout ce qui est dans <code>public/</code> est accessible via URL : <code>public/images/logo.png</code> → <code>/images/logo.png</code> dans le navigateur.<br><br>
+          <code>flags/</code> → fr, en, ar, ja, ko, zh — drapeaux du sélecteur de langue<br>
+          <code>logo-images/</code> → logos du header horizontal et vertical<br>
+          <code>elegance-origines-images/</code> → logo Endemic Black Bee + photo<br>
+          <code>honey-comb/</code> → texture alvéoles (fond de la page login admin)<br>
+          <code>residence-images/</code> → bee, flower, honey-drop, hero-image<br>
+          <code>piece-collection-images/</code> → photos des 4 coffrets<br>
+          <code>social-media-icons/</code> → SVG Facebook, Instagram, Google, LinkedIn<br>
+          <code>propolis-images/</code> → image propolis<br>
+          <code>eurofins-logo/</code> → logo certification laboratoire<br>
+          <code>reseaux-images/</code> → icônes Google Stars
+        </div>
+      </div>
+
+      <!-- ── src/app/ ──────────────────── -->
+      <div class="tree-children">
+        <div class="tree-node" onclick="togglePanel('p-app', this)">
+          <span class="ti">📁</span>
+          <span class="tn folder">src/app/</span>
+          <span class="tree-badge">cœur Next.js</span>
+          <span class="tree-chevron">▶</span>
+        </div>
+        <div id="p-app" class="tree-panel">
+          <span class="role">Le système de routes — chaque sous-dossier = une URL</span>
+          Next.js App Router lit cette structure automatiquement. Pas de configuration de routing à écrire.<br>
+          <table>
+            <tr><th>Dossier</th><th>URL publique</th><th>Contenu</th></tr>
+            <tr><td>page.js</td><td>/</td><td>Page d'accueil</td></tr>
+            <tr><td>residence/</td><td>/residence</td><td>Page principale de la marque</td></tr>
+            <tr><td>elegance-origines/</td><td>/elegance-origines</td><td>Histoire + logo Endemic Black Bee</td></tr>
+            <tr><td>signature-du-terroir/</td><td>/signature-du-terroir</td><td>Section produits (+ sous-pages)</td></tr>
+            <tr><td>exigence/</td><td>/exigence</td><td>Section exigence (+ sous-pages)</td></tr>
+            <tr><td>heritage/</td><td>/heritage</td><td>Patrimoine de la marque</td></tr>
+            <tr><td>correspondance-privee/</td><td>/correspondance-privee</td><td>Formulaire de contact luxe</td></tr>
+            <tr><td>maintenance/</td><td>/maintenance</td><td>Page affichée en mode maintenance</td></tr>
+            <tr><td>admin/</td><td>/admin</td><td>Dashboard (protégé middleware)</td></tr>
+            <tr><td>admin/login/</td><td>/admin/login</td><td>Page de connexion admin</td></tr>
+          </table>
+        </div>
+
+        <!-- admin/ -->
+        <div class="tree-children">
+          <div class="tree-node" onclick="togglePanel('p-admin', this)">
+            <span class="ti">🔒</span>
+            <span class="tn folder">admin/</span>
+            <span class="tree-chevron">▶</span>
+          </div>
+          <div id="p-admin" class="tree-panel">
+            <span class="role">Espace d'administration — protégé par middleware.js</span>
+            <code>admin/page.jsx</code> → Server Component. Lit l'état de maintenance depuis <code>data/maintenance.json</code> et passe les données à <code>AdminDashboard.jsx</code>.<br><br>
+            <code>admin/login/page.jsx</code> → Page de connexion. Animation: fond alvéoles + filet de lumière 3D avec réflexions. Envoie <code>POST /api/admin/login</code>.<br><br>
+            <code>admin/AdminDashboard.jsx</code> → Client Component (<code>"use client"</code>). Toggle maintenance on/off, gestion des chemins autorisés, bouton déconnexion.
+          </div>
+        </div>
+
+        <!-- api/ -->
+        <div class="tree-children">
+          <div class="tree-node" onclick="togglePanel('p-api', this)">
+            <span class="ti">🔌</span>
+            <span class="tn api">api/</span>
+            <span class="tree-badge">endpoints HTTP</span>
+            <span class="tree-chevron">▶</span>
+          </div>
+          <div id="p-api" class="tree-panel">
+            <span class="role">Points d'entrée API — reçoivent des requêtes fetch() depuis le client</span>
+            <code>api/admin/login/route.js</code> — <code>POST</code> : compare email+mdp avec <code>.env.local</code>, crée un JWT signé, pose le cookie <code>maya-admin</code><br>
+            <code>api/admin/logout/route.js</code> — <code>POST</code> : supprime le cookie <code>maya-admin</code> (maxAge: 0)<br>
+            <code>api/admin/maintenance/route.js</code> — <code>GET</code> : retourne l'état actuel · <code>POST</code> : écrit <code>maintenance.json</code> (admin seulement)<br>
+            <code>api/contact/route.js</code> — <code>POST</code> : reçoit le formulaire, valide les champs, envoie un email via Nodemailer, log dans <code>sent-emails.log</code>
+          </div>
+        </div>
+
+      </div><!-- /src/app children -->
+
+      <!-- ── src/components/ ──────────── -->
+      <div class="tree-children">
+        <div class="tree-node" onclick="togglePanel('p-comp', this)">
+          <span class="ti">📁</span>
+          <span class="tn folder">src/components/</span>
+          <span class="tree-chevron">▶</span>
+        </div>
+        <div id="p-comp" class="tree-panel">
+          <span class="role">Blocs d'interface réutilisables — importés là où on en a besoin</span>
+          Un composant = un bloc HTML+CSS+logique encapsulé. On l'importe dans une page ou un autre composant pour l'utiliser.<br><br>
+          <strong style="color:#f4c77c">layout/ — composants présents sur toutes les pages</strong><br>
+          <code>Header.jsx</code> → logo + navigation + sélecteur de langue. Affiché partout <em>sauf</em> /admin et /maintenance.<br>
+          <code>Footer.jsx</code> → pied de page, icônes réseaux sociaux. Même règle.<br>
+          <code>MobileMenu.jsx</code> → menu burger animé en 3 phases : barres → goutte de miel → ×.<br>
+          <code>LanguageSwitcher.jsx</code> → rond drapeau. Au clic : appelle <code>setLanguage()</code> du LanguageContext.<br>
+          <code>MaintenanceAdminNotice.jsx</code> → notice d'info pour l'admin (actuellement non utilisée — l'admin voit le site normalement).<br><br>
+          <strong style="color:#f4c77c">ui/ — petits composants génériques</strong><br>
+          <code>LogoText.jsx</code> → texte stylisé "Maya l'abdel®" réutilisé à plusieurs endroits.
+        </div>
+      </div>
+
+      <!-- ── src/context/ ─────────────── -->
+      <div class="tree-children">
+        <div class="tree-node" onclick="togglePanel('p-ctx', this)">
+          <span class="ti">🌐</span>
+          <span class="tn folder">src/context/</span>
+          <span class="tree-chevron">▶</span>
+        </div>
+        <div id="p-ctx" class="tree-panel">
+          <span class="role">État global partagé entre tous les composants</span>
+          <code>LanguageContext.jsx</code> → stocke la langue active (<code>"fr"</code>, <code>"en"</code>, <code>"ar"</code>, <code>"ja"</code>, <code>"ko"</code>, <code>"zh"</code>) dans un état React.<br><br>
+          <strong>Comment ça fonctionne :</strong><br>
+          1. <code>layout.js</code> enveloppe tout le site dans <code>&lt;LanguageProvider&gt;</code><br>
+          2. N'importe quel composant appelle <code>const {currentLang, setLanguage} = useLanguage()</code><br>
+          3. <code>LanguageSwitcher.jsx</code> appelle <code>setLanguage("ja")</code> au clic sur le drapeau<br>
+          4. Tous les composants se re-rendent automatiquement avec la nouvelle langue — sans rechargement de page.
+        </div>
+      </div>
+
+      <!-- ── src/data/ ─────────────────── -->
+      <div class="tree-children">
+        <div class="tree-node" onclick="togglePanel('p-srcdata', this)">
+          <span class="ti">📚</span>
+          <span class="tn folder">src/data/</span>
+          <span class="tree-chevron">▶</span>
+        </div>
+        <div id="p-srcdata" class="tree-panel">
+          <span class="role">Données statiques — textes et structure de navigation</span>
+          <code>translations.js</code> → objet JS géant avec toutes les traductions :<br>
+          <code>translations.fr.elegance.bloc1 = ["ligne 1", "ligne 2", ...]</code><br>
+          <code>translations.en.elegance.bloc1 = ["line 1", "line 2", ...]</code><br>
+          Chaque page fait <code>const t = translations[currentLang]?.elegance</code> pour afficher les bons textes.<br><br>
+          <code>navigation.js</code> → tableau des liens du menu avec labels multilingues et URLs. Utilisé par <code>Header.jsx</code> et <code>MobileMenu.jsx</code>.
+        </div>
+      </div>
+
+      <!-- ── src/lib/ ─────────────────── -->
+      <div class="tree-children">
+        <div class="tree-node" onclick="togglePanel('p-lib', this)">
+          <span class="ti">🔧</span>
+          <span class="tn folder">src/lib/</span>
+          <span class="tree-chevron">▶</span>
+        </div>
+        <div id="p-lib" class="tree-panel">
+          <span class="role">Fonctions utilitaires côté serveur uniquement</span>
+          <code>maintenance.js</code> :<br>
+          &nbsp;&nbsp;<code>getMaintenanceState()</code> → lit <code>data/maintenance.json</code> avec <code>fs.readFileSync()</code><br>
+          &nbsp;&nbsp;<code>setMaintenanceState(enabled, paths)</code> → écrit le fichier JSON<br>
+          &nbsp;&nbsp;<code>encodeCookieValue()</code> → encode l'état pour un cookie (format : <code>"1|/residence|/..."</code>)<br><br>
+          <code>admin-auth.js</code> :<br>
+          &nbsp;&nbsp;<code>verifySession(cookieValue)</code> → vérifie la <strong>signature</strong> du JWT (pas seulement sa présence). Retourne <code>true</code> si l'admin est authentifié.<br><br>
+          <strong style="color:#f4c77c">Important :</strong> Ces fichiers utilisent <code>fs</code> de Node.js → ils ne peuvent <em>pas</em> être importés dans <code>middleware.js</code> (Edge Runtime).
+        </div>
+      </div>
+
+      <!-- ── src/services/ ─────────────── -->
+      <div class="tree-children">
+        <div class="tree-node" onclick="togglePanel('p-svc', this)">
+          <span class="ti">📁</span>
+          <span class="tn folder">src/services/</span>
+          <span class="tree-chevron">▶</span>
+        </div>
+        <div id="p-svc" class="tree-panel">
+          <span class="role">Dossier réservé — actuellement vide</span>
+          Prévu pour des services réutilisables (ex : logique email, appels API externes, formatage de données) qui ne sont ni des composants, ni de simples utilitaires <code>lib/</code>. À utiliser quand la logique métier grossit.
+        </div>
+      </div>
+
+    </div><!-- /tree children -->
+  </div><!-- /container -->
+</section>
+
+<!-- ══════════════════════════════════════════════
+     PARTIE III — FLUX DE DONNÉES
+══════════════════════════════════════════════ -->
+<section id="s3">
+  <div class="container">
+    <p class="sec-label fi">Partie III</p>
+    <h2 class="sec-title fi">Les flux de données</h2>
+    <p class="sec-desc  fi">Comment les fichiers se parlent entre eux — 4 scénarios concrets.</p>
+
+    <div class="fi">
+      <div class="flow-tabs">
+        <button class="flow-tab active" onclick="showFlow(0)">① Requête normale</button>
+        <button class="flow-tab"        onclick="showFlow(1)">② Maintenance</button>
+        <button class="flow-tab"        onclick="showFlow(2)">③ Connexion admin</button>
+        <button class="flow-tab"        onclick="showFlow(3)">④ Changement de langue</button>
+      </div>
+
+      <div class="flow-content">
+
+        <!-- FLUX 0 -->
+        <div class="flow-panel active" id="flow-0">
+          <p class="flow-title">Un visiteur ouvre /residence</p>
+          <div id="fd0" class="flow-diag">
+            <div class="flow-step shown"><div class="flow-conn"><div class="flow-dot"></div><div class="flow-line"></div></div><div class="flow-box"><div class="flow-file">🌐 Navigateur</div><div class="flow-desc">Visiteur saisit <code>monsite.com/residence</code> — requête HTTP envoyée au serveur.</div></div></div>
+            <div class="flow-step shown"><div class="flow-conn"><div class="flow-dot"></div><div class="flow-line"></div></div><div class="flow-box"><div class="flow-file">⚡ middleware.js  (Edge Runtime)</div><div class="flow-desc">S'exécute en tout premier. Ajoute l'en-tête <code>x-pathname: /residence</code>. Pas de protection /admin ici → laisse passer.</div></div></div>
+            <div class="flow-step shown"><div class="flow-conn"><div class="flow-dot"></div><div class="flow-line"></div></div><div class="flow-box"><div class="flow-file">⭐ src/app/layout.js  (Server Component)</div><div class="flow-desc">Lit <code>x-pathname</code> → sait qu'on est sur /residence. Lit <code>maintenance.json</code> → désactivée. showSiteNav = true → rend Header + Footer. Fournit LanguageProvider.</div></div></div>
+            <div class="flow-step shown"><div class="flow-conn"><div class="flow-dot"></div><div class="flow-line"></div></div><div class="flow-box"><div class="flow-file">📄 src/app/residence/page.js</div><div class="flow-desc">Appelle <code>useLanguage()</code> → obtient la langue active. Affiche les textes de <code>translations[currentLang].residence</code>.</div></div></div>
+            <div class="flow-step shown"><div class="flow-conn"><div class="flow-dot"></div></div><div class="flow-box"><div class="flow-file">✅ HTML rendu et envoyé au navigateur</div><div class="flow-desc">Header + page Résidence + Footer. Visible en quelques dizaines de ms.</div></div></div>
+          </div>
+        </div>
+
+        <!-- FLUX 1 -->
+        <div class="flow-panel" id="flow-1">
+          <p class="flow-title">L'admin active la maintenance</p>
+          <div id="fd1" class="flow-diag">
+            <div class="flow-step"><div class="flow-conn"><div class="flow-dot"></div><div class="flow-line"></div></div><div class="flow-box"><div class="flow-file">🖥️ admin/AdminDashboard.jsx  (Client Component)</div><div class="flow-desc">Admin clique sur le toggle. Déclenche <code>fetch("POST /api/admin/maintenance", {enabled: true})</code>.</div></div></div>
+            <div class="flow-step"><div class="flow-conn"><div class="flow-dot"></div><div class="flow-line"></div></div><div class="flow-box"><div class="flow-file">🔌 api/admin/maintenance/route.js</div><div class="flow-desc">Vérifie le cookie <code>maya-admin</code> avec <code>verifySession()</code>. Si valide → appelle <code>setMaintenanceState(true)</code>.</div></div></div>
+            <div class="flow-step"><div class="flow-conn"><div class="flow-dot"></div><div class="flow-line"></div></div><div class="flow-box"><div class="flow-file">💾 src/lib/maintenance.js → data/maintenance.json</div><div class="flow-desc">Écrit <code>{"enabled": true}</code> sur le disque via <code>fs.writeFileSync()</code>. Changement instantané.</div></div></div>
+            <div class="flow-step"><div class="flow-conn"><div class="flow-dot"></div><div class="flow-line"></div></div><div class="flow-box"><div class="flow-file">👤 Prochain visiteur → layout.js</div><div class="flow-desc">Lit <code>maintenance.json</code> → <code>enabled: true</code>. Pas de cookie admin valide → <code>redirect("/maintenance")</code>.</div></div></div>
+            <div class="flow-step"><div class="flow-conn"><div class="flow-dot"></div></div><div class="flow-box"><div class="flow-file">🔧 src/app/maintenance/page.js</div><div class="flow-desc">Page de maintenance affichée. Header et Footer masqués (showSiteNav = false dans layout.js).</div></div></div>
+          </div>
+          <div class="hbox" style="margin-top:20px">
+            <strong style="color:var(--gold)">Bypass admin :</strong> Si l'utilisateur a un cookie <code>maya-admin</code> valide (vérifié par <code>verifySession()</code>), <code>layout.js</code> ignore la maintenance → l'admin voit le site normalement.
+          </div>
+        </div>
+
+        <!-- FLUX 2 -->
+        <div class="flow-panel" id="flow-2">
+          <p class="flow-title">Connexion admin</p>
+          <div id="fd2" class="flow-diag">
+            <div class="flow-step"><div class="flow-conn"><div class="flow-dot"></div><div class="flow-line"></div></div><div class="flow-box"><div class="flow-file">🔑 src/app/admin/login/page.jsx</div><div class="flow-desc">Admin saisit email + mot de passe. Au submit : <code>fetch("POST /api/admin/login", {email, password})</code>.</div></div></div>
+            <div class="flow-step"><div class="flow-conn"><div class="flow-dot"></div><div class="flow-line"></div></div><div class="flow-box"><div class="flow-file">🔌 api/admin/login/route.js</div><div class="flow-desc">Compare avec <code>process.env.ADMIN_EMAIL</code> et <code>ADMIN_PASSWORD</code>. Si correct → crée un JWT signé avec <code>JWT_SECRET</code>.</div></div></div>
+            <div class="flow-step"><div class="flow-conn"><div class="flow-dot"></div><div class="flow-line"></div></div><div class="flow-box"><div class="flow-file">🍪 Cookie "maya-admin" posé dans le navigateur</div><div class="flow-desc"><code>httpOnly: true</code> → inaccessible depuis JavaScript (protégé contre XSS). <code>sameSite: lax</code> → protégé contre CSRF. <code>secure: true</code> en production (HTTPS seulement).</div></div></div>
+            <div class="flow-step"><div class="flow-conn"><div class="flow-dot"></div><div class="flow-line"></div></div><div class="flow-box"><div class="flow-file">⚡ middleware.js (requêtes suivantes vers /admin)</div><div class="flow-desc">Détecte le cookie <code>maya-admin</code> → laisse passer vers <code>/admin</code>.</div></div></div>
+            <div class="flow-step"><div class="flow-conn"><div class="flow-dot"></div></div><div class="flow-box"><div class="flow-file">⭐ layout.js → src/lib/admin-auth.js → verifySession()</div><div class="flow-desc">Vérifie la <strong>signature HMAC</strong> du JWT — pas seulement sa présence. Si valide → <code>isAdmin = true</code> → bypass maintenance.</div></div></div>
+          </div>
+        </div>
+
+        <!-- FLUX 3 -->
+        <div class="flow-panel" id="flow-3">
+          <p class="flow-title">Visiteur change de langue</p>
+          <div id="fd3" class="flow-diag">
+            <div class="flow-step"><div class="flow-conn"><div class="flow-dot"></div><div class="flow-line"></div></div><div class="flow-box"><div class="flow-file">⭐ layout.js → &lt;LanguageProvider&gt;</div><div class="flow-desc">Le Provider est posé une seule fois, il enveloppe <strong>tout</strong> le site. Stocke la langue active : <code>useState("fr")</code>.</div></div></div>
+            <div class="flow-step"><div class="flow-conn"><div class="flow-dot"></div><div class="flow-line"></div></div><div class="flow-box"><div class="flow-file">🏳️ LanguageSwitcher.jsx (dans Header)</div><div class="flow-desc">Visiteur clique sur le drapeau japonais. Appelle <code>setLanguage("ja")</code> du Context.</div></div></div>
+            <div class="flow-step"><div class="flow-conn"><div class="flow-dot"></div><div class="flow-line"></div></div><div class="flow-box"><div class="flow-file">🌐 src/context/LanguageContext.jsx</div><div class="flow-desc">Met à jour <code>currentLang = "ja"</code>. React re-rend automatiquement tous les composants abonnés au Context.</div></div></div>
+            <div class="flow-step"><div class="flow-conn"><div class="flow-dot"></div><div class="flow-line"></div></div><div class="flow-box"><div class="flow-file">📄 Toute page avec useLanguage()</div><div class="flow-desc"><code>const {currentLang} = useLanguage()</code> → <code>"ja"</code>. Calcule <code>const t = translations["ja"].elegance</code>.</div></div></div>
+            <div class="flow-step"><div class="flow-conn"><div class="flow-dot"></div></div><div class="flow-box"><div class="flow-file">📚 src/data/translations.js</div><div class="flow-desc"><code>translations.ja.elegance.bloc1</code> → textes japonais affichés instantanément. Zéro rechargement de page.</div></div></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════
+     PARTIE IV — SCHÉMA DES DÉPENDANCES
+══════════════════════════════════════════════ -->
+<section id="s4">
+  <div class="container">
+    <p class="sec-label fi">Partie IV</p>
+    <h2 class="sec-title fi">Schéma des dépendances</h2>
+    <p class="sec-desc  fi">Qui importe qui — vue d'ensemble. A → B signifie "A utilise / appelle B".</p>
+
+    <div class="rel-diagram fi">
+      <p class="rel-legend">A → B = A importe ou appelle B</p>
+
+      <div class="rel-rows">
+
+        <p class="rel-section-title">── Layout.js (chef d'orchestre) ──────────────────────────────</p>
+
+        <div class="rel-row">
+          <div class="rel-box main">layout.js</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box">lib/maintenance.js</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box file">data/maintenance.json</div>
+          <span class="rel-note">(lit l'état de maintenance)</span>
+        </div>
+
+        <div class="rel-row">
+          <div class="rel-box main">layout.js</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box">lib/admin-auth.js</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box">cookie "maya-admin"</div>
+          <span class="rel-note">(vérifie la signature JWT)</span>
+        </div>
+
+        <div class="rel-row">
+          <div class="rel-box main">layout.js</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box">Header.jsx</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box">MobileMenu.jsx</div>
+          <span class="rel-arr">+</span>
+          <div class="rel-box">LanguageSwitcher.jsx</div>
+          <span class="rel-note">(si showSiteNav)</span>
+        </div>
+
+        <div class="rel-row">
+          <div class="rel-box main">layout.js</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box sec">LanguageProvider</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box sec">toutes les pages</div>
+          <span class="rel-note">(via useLanguage())</span>
+        </div>
+
+        <div class="rel-sep"></div>
+        <p class="rel-section-title">── Navigation et traductions ─────────────────────────────────</p>
+
+        <div class="rel-row">
+          <div class="rel-box">Header.jsx</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box file">data/navigation.js</div>
+          <span class="rel-note">(structure du menu)</span>
+        </div>
+
+        <div class="rel-row">
+          <div class="rel-box">MobileMenu.jsx</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box file">data/navigation.js</div>
+          <span class="rel-note">(même liste de liens)</span>
+        </div>
+
+        <div class="rel-row">
+          <div class="rel-box">chaque page</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box">useLanguage()</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box file">data/translations.js</div>
+          <span class="rel-note">(textes dans la bonne langue)</span>
+        </div>
+
+        <div class="rel-sep"></div>
+        <p class="rel-section-title">── Maintenance (flux complet) ─────────────────────────────────</p>
+
+        <div class="rel-row">
+          <div class="rel-box">AdminDashboard.jsx</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box api">POST /api/admin/maintenance</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box">lib/maintenance.js</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box file">data/maintenance.json</div>
+        </div>
+
+        <div class="rel-sep"></div>
+        <p class="rel-section-title">── Authentification (flux complet) ───────────────────────────</p>
+
+        <div class="rel-row">
+          <div class="rel-box">login/page.jsx</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box api">POST /api/admin/login</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box">lib/admin-auth.js</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box">cookie "maya-admin" (JWT)</div>
+        </div>
+
+        <div class="rel-sep"></div>
+        <p class="rel-section-title">── Middleware → Layout ─────────────────────────────────────────</p>
+
+        <div class="rel-row">
+          <div class="rel-box sec">middleware.js</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box">header "x-pathname"</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box main">layout.js</div>
+          <span class="rel-note">(sait quelle page est demandée)</span>
+        </div>
+
+        <div class="rel-row">
+          <div class="rel-box sec">middleware.js</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box">si /admin/* sans cookie</div>
+          <span class="rel-arr">→</span>
+          <div class="rel-box">redirect /admin/login</div>
+          <span class="rel-note">(garde-fou rapide)</span>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════
+     PARTIE V — SC vs CC
+══════════════════════════════════════════════ -->
+<section id="s5">
+  <div class="container">
+    <p class="sec-label fi">Partie V</p>
+    <h2 class="sec-title fi">Server Components vs Client Components</h2>
+    <p class="sec-desc  fi">La distinction la plus importante de Next.js App Router.</p>
+
+    <div class="two-col fi">
+      <div class="kcard">
+        <div class="kcard-title" style="color:#a8d8a8">Server Component (SC)</div>
+        <div class="kcard-role">Par défaut dans App Router. Rendu côté serveur uniquement. Le code ne s'exécute jamais dans le navigateur.</div>
+        <ul class="kcard-points">
+          <li>Peut être <code>async</code> / <code>await</code></li>
+          <li>Accès à <code>fs</code>, bases de données, variables secrètes</li>
+          <li>Pas de <code>useState</code>, <code>useEffect</code>, ni d'event handlers (<code>onClick</code>)</li>
+          <li>Plus performant : zéro JS envoyé au navigateur</li>
+          <li>Exemples : <code>layout.js</code>, <code>admin/page.jsx</code>, toutes les pages simples</li>
+        </ul>
+      </div>
+      <div class="kcard">
+        <div class="kcard-title" style="color:#f4a8a8">"use client" — Client Component (CC)</div>
+        <div class="kcard-role">Nécessite <code>"use client"</code> en toute première ligne. S'exécute dans le navigateur du visiteur.</div>
+        <ul class="kcard-points">
+          <li>Peut utiliser <code>useState</code>, <code>useEffect</code>, <code>useRef</code></li>
+          <li>Gère les interactions : clics, saisie clavier, animations</li>
+          <li>Pas d'accès à <code>fs</code> Node.js ni aux variables secrètes</li>
+          <li>Peut appeler des API routes via <code>fetch()</code></li>
+          <li>Exemples : <code>AdminDashboard.jsx</code>, <code>MobileMenu.jsx</code>, <code>LanguageContext.jsx</code>, <code>LanguageSwitcher.jsx</code></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="hbox fi" style="margin-top:24px">
+      <strong style="color:var(--gold)">Règle de décision :</strong> Le composant a-t-il des boutons, du <code>useState</code>, ou réagit-il à des clics ? → <code>"use client"</code>. Sinon → laissez-le Server Component. Un SC peut rendre un CC, mais un CC ne peut pas rendre un SC sans <code>children</code>.
+    </div>
+
+    <div class="div"></div>
+
+    <p class="sec-label fi">Dans ce projet — inventaire</p>
+
+    <div class="fi">
+      <table>
+        <tr><th>Fichier</th><th>Type</th><th>Pourquoi</th></tr>
+        <tr><td>layout.js</td><td style="color:#a8d8a8">Server Component</td><td>Lit des fichiers disque, accès cookies serveur</td></tr>
+        <tr><td>admin/page.jsx</td><td style="color:#a8d8a8">Server Component</td><td>Lit maintenance.json, passe données à AdminDashboard</td></tr>
+        <tr><td>residence/page.js</td><td style="color:#a8d8a8">Server Component</td><td>Pas d'interactivité (texte statique)</td></tr>
+        <tr><td>LanguageContext.jsx</td><td style="color:#f4a8a8">Client Component</td><td>useState pour la langue courante</td></tr>
+        <tr><td>LanguageSwitcher.jsx</td><td style="color:#f4a8a8">Client Component</td><td>onClick sur les drapeaux</td></tr>
+        <tr><td>Header.jsx</td><td style="color:#f4a8a8">Client Component</td><td>useLanguage() (hook React Context)</td></tr>
+        <tr><td>MobileMenu.jsx</td><td style="color:#f4a8a8">Client Component</td><td>useState pour ouvert/fermé, animation burger</td></tr>
+        <tr><td>AdminDashboard.jsx</td><td style="color:#f4a8a8">Client Component</td><td>Toggle bouton, fetch vers API, useState</td></tr>
+        <tr><td>admin/login/page.jsx</td><td style="color:#f4a8a8">Client Component</td><td>Formulaire, animations CSS, fetch vers API login</td></tr>
+        <tr><td>correspondance-privee/page.js</td><td style="color:#f4a8a8">Client Component</td><td>Formulaire de contact, useState, validation</td></tr>
+        <tr><td>api/*/route.js</td><td style="color:#a8c8ff">Route Handler</td><td>Ni SC ni CC — endpoint HTTP pur côté serveur</td></tr>
+      </table>
+    </div>
+
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════
+     PARTIE VI — DÉPLOIEMENT
+══════════════════════════════════════════════ -->
+<section id="s6">
+  <div class="container">
+    <p class="sec-label fi">Partie VI</p>
+    <h2 class="sec-title fi">Déploiement — o2switch</h2>
+    <p class="sec-desc  fi">Ce qui change quand le site passe en production.</p>
+
+    <div class="fi">
+      <table>
+        <tr><th>Élément</th><th>Développement local</th><th>Production o2switch</th></tr>
+        <tr>
+          <td>Serveur</td>
+          <td><code>npm run dev</code> → port 3000</td>
+          <td><code>npm run build</code> puis <code>npm start</code>, géré par PM2 (processus permanent)</td>
+        </tr>
+        <tr>
+          <td>data/maintenance.json</td>
+          <td>Dossier local, libre</td>
+          <td>Dossier sur le serveur, <strong>writable par Node.js</strong> (permissions 664)</td>
+        </tr>
+        <tr>
+          <td>.env.local</td>
+          <td>Fichier local</td>
+          <td>Variables d'env du serveur (jamais versionné). À créer manuellement sur le serveur.</td>
+        </tr>
+        <tr>
+          <td>Cache</td>
+          <td>N/A</td>
+          <td><code>force-dynamic</code> dans layout.js → jamais mis en cache CDN pour les pages HTML</td>
+        </tr>
+        <tr>
+          <td>HTTPS</td>
+          <td>Non (HTTP)</td>
+          <td>Obligatoire. <code>secure: true</code> dans les cookies s'active automatiquement via <code>NODE_ENV=production</code></td>
+        </tr>
+        <tr>
+          <td>Accès admin</td>
+          <td>localhost:3000/admin</td>
+          <td>mondomaine.com/admin — même URL, même logique middleware</td>
+        </tr>
+        <tr>
+          <td>Emails</td>
+          <td>SMTP de test (Mailtrap ou autre)</td>
+          <td>SMTP o2switch ou service dédié (Brevo, SendGrid)</td>
+        </tr>
+      </table>
+    </div>
+
+    <div class="hbox fi">
+      <strong style="color:var(--gold)">Commandes de déploiement :</strong><br>
+      1. <code>npm run build</code> → compile le site en fichiers optimisés (dossier <code>.next/</code>)<br>
+      2. <code>pm2 start npm --name "maya" -- start</code> → lance le serveur Node.js en arrière-plan<br>
+      3. <code>pm2 save</code> → le processus redémarre automatiquement si le serveur reboot
+    </div>
+
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════
+     PARTIE VII — PAGE MAINTENANCE
+══════════════════════════════════════════════ -->
+<section id="s7">
+  <div class="container">
+
+    <div class="section-header fi">
+      <div class="section-num">VII</div>
+      <div>
+        <h2>Intégrer une page maintenance</h2>
+        <p style="color:var(--muted); margin-top:8px">Principe, fichiers clés, flux complet et checklist d'intégration</p>
+      </div>
+    </div>
+
+    <!-- ─ Principe ─ -->
+    <div class="hbox fi">
+      <strong style="color:var(--gold)">Le principe en une phrase :</strong>
+      un fichier JSON stocke l'état <code>enabled: true/false</code> — le layout le lit à chaque requête et redirige les visiteurs si nécessaire. L'admin est toujours autorisé grâce à un cookie signé.
+    </div>
+
+    <!-- ─ Schéma 3 couches ─ -->
+    <h3 class="fi" style="color:var(--gold-light); margin: 36px 0 16px">Les 3 couches du système</h3>
+    <div class="fi" style="background:rgba(217,163,95,0.05); border:1px solid var(--border); border-radius:2px; padding:24px 28px; font-family:'JetBrains Mono',monospace; font-size:0.84em; line-height:2.1; color:#ffffff">
+      <span style="color:var(--gold)">data/maintenance.json</span>       ← source de vérité (enabled + extraPaths)<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;↓<br>
+      <span style="color:var(--gold)">src/lib/maintenance.js</span>        ← lit / écrit le JSON (Node.js, côté serveur)<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;↓<br>
+      <span style="color:var(--gold)">src/app/layout.js</span>             ← lit l'état, décide de rediriger <code>→ /maintenance</code><br>
+      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;↓<br>
+      <span style="color:var(--gold)">middleware.js</span>                  ← protège <code>/admin/*</code>, renouvelle la session cookie<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;↓<br>
+      <span style="color:var(--gold)">src/app/maintenance/page.js</span>   ← page affichée au visiteur<br>
+    </div>
+
+    <!-- ─ Étape 1 ─ -->
+    <h3 class="fi" style="color:var(--gold-light); margin: 40px 0 14px">Étape 1 — Le fichier d'état <code>data/maintenance.json</code></h3>
+    <div class="hbox fi">
+      C'est l'unique source de vérité. Deux champs :<br><br>
+      • <code>"enabled"</code> — <code>true</code> = maintenance active, <code>false</code> = site en ligne<br>
+      • <code>"extraPaths"</code> — tableau de chemins supplémentaires accessibles pendant la maintenance (ex. <code>["/promo"]</code>)<br><br>
+      <strong style="color:var(--gold)">Pourquoi un fichier et pas une base de données ?</strong>
+      Simplicité et vitesse : <code>fs.readFileSync()</code> est instantané, ne nécessite aucune connexion externe, et survit aux redémarrages du serveur sans migration.
+    </div>
+    <div class="fi" style="background:rgba(255,255,255,0.04); border-left:2px solid var(--gold); padding:16px 20px; margin-top:14px; font-family:'JetBrains Mono',monospace; font-size:0.83em; line-height:1.8; color:#ffffff">
+      <span style="color:rgba(255,255,255,0.70)">// data/maintenance.json</span><br>
+      {<br>
+      &nbsp;&nbsp;<span style="color:#a8d8a8">"enabled"</span>: <span style="color:#f4c77c">false</span>,<br>
+      &nbsp;&nbsp;<span style="color:#a8d8a8">"extraPaths"</span>: []<br>
+      }
+    </div>
+
+    <!-- ─ Étape 2 ─ -->
+    <h3 class="fi" style="color:var(--gold-light); margin: 40px 0 14px">Étape 2 — La bibliothèque <code>src/lib/maintenance.js</code></h3>
+    <div class="hbox fi">
+      Deux fonctions exportées :<br><br>
+      • <code>getMaintenanceState()</code> — lit le JSON, retourne <code>&#123; enabled, extraPaths &#125;</code><br>
+      • <code>setMaintenanceState(enabled, extraPaths)</code> — écrit le JSON (appelée par l'API admin)<br><br>
+      Cette séparation est importante : <code>layout.js</code> importe seulement <code>getMaintenanceState()</code>, l'API admin importe les deux.
+    </div>
+    <div class="fi" style="background:rgba(255,255,255,0.04); border-left:2px solid var(--gold); padding:16px 20px; margin-top:14px; font-family:'JetBrains Mono',monospace; font-size:0.83em; line-height:1.8; color:#ffffff">
+      <span style="color:rgba(255,255,255,0.70)">// src/lib/maintenance.js (simplifié)</span><br>
+      <span style="color:#a8d8a8">import</span> &#123; readFileSync, writeFileSync &#125; <span style="color:#a8d8a8">from</span> <span style="color:#f4c77c">"fs"</span>;<br><br>
+      <span style="color:#a8d8a8">export function</span> <span style="color:var(--gold)">getMaintenanceState</span>() &#123;<br>
+      &nbsp;&nbsp;<span style="color:#a8d8a8">try</span> &#123;<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#a8d8a8">const</span> data = JSON.parse(readFileSync(FILE, <span style="color:#f4c77c">"utf8"</span>));<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#a8d8a8">return</span> &#123; enabled: Boolean(data.enabled), extraPaths: data.extraPaths ?? [] &#125;;<br>
+      &nbsp;&nbsp;&#125; <span style="color:#a8d8a8">catch</span> &#123; <span style="color:#a8d8a8">return</span> &#123; enabled: <span style="color:#f4c77c">false</span>, extraPaths: [] &#125;; &#125;<br>
+      &#125;
+    </div>
+
+    <!-- ─ Étape 3 ─ -->
+    <h3 class="fi" style="color:var(--gold-light); margin: 40px 0 14px">Étape 3 — Le layout <code>src/app/layout.js</code> : le chef d'orchestre</h3>
+    <div class="hbox fi">
+      Le layout enveloppe <em>toutes</em> les pages — c'est donc l'endroit idéal pour décider de rediriger ou non.<br><br>
+      Trois règles impératives :<br>
+      1. <code>export const dynamic = "force-dynamic"</code> — désactive le cache Next.js pour que l'état maintenance soit relu à chaque requête.<br>
+      2. <code>rawPathname !== null</code> — garde-fou contre les boucles infinies : si le pathname n'est pas propagé (bug Next.js 16), on ne redirige pas.<br>
+      3. Chemins toujours autorisés (<code>ALWAYS_ALLOWED</code>) : <code>/maintenance</code>, <code>/admin</code>, <code>/api/</code> — indépendants de <code>extraPaths</code>.
+    </div>
+    <div class="fi" style="background:rgba(255,255,255,0.04); border-left:2px solid var(--gold); padding:16px 20px; margin-top:14px; font-family:'JetBrains Mono',monospace; font-size:0.83em; line-height:1.8; color:#ffffff">
+      <span style="color:rgba(255,255,255,0.70)">// src/app/layout.js (logique maintenance, simplifié)</span><br>
+      <span style="color:#a8d8a8">export const</span> dynamic = <span style="color:#f4c77c">"force-dynamic"</span>; <span style="color:rgba(255,255,255,0.70)">// jamais mis en cache</span><br><br>
+      <span style="color:#a8d8a8">const</span> ALWAYS_ALLOWED = [<span style="color:#f4c77c">"/maintenance"</span>, <span style="color:#f4c77c">"/admin"</span>, <span style="color:#f4c77c">"/api/"</span>];<br><br>
+      <span style="color:#a8d8a8">const</span> &#123; enabled: maintenanceOn, extraPaths &#125; = getMaintenanceState();<br>
+      <span style="color:#a8d8a8">const</span> adminCookie = cookieStore.get(<span style="color:#f4c77c">"maya-admin"</span>)?.value;<br>
+      <span style="color:#a8d8a8">const</span> isAdmin = verifySession(adminCookie);<br><br>
+      <span style="color:#a8d8a8">if</span> (maintenanceOn &amp;&amp; !isAdmin &amp;&amp; rawPathname !== <span style="color:#f4c77c">null</span><br>
+      &nbsp;&nbsp;&amp;&amp; !isPathAllowed(pathname, extraPaths)) &#123;<br>
+      &nbsp;&nbsp;<span style="color:var(--gold)">redirect</span>(<span style="color:#f4c77c">"/maintenance"</span>);<br>
+      &#125;
+    </div>
+
+    <!-- ─ Étape 4 ─ -->
+    <h3 class="fi" style="color:var(--gold-light); margin: 40px 0 14px">Étape 4 — Le bypass admin : session signée (HMAC)</h3>
+    <div class="hbox fi">
+      L'admin est identifié par un cookie <code>maya-admin</code> dont la valeur est un token signé :<br><br>
+      <code>timestamp.signature_hmac_sha256</code><br><br>
+      • <strong style="color:var(--gold)">timestamp</strong> = moment de connexion (millisecondes Unix)<br>
+      • <strong style="color:var(--gold)">signature</strong> = HMAC-SHA256 du timestamp avec le secret <code>JWT_SECRET</code><br><br>
+      <code>verifySession()</code> recalcule la signature attendue et vérifie que le token a moins de 30 minutes.<br>
+      Si valide → l'admin voit le site même en maintenance. Si expiré → redirection vers <code>/admin/login</code>.
+    </div>
+
+    <!-- ─ Étape 5 ─ -->
+    <h3 class="fi" style="color:var(--gold-light); margin: 40px 0 14px">Étape 5 — Session glissante dans <code>middleware.js</code></h3>
+    <div class="hbox fi">
+      Le middleware s'exécute sur <strong>chaque requête</strong>. À chaque passage :<br><br>
+      1. Il vérifie le cookie <code>maya-admin</code> (signature + âge &lt; 30 min)<br>
+      2. Si valide → il génère un <em>nouveau token</em> avec le timestamp actuel et l'écrit dans la réponse<br>
+      3. La session se renouvelle à chaque clic — l'admin ne sera déconnecté que si <strong>30 minutes s'écoulent sans aucune activité</strong><br><br>
+      <strong style="color:var(--gold)">Important :</strong> le middleware tourne en <em>Edge Runtime</em> — pas d'accès au système de fichiers Node.js. C'est pourquoi il utilise l'API Web Crypto (<code>crypto.subtle</code>) au lieu du module <code>crypto</code> de Node.
+    </div>
+    <div class="fi" style="background:rgba(255,255,255,0.04); border-left:2px solid var(--gold); padding:16px 20px; margin-top:14px; font-family:'JetBrains Mono',monospace; font-size:0.83em; line-height:1.8; color:#ffffff">
+      <span style="color:rgba(255,255,255,0.70)">// middleware.js — renouvellement du cookie</span><br>
+      <span style="color:#a8d8a8">const</span> &#123; valid, newToken &#125; = <span style="color:#a8d8a8">await</span> verifyAndRefresh(adminCookieValue);<br>
+      <span style="color:#a8d8a8">if</span> (valid &amp;&amp; newToken) &#123;<br>
+      &nbsp;&nbsp;response.cookies.set(<span style="color:#f4c77c">"maya-admin"</span>, newToken, &#123;<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;httpOnly: <span style="color:#f4c77c">true</span>, sameSite: <span style="color:#f4c77c">"lax"</span>,<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;maxAge: <span style="color:#f4c77c">30 * 60</span>, <span style="color:rgba(255,255,255,0.70)">// reset à 30 min à chaque requête</span><br>
+      &nbsp;&nbsp;&#125;);<br>
+      &#125;
+    </div>
+
+    <!-- ─ Étape 6 ─ -->
+    <h3 class="fi" style="color:var(--gold-light); margin: 40px 0 14px">Étape 6 — L'API toggle <code>/api/admin/maintenance</code></h3>
+    <div class="hbox fi">
+      Route API protégée (accessible uniquement aux admins via le middleware).<br><br>
+      • Reçoit <code>&#123; enabled, extraPaths &#125;</code> en POST<br>
+      • Appelle <code>setMaintenanceState()</code> pour écrire dans <code>maintenance.json</code><br>
+      • Retourne le nouvel état — le dashboard React met à jour l'UI immédiatement<br><br>
+      <strong style="color:var(--gold)">Pas besoin de redémarrer le serveur</strong> : grâce à <code>force-dynamic</code>, le prochain visiteur lira le nouvel état dès sa prochaine requête.
+    </div>
+
+    <!-- ─ extraPaths ─ -->
+    <h3 class="fi" style="color:var(--gold-light); margin: 40px 0 14px">Le système <code>extraPaths</code></h3>
+    <div class="hbox fi">
+      Pendant la maintenance, certaines pages peuvent rester accessibles (ex. une page de promotion spéciale).<br><br>
+      • <code>ALWAYS_ALLOWED</code> = chemins <em>toujours</em> accessibles, codés en dur : <code>/maintenance</code>, <code>/admin</code>, <code>/api/</code><br>
+      • <code>extraPaths</code> = liste configurable par l'admin depuis le dashboard (ex. <code>["/promo", "/press"]</code>)<br><br>
+      <code>isPathAllowed(pathname, extraPaths)</code> retourne <code>true</code> si le chemin commence par l'un ou l'autre.
+      Si <code>extraPaths</code> est vide, seuls <code>/maintenance</code> et <code>/admin</code> restent accessibles.
+    </div>
+
+    <!-- ─ Flux complet ─ -->
+    <h3 class="fi" style="color:var(--gold-light); margin: 40px 0 14px">Flux complet d'une requête en mode maintenance</h3>
+    <div class="fi" style="background:rgba(217,163,95,0.05); border:1px solid var(--border); border-radius:2px; padding:24px 28px; font-family:'JetBrains Mono',monospace; font-size:0.82em; line-height:2.2; color:#ffffff">
+      Visiteur → <code>GET /residence</code><br>
+      &nbsp;&nbsp;↓ <span style="color:#ffffff">middleware.js</span><br>
+      &nbsp;&nbsp;&nbsp;&nbsp;→ Pas de cookie admin / cookie invalide → laisse passer (pas de redirect ici)<br>
+      &nbsp;&nbsp;↓ <span style="color:#ffffff">layout.js (Server Component)</span><br>
+      &nbsp;&nbsp;&nbsp;&nbsp;→ <code>force-dynamic</code> : lit <code>maintenance.json</code> → enabled: <span style="color:#f4c77c">true</span><br>
+      &nbsp;&nbsp;&nbsp;&nbsp;→ <code>verifySession(cookie)</code> → <span style="color:#ef9a9a">invalide</span><br>
+      &nbsp;&nbsp;&nbsp;&nbsp;→ <code>isPathAllowed("/residence", [])</code> → <span style="color:#ef9a9a">false</span><br>
+      &nbsp;&nbsp;&nbsp;&nbsp;→ <span style="color:var(--gold)">redirect("/maintenance")</span> ← visiteur voit la page de maintenance<br>
+      <br>
+      Admin → <code>GET /residence</code><br>
+      &nbsp;&nbsp;↓ <span style="color:#ffffff">middleware.js</span><br>
+      &nbsp;&nbsp;&nbsp;&nbsp;→ Cookie valide + &lt; 30 min → renouvelle cookie → laisse passer<br>
+      &nbsp;&nbsp;↓ <span style="color:#ffffff">layout.js</span><br>
+      &nbsp;&nbsp;&nbsp;&nbsp;→ <code>verifySession(cookie)</code> → <span style="color:#a8d8a8">valide</span><br>
+      &nbsp;&nbsp;&nbsp;&nbsp;→ Pas de redirect → <span style="color:#a8d8a8">page normale affichée</span>
+    </div>
+
+    <!-- ─ Checklist ─ -->
+    <h3 class="fi" style="color:var(--gold-light); margin: 40px 0 16px">Checklist d'intégration</h3>
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px">
+
+      <div class="hbox fi" style="border-color:rgba(244,199,124,0.42)">
+        <strong style="color:var(--gold); display:block; margin-bottom:10px">Fichiers à créer</strong>
+        <div style="color:#ffffff; line-height:2">
+          ☐ <code>data/maintenance.json</code><br>
+          ☐ <code>src/lib/maintenance.js</code><br>
+          ☐ <code>src/lib/admin-auth.js</code><br>
+          ☐ <code>src/app/maintenance/page.js</code><br>
+          ☐ <code>src/app/admin/page.jsx</code><br>
+          ☐ <code>src/app/api/admin/login/route.js</code><br>
+          ☐ <code>src/app/api/admin/logout/route.js</code><br>
+          ☐ <code>src/app/api/admin/maintenance/route.js</code>
+        </div>
+      </div>
+
+      <div class="hbox fi" style="border-color:rgba(244,199,124,0.42)">
+        <strong style="color:var(--gold); display:block; margin-bottom:10px">Fichiers à modifier</strong>
+        <div style="color:#ffffff; line-height:2">
+          ☐ <code>middleware.js</code> — Edge Runtime, Web Crypto, session rolling<br>
+          ☐ <code>src/app/layout.js</code> — <code>force-dynamic</code> + garde de redirection<br>
+          ☐ <code>.env.local</code> — <code>ADMIN_USERNAME</code>, <code>ADMIN_PASSWORD</code>, <code>JWT_SECRET</code>
+        </div>
+      </div>
+
+      <div class="hbox fi" style="border-color:rgba(244,199,124,0.42)">
+        <strong style="color:var(--gold); display:block; margin-bottom:10px">Points de vigilance</strong>
+        <div style="color:#ffffff; line-height:2">
+          ☐ <code>force-dynamic</code> sur le layout (sinon l'état est mis en cache)<br>
+          ☐ Garde <code>rawPathname !== null</code> (sinon boucle infinie)<br>
+          ☐ <code>/maintenance</code> et <code>/admin</code> dans <code>ALWAYS_ALLOWED</code><br>
+          ☐ Web Crypto (<code>crypto.subtle</code>) dans le middleware, pas Node.js <code>crypto</code><br>
+          ☐ Cookie <code>httpOnly</code> + <code>sameSite: "lax"</code> pour la sécurité
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+</section>
+
+<section id="s8">
+  <div class="container">
+
+    <div class="section-header fi">
+      <div class="section-num">VIII</div>
+      <div>
+        <h2>Le décor animé de la page maintenance</h2>
+        <p style="color:var(--muted); margin-top:8px">Essaim d'abeilles, faisceau lumineux, ambiances sonores et retouche d'image — méthode et raisons de chaque choix technique</p>
+      </div>
+    </div>
+
+    <div class="hbox fi">
+      <strong style="color:var(--gold)">Le principe en une phrase :</strong>
+      tout le décor (abeilles, faisceau, sons) repose sur des animations CSS <code>infinite</code> qui tournent en continu dès le montage de la page — le JavaScript ne fait qu'observer ce cycle (via <code>Date.now()</code> ancré au montage) pour caler le son et les événements ponctuels dessus, plutôt que de piloter l'animation image par image.<br><br>
+      Chaque chapitre ci-dessous suit la même grille de lecture : <strong style="color:var(--gold)">Objectif</strong> (le problème posé), <strong style="color:var(--gold)">Où</strong> (le fichier exact et l'endroit précis), <strong style="color:var(--gold)">Comment</strong> (le mécanisme ligne par ligne), <strong style="color:var(--gold)">Qui appelle qui</strong> (le graphe d'appel), <strong style="color:var(--gold)">Pourquoi ici et pas ailleurs</strong>, et <strong style="color:var(--gold)">Pièges à éviter</strong>. Tout le code vit dans un seul fichier : <code>src/app/maintenance/page.js</code> (sauf mention contraire pour la retouche d'image, faite hors-React).
+    </div>
+
+    <!-- ══════════════ CHAPITRE 1 ══════════════ -->
+    <h3 class="fi" style="color:var(--gold-light); margin: 40px 0 16px">Chapitre 1 — Le vol fluide des abeilles : <code>offset-path</code> plutôt que des keyframes à points multiples</h3>
+
+    <div class="hbox fi">
+      <strong style="color:var(--gold)">Objectif.</strong> Faire voler une abeille le long d'une trajectoire complexe (boucles, virages) sans qu'elle ait l'air de « sauter » d'un point à l'autre.
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">Où placer ce code.</strong> Dans le bloc <code>&lt;style&gt;{\`...\`}&lt;/style&gt;</code> en tête du JSX de <code>src/app/maintenance/page.js</code>, à côté des autres <code>@keyframes</code> du fichier — <em>pas</em> dans un fichier CSS séparé, ni dans un module <code>.module.css</code>. Cette page est <code>"use client"</code> et n'a pas de fichier CSS dédié : tout son style vit dans une seule balise <code>&lt;style&gt;</code> injectée par le composant lui-même, pour que la page reste un fichier unique et facilement copiable/déplaçable (elle sert aussi de gabarit de secours quand le site est en maintenance).
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">Comment ça marche.</strong> Premier essai (abandonné) : des <code>@keyframes</code> avec plusieurs points <code>translate()</code> (0%, 12%, 27%…). Résultat : des micro-arrêts à chaque point, un vol saccadé — car la vitesse instantanée retombe à zéro à chaque changement de direction, puis réaccélère. La propriété <code>offset-path</code> (motion path CSS) résout ça autrement : elle fait suivre à l'élément une vraie courbe de Bézier définie une fois pour toutes, et on anime seulement <code>offset-distance</code> de 0% à 100% avec un timing <code>linear</code> — la vitesse <em>le long de la courbe</em> reste alors constante du début à la fin, donc un vol fluide sans à-coups, quelle que soit la complexité du chemin. Une seconde animation, complètement indépendante (<code>beeWiggle</code>, qui tourne sur <code>transform: rotate()</code>), ajoute une légère bascule des ailes en parallèle.
+    </div>
+    <div class="fi" style="background:rgba(255,255,255,0.04); border-left:2px solid var(--gold); padding:16px 20px; margin-top:14px; font-family:'JetBrains Mono',monospace; font-size:0.83em; line-height:1.8; color:#ffffff">
+      <span style="color:rgba(255,255,255,0.70)">/* offset-path : chemin fermé (revient à 0,0) pour boucler sans saut visible */</span><br>
+      .bee-3 &#123;<br>
+      &nbsp;&nbsp;offset-path: <span style="color:#f4c77c">path('M0,0 C16,-24 40,-16 34,6 C30,26 6,32 -12,16 C-24,4 -16,-14 0,0')</span>;<br>
+      &nbsp;&nbsp;offset-rotate: <span style="color:#f4c77c">0deg</span>; <span style="color:rgba(255,255,255,0.70)">/* désactive l'auto-rotation à la tangente */</span><br>
+      &nbsp;&nbsp;animation: beeGlide <span style="color:#f4c77c">1.6s linear infinite</span>, beeWiggle <span style="color:#f4c77c">1.3s ease-in-out infinite</span>;<br>
+      &#125;<br><br>
+      <span style="color:rgba(255,255,255,0.70)">@keyframes beeGlide &#123; 0% &#123; offset-distance: 0%; &#125; 100% &#123; offset-distance: 100%; &#125; &#125;</span><br>
+      <span style="color:rgba(255,255,255,0.70)">@keyframes beeWiggle &#123; 0%, 100% &#123; transform: rotate(-7deg); &#125; 50% &#123; transform: rotate(7deg); &#125; &#125;</span>
+    </div>
+    <div class="hbox fi" style="margin-top:14px">
+      <strong style="color:var(--gold)">Qui appelle qui.</strong> Rien en JavaScript ici : le navigateur exécute directement les deux <code>@keyframes</code> dès que la classe <code>.bee-3</code> est présente dans le DOM (au montage du composant). Aucune fonction React ne « lance » cette animation — c'est le moteur CSS du navigateur qui s'en charge, en continu, tant que l'élément existe.
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">Pourquoi <code>offset-path</code> et pas Framer Motion / GSAP ?</strong> Le projet n'a pas de librairie d'animation JS installée pour cette page, et en ajouter une uniquement pour ce détail décoratif alourdit le bundle pour un gain minime — <code>offset-path</code> fait exactement ce qu'il faut nativement, sans dépendance.
+    </div>
+    <div class="hbox fi" style="margin-top:10px; border-color:rgba(239,154,154,0.4)">
+      <strong style="color:#ef9a9a">Pièges à éviter.</strong><br>
+      • <strong>Chemin non-fermé</strong> : si le point de départ (<code>M0,0</code>) et le point d'arrivée du <code>path()</code> ne correspondent pas exactement, l'abeille « saute » visiblement à chaque boucle. Toujours faire finir la courbe là où elle commence.<br>
+      • <strong>Ne pas laisser <code>offset-rotate</code> sur sa valeur par défaut (<code>auto</code>)</strong> : l'élément pivoterait automatiquement pour suivre la tangente de la courbe, ce qui peut faire tourner l'abeille « la tête en bas » sur certains segments. On le fixe explicitement à <code>0deg</code> pour garder le contrôle via <code>beeWiggle</code>.<br>
+      • <strong>Ne jamais animer <code>transform</code> deux fois sur le même élément</strong> (ex. un <code>beeFloat</code> ET un <code>beeWiggle</code> tous les deux sur <code>transform</code>) : la seconde déclaration écrase silencieusement la première, une seule des deux anime réellement. <code>offset-*</code> et <code>transform</code> sont deux systèmes de propriétés distincts, c'est pour ça qu'ils peuvent cohabiter ici.
+    </div>
+
+    <!-- ══════════════ CHAPITRE 2 ══════════════ -->
+    <h3 class="fi" style="color:var(--gold-light); margin: 44px 0 16px">Chapitre 2 — Mutualiser les abeilles « calmes » plutôt que dupliquer les keyframes</h3>
+
+    <div class="hbox fi">
+      <strong style="color:var(--gold)">Objectif.</strong> Faire bouger la majorité de l'essaim (abeilles « calmes ») sans écrire 18 variantes de la même animation.
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">Où.</strong> Toujours dans le même bloc <code>&lt;style&gt;</code>, sections <code>.bee-1</code>, <code>.bee-7</code>, <code>.bee-8</code>, etc.
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">Comment ça marche.</strong> Toutes les abeilles « calmes » partagent <strong>une seule</strong> trajectoire (<code>beeFloatA</code>) et <strong>une seule</strong> durée (<code>3.4s</code>), sans décalage de démarrage — elles bougent donc toutes de façon rigoureusement identique, à une vitesse deux fois plus lente que les abeilles « vives » (<code>beeGlide</code>, 1.4s–1.9s). C'est la <em>différence de vitesse relative</em> entre les deux groupes qui crée la hiérarchie visuelle (essaim de fond uniforme + quelques individus qui filent plus vite), pas une multitude de trajectoires différentes.
+    </div>
+    <div class="hbox fi" style="margin-top:10px; border-color:rgba(239,154,154,0.4)">
+      <strong style="color:#ef9a9a">Piège à éviter.</strong> Donner une trajectoire <em>unique</em> à chaque abeille semble plus « naturel » au premier abord, mais multiplie le code CSS pour un résultat presque indiscernable à l'œil sur un essaim de fond. Mutualiser d'abord, puis ne personnaliser que les quelques individus qui doivent vraiment se distinguer (chapitre suivant).
+    </div>
+
+    <!-- ══════════════ CHAPITRE 3 ══════════════ -->
+    <h3 class="fi" style="color:var(--gold-light); margin: 44px 0 16px">Chapitre 3 — Synchroniser les abeilles sur le faisceau lumineux sans JavaScript</h3>
+
+    <div class="hbox fi">
+      <strong style="color:var(--gold)">Objectif.</strong> Que les abeilles soient visibles exactement quand le faisceau lumineux (<code>solarBeamOne</code>) l'est, sans écrire de logique de synchronisation.
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">Comment ça marche.</strong> <code>solarBeamOne</code> traverse l'écran de <code>-20vw</code> à <code>120vw</code> avec un <em>seul</em> couple de points <code>transform</code> (0% et 100%) et un easing <code>ease-in-out</code> symétrique. Propriété utile de cette symétrie : à 50% du temps écoulé, le faisceau est exactement à 50vw (le milieu réel de l'écran) — quel que soit le nombre de paliers d'opacité définis par ailleurs, la position est prévisible sans calcul JavaScript. Pour que « abeilles visibles » corresponde exactement à « faisceau visible », <code>beeSwarmGlow</code> reprend <strong>les mêmes paliers en %</strong> que l'opacité de <code>solarBeamOne</code> (12% / 24% / 44% / 60%) plutôt que d'inventer un timing propre.
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">Pourquoi ça marche sans JS.</strong> Deux animations CSS indépendantes qui partagent (a) les mêmes pourcentages de keyframes et (b) la même <code>animation-duration</code> (13s ici) restent mécaniquement synchronisées pour toujours, car le navigateur les fait progresser sur la même horloge interne. Aucun <code>useEffect</code>, aucun <code>requestAnimationFrame</code> requis.
+    </div>
+    <div class="hbox fi" style="margin-top:10px; border-color:rgba(239,154,154,0.4)">
+      <strong style="color:#ef9a9a">Pièges à éviter.</strong><br>
+      • Changer la durée de l'une des deux animations (13s) sans changer l'autre : elles se désynchronisent immédiatement, et le décalage s'accumule à chaque boucle.<br>
+      • Utiliser un pourcentage « proche mais pas identique » (24% vs 25%) : ça semble juste à l'œil au premier chargement, mais l'écart devient visible après plusieurs boucles.
+    </div>
+
+    <!-- ══════════════ CHAPITRE 4 ══════════════ -->
+    <h3 class="fi" style="color:var(--gold-light); margin: 44px 0 16px">Chapitre 4 — Le repère temporel commun : <code>pageStartRef</code></h3>
+
+    <div class="hbox fi">
+      <strong style="color:var(--gold)">Objectif.</strong> Toute la suite (chapitres 5, 6 et 9) a besoin de savoir, à tout moment, <em>où en est</em> le cycle CSS de 13s — pour caler du son dessus. Ce chapitre est la fondation commune des trois suivants.
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">Où.</strong> Tout en haut du corps du composant <code>MaintenancePage</code>, avec les autres <code>useState</code>/<code>useRef</code> — <em>avant</em> tous les <code>useEffect</code> qui en dépendent (règle des hooks React : un ref utilisé par plusieurs effets doit être déclaré une seule fois, en amont).
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">Comment ça marche.</strong> Un repère <code>pageStartRef = useRef(Date.now())</code> capturé une seule fois au montage — c'est l'équivalent en temps réel de <code>t = 0</code> pour <code>solarBeamOne</code>, qui démarre son animation CSS sans délai dès le rendu. À tout moment ultérieur, <code>(Date.now() - pageStartRef.current) % 13000</code> donne la phase exacte du cycle CSS en cours, <strong>même si</strong> le code JavaScript qui pose la question s'exécute bien après le montage (par exemple après plusieurs clics de l'utilisateur sur le bouton abeille, une minute plus tard).
+    </div>
+    <div class="fi" style="background:rgba(255,255,255,0.04); border-left:2px solid var(--gold); padding:16px 20px; margin-top:14px; font-family:'JetBrains Mono',monospace; font-size:0.83em; line-height:1.8; color:#ffffff">
+      <span style="color:rgba(255,255,255,0.70)">// Tout en haut du composant, une seule fois</span><br>
+      <span style="color:#a8d8a8">const</span> pageStartRef = useRef(Date.now());
+    </div>
+    <div class="hbox fi" style="margin-top:14px; border-color:rgba(239,154,154,0.4)">
+      <strong style="color:#ef9a9a">Piège à éviter.</strong> Ne <strong>jamais</strong> recalculer <code>pageStartRef</code> à l'intérieur d'un <code>useEffect</code> qui dépend d'un state qui change souvent (ex. <code>beesFlying</code>) : il serait réinitialisé à chaque clic, et toute la synchronisation avec le faisceau serait perdue. Un seul <code>useRef</code>, jamais réassigné après le montage — c'est tout l'intérêt de <code>useRef</code> par rapport à <code>useState</code> ici (pas de re-render, pas de réinitialisation involontaire).
+    </div>
+
+    <!-- ══════════════ CHAPITRE 5 ══════════════ -->
+    <h3 class="fi" style="color:var(--gold-light); margin: 44px 0 16px">Chapitre 5 — Le bourdonnement pulsé et son fondu de sortie</h3>
+
+    <div class="hbox fi">
+      <strong style="color:var(--gold)">Objectif.</strong> Faire jouer/couper le son des abeilles en phase avec le faisceau, avec 3s de marge avant/après, et un arrêt en fondu plutôt que net.
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">Où.</strong> Trois éléments à trois endroits précis du même fichier : les fonctions <code>playSwarmAudio()</code> / <code>pauseSwarmAudio()</code> juste après les <code>useRef</code> audio ; le <code>useEffect</code> de planification juste après (dépend de <code>[beesFlying, animationPaused]</code>) ; les balises <code>&lt;audio&gt;</code> elles-mêmes dans le JSX, groupées sous un commentaire dédié.
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">Comment ça marche.</strong> Une fonction <code>scheduleNext(elapsedMs)</code> récursive calcule la phase actuelle (<code>elapsedMs % cycleMs</code>), décide si on est dans la fenêtre « son actif » ou non, joue/coupe l'audio en conséquence, puis <strong>se replanifie elle-même</strong> via <code>setTimeout</code> pour la prochaine frontière ON/OFF — un <code>setInterval</code> à pas fixe ne conviendrait pas ici car les fenêtres ON et OFF n'ont pas la même durée. L'arrêt n'est pas un <code>pause()</code> net : <code>pauseSwarmAudio()</code> lance un <code>setInterval</code> qui réduit <code>audio.volume</code> par petits pas sur 1.4s avant de mettre en pause pour de vrai, pour évoquer un essaim qui s'éloigne plutôt qu'un son coupé au couteau.
+    </div>
+    <div class="fi" style="background:rgba(255,255,255,0.04); border-left:2px solid var(--gold); padding:16px 20px; margin-top:14px; font-family:'JetBrains Mono',monospace; font-size:0.83em; line-height:1.8; color:#ffffff">
+      <span style="color:rgba(255,255,255,0.70)">// Squelette de la resynchronisation (simplifié)</span><br>
+      <span style="color:#a8d8a8">function</span> scheduleNext(elapsedMs) &#123;<br>
+      &nbsp;&nbsp;<span style="color:#a8d8a8">const</span> phase = elapsedMs % cycleMs;<br>
+      &nbsp;&nbsp;<span style="color:#a8d8a8">const</span> isOn = phase &gt;= startOffsetMs || phase &lt; stopOffsetMs; <span style="color:rgba(255,255,255,0.70)">// fenêtre qui boucle sur elle-même</span><br>
+      &nbsp;&nbsp;isOn ? playSwarmAudio() : pauseSwarmAudio();<br>
+      &nbsp;&nbsp;<span style="color:#a8d8a8">const</span> delay = (isOn ? stopOffsetMs : startOffsetMs) - phase;<br>
+      &nbsp;&nbsp;setTimeout(() =&gt; scheduleNext(elapsedMs + delay), delay); <span style="color:rgba(255,255,255,0.70)">// se replanifie lui-même</span><br>
+      &#125;<br>
+      scheduleNext(Date.now() - pageStartRef.current); <span style="color:rgba(255,255,255,0.70)">// point de départ : la phase actuelle, pas 0</span>
+    </div>
+    <div class="hbox fi" style="margin-top:14px">
+      <strong style="color:var(--gold)">Qui appelle qui.</strong> Le clic sur le bouton abeille (<code>cycleSwarm</code>) change <code>swarmStep</code> → React recalcule <code>beesFlying</code> → le <code>useEffect</code> de ce chapitre se redéclenche (il est dans son tableau de dépendances) → il appelle <code>scheduleNext()</code> → qui appelle <code>playSwarmAudio()</code>/<code>pauseSwarmAudio()</code> → qui manipulent directement les éléments <code>&lt;audio&gt;</code> via <code>swarmAudioRefs.current</code>. Aucune de ces fonctions n'est appelée directement par le JSX ou par un gestionnaire de clic : tout passe par l'effet.
+    </div>
+    <div class="hbox fi" style="margin-top:10px; border-color:rgba(239,154,124,0.4)">
+      <strong style="color:#ef9a9a">Pièges à éviter.</strong><br>
+      • <strong>Oublier le <code>return () =&gt; &#123; clearTimeout(timerId); ... &#125;</code></strong> dans le <code>useEffect</code> : sans ce nettoyage, chaque nouveau montage/changement de dépendance empile un nouveau cycle de <code>setTimeout</code> par-dessus l'ancien — plusieurs horloges tournent alors en parallèle, le son devient incohérent.<br>
+      • <strong>Utiliser <code>setInterval</code></strong> pour ce genre de planification à fenêtres inégales : soit il faut un pas très fin (gaspillage), soit on rate les frontières exactes. La récursion <code>setTimeout</code> vise <em>exactement</em> la prochaine frontière, jamais plus tôt ni plus tard.<br>
+      • <strong>Oublier de réinitialiser <code>audio.volume</code></strong> après le fondu : sans ça, la lecture suivante démarrerait au volume résiduel (proche de 0) au lieu du volume normal.
+    </div>
+
+    <!-- ══════════════ CHAPITRE 6 ══════════════ -->
+    <h3 class="fi" style="color:var(--gold-light); margin: 44px 0 16px">Chapitre 6 — Superposer plusieurs ambiances sans dupliquer la logique</h3>
+
+    <div class="hbox fi">
+      <strong style="color:var(--gold)">Objectif.</strong> Ajouter une rivière (marge 5s) et une forêt (continue) sans réécrire le mécanisme du chapitre 5.
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">Comment ça marche.</strong> La rivière réutilise <strong>exactement</strong> le même squelette <code>scheduleNext()</code> que le bourdonnement, avec deux différences seulement : les constantes <code>RIVER_LEAD_MS</code>/<code>RIVER_TRAIL_MS</code> valent 5000 au lieu de 3000, et les fonctions appelées sont <code>playRiverAudio()</code>/<code>pauseRiverAudio()</code>. Une marge plus large signifie que sa fenêtre « ON » commence plus tôt et finit plus tard que celle du bourdonnement — elle démarre donc <em>avant</em> lui et s'arrête <em>après</em> lui, sans qu'aucune ligne ne fasse référence à l'autre son : c'est une pure conséquence arithmétique de la marge choisie. La forêt, elle, n'a <strong>aucun</strong> scheduler : son <code>useEffect</code> ne dépend que de <code>beesFlying</code> et joue en continu tant que l'essaim est actif — sciemment <em>pas</em> de pulsing, pour qu'il reste toujours au moins une ambiance de fond audible.
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">Pourquoi dupliquer le squelette plutôt que le factoriser en une fonction générique ?</strong> Une factorisation (ex. <code>createAudioScheduler(playFn, pauseFn, leadMs, trailMs)</code>) serait plus « propre » sur le papier, mais chaque son a fini par avoir un comportement légèrement différent (le fondu du bourdonnement, la bascule forcée pendant la pause au chapitre 9) — la duplication contrôlée a évité une abstraction prématurée qu'il aurait fallu complexifier à chaque nouvelle demande.
+    </div>
+    <div class="hbox fi" style="margin-top:10px; border-color:rgba(239,154,124,0.4)">
+      <strong style="color:#ef9a9a">Piège à éviter.</strong> Si un jour ce code est factorisé, garder à l'esprit que <strong>chaque</strong> son a besoin de son propre <code>timerId</code> local (fermé dans le <code>useEffect</code>) : partager un seul <code>timerId</code> entre plusieurs sons ferait que l'annulation de l'un annule aussi la planification des autres.
+    </div>
+
+    <!-- ══════════════ CHAPITRE 7 ══════════════ -->
+    <h3 class="fi" style="color:var(--gold-light); margin: 44px 0 16px">Chapitre 7 — Bascule à 1 clic et sortie animée de l'essaim</h3>
+
+    <div class="hbox fi">
+      <strong style="color:var(--gold)">Objectif.</strong> Remplacer un cycle à 3 états (caché → visible immobile → vol+son) par une simple bascule à 1 clic, et remplacer la disparition nette par un essaim qui s'agglomère vers le bas puis s'estompe.
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">Comment ça marche.</strong> <code>cycleSwarm()</code> ne fait plus <code>(value + 1) % 3</code> mais <code>(value + 1) % 2</code> : deux états seulement. Au clic « OFF », au lieu de couper immédiatement (<code>setSwarmStep(0)</code>), on passe d'abord par un état transitoire <code>swarmExiting = true</code> pendant <code>SWARM_EXIT_MS</code> (1.6s), le temps qu'une classe CSS <code>.swarm-exiting</code> joue le keyframe <code>swarmSinkOut</code> (translation vers le bas + fondu d'opacité) sur les <strong>conteneurs</strong> de groupes d'abeilles — puis seulement à la fin du délai, <code>setSwarmStep(0)</code> cache réellement la couche. <code>beesVisible</code> devient donc <code>swarmStep &gt;= 1 || swarmExiting</code>, pour rester affichée pendant toute la sortie.
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">Pourquoi animer le conteneur et pas chaque abeille individuellement ?</strong> Chaque abeille a déjà sa propre animation de <code>transform</code> ou d'<code>offset-path</code> (chapitre 1). Ajouter une deuxième animation de <code>transform</code> sur les abeilles elles-mêmes entrerait en conflit (voir le piège du chapitre 1 : une seule animation de <code>transform</code> « gagne »). En appliquant <code>swarmSinkOut</code> au <code>&lt;div&gt;</code> englobant plutôt qu'aux abeilles, le mouvement de groupe s'ajoute visuellement par-dessus les mouvements individuels sans toucher à leur CSS.
+    </div>
+    <div class="hbox fi" style="margin-top:10px; border-color:rgba(239,154,124,0.4)">
+      <strong style="color:#ef9a9a">Piège à éviter.</strong> Le <code>setTimeout</code> qui repasse <code>swarmStep</code> à 0 doit être annulé (<code>clearTimeout</code>) si l'utilisateur re-clique pendant la sortie — sinon deux séquences de sortie peuvent se chevaucher et laisser l'essaim dans un état incohérent (ex. visible alors qu'il devrait être cliqué comme « actif » à nouveau).
+    </div>
+
+    <!-- ══════════════ CHAPITRE 8 ══════════════ -->
+    <h3 class="fi" style="color:var(--gold-light); margin: 44px 0 16px">Chapitre 8 — L'abeille messagère : mesurer un élément du DOM sans jamais le toucher</h3>
+
+    <div class="hbox fi">
+      <strong style="color:var(--gold)">Objectif.</strong> Faire voler une abeille jusqu'à l'icône « Élégance &amp; Origines » et s'y poser, <strong>sans</strong> recouvrir le lien cliquable ni déclencher de navigation automatique.
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">Pourquoi cette abeille est différente des autres.</strong> Toutes les autres abeilles sont positionnées en <code>%</code> et animées en CSS pur (chapitres 1-2) — elles n'ont pas besoin de connaître le reste de la page. Celle-ci doit rejoindre un point précis du DOM dont la position <strong>change selon la taille d'écran</strong> (layout responsive, colonne d'icônes qui peut se redisposer). Impossible à coder en <code>%</code> fixes : il faut <strong>mesurer</strong> la cible au moment du vol, donc sortir du CSS pur et repasser par React.
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">Comment ça marche.</strong> Un <code>ref</code> (<code>eleganceLinkRef</code>) est posé sur le <code>&lt;Link&gt;</code> Next.js de l'icône. Après un court délai (500ms, pour laisser l'abeille apparaître d'abord en bas d'écran), <code>eleganceLinkRef.current.getBoundingClientRect()</code> donne sa position réelle en pixels à l'écran. L'abeille elle-même est un <code>&lt;img&gt;</code> en <code>position: fixed</code> dont le <code>left</code>/<code>top</code> sont pilotés par un <code>useState</code> (<code>landingBee</code>) — une simple règle CSS <code>transition: left 2.2s, top 2.2s</code> anime alors le déplacement dès que le state change, <strong>sans keyframes</strong>. La cible visée n'est pas le centre de l'icône mais un point 60px <em>au-dessus</em> (<code>rect.top - 60</code>) : une marge volontairement large pour absorber le léger flottement du panneau (<code>.maya-float</code>) qui continue de bouger après la mesure.
+    </div>
+    <div class="fi" style="background:rgba(255,255,255,0.04); border-left:2px solid var(--gold); padding:16px 20px; margin-top:14px; font-family:'JetBrains Mono',monospace; font-size:0.83em; line-height:1.8; color:#ffffff">
+      <span style="color:rgba(255,255,255,0.70)">// Se pose au-dessus de l'icône, jamais dessus</span><br>
+      <span style="color:#a8d8a8">const</span> rect = eleganceLinkRef.current?.getBoundingClientRect();<br>
+      setLandingBee(&#123;<br>
+      &nbsp;&nbsp;visible: <span style="color:#f4c77c">true</span>,<br>
+      &nbsp;&nbsp;left: \`$&#123;rect.left + rect.width / 2&#125;px\`, <span style="color:rgba(255,255,255,0.70)">// centré horizontalement</span><br>
+      &nbsp;&nbsp;top: \`$&#123;rect.top - 60&#125;px\`, <span style="color:rgba(255,255,255,0.70)">// 60px au-dessus, jamais sur le lien</span><br>
+      &#125;);
+    </div>
+    <div class="hbox fi" style="margin-top:14px">
+      <strong style="color:var(--gold)">Qui appelle qui.</strong> <code>beesFlying</code> passe à <code>true</code> → le <code>useEffect</code> dédié se déclenche → <code>setTimeout</code> (500ms) → lit <code>eleganceLinkRef</code> → <code>setLandingBee(...)</code> → React re-render l'<code>&lt;img&gt;</code> avec le nouveau <code>style=&#123;&#123;left, top&#125;&#125;</code> → le navigateur anime la transition CSS tout seul. Aucun code ne rappelle <code>router.push</code> ou n'importe quelle navigation : la fonctionnalité a volontairement été retirée après un premier essai (voir « Pourquoi » ci-dessous).
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">Pourquoi la navigation automatique a été retirée.</strong> Une première version appelait <code>router.push("/elegance-origines")</code> après 3s d'attente une fois l'abeille posée. Problème de principe : un visiteur ne doit jamais être redirigé par une simple animation décorative sans action de sa part — seul un vrai clic sur le lien doit naviguer. La séquence est donc restée purement visuelle : vol → pose → fin (pas de 3ᵉ étape).
+    </div>
+    <div class="hbox fi" style="margin-top:10px; border-color:rgba(239,154,124,0.4)">
+      <strong style="color:#ef9a9a">Pièges à éviter.</strong><br>
+      • <strong><code>pointer-events-none</code> obligatoire</strong> sur l'abeille : même bien positionnée, un élément <code>fixed</code> avec un <code>z-index</code> élevé pourrait sinon intercepter les clics destinés au lien en dessous.<br>
+      • <strong>Vérifier que <code>rect</code> n'est pas <code>undefined</code></strong> avant de l'utiliser (<code>eleganceLinkRef.current?.getBoundingClientRect()</code>) : si le composant n'est pas encore monté ou si le <code>ref</code> n'a pas été transmis (certains composants tiers ne transmettent pas les refs par défaut), le code planterait sans ce garde-fou.<br>
+      • <strong>Toujours nettoyer les <code>setTimeout</code></strong> dans le <code>return</code> du <code>useEffect</code> (stockés dans <code>landingTimersRef</code>) : sinon, désactiver l'essaim en cours de séquence n'annule pas le vol déjà programmé.
+    </div>
+
+    <!-- ══════════════ CHAPITRE 9 ══════════════ -->
+    <h3 class="fi" style="color:var(--gold-light); margin: 44px 0 16px">Chapitre 9 — Le clic sur le canvas remplace le bourdonnement par la rivière et la forêt</h3>
+
+    <div class="hbox fi">
+      <strong style="color:var(--gold)">Objectif.</strong> Quand l'utilisateur clique n'importe où sur la scène pour geler les animations décoratives (<code>animationPaused</code>), le bourdonnement des abeilles doit s'arrêter et laisser place à la rivière + la forêt, <strong>indépendamment</strong> de la phase du cycle de 13s.
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">Comment ça marche.</strong> Les <code>useEffect</code> du bourdonnement et de la rivière (chapitres 5 et 6) reçoivent tous les deux <code>animationPaused</code> dans leur tableau de dépendances. En tête de chacun, un garde court-circuite le scheduler habituel : pour le bourdonnement, <code>if (!beesFlying || animationPaused) &#123; pauseSwarmAudio(); return; &#125;</code> — force l'arrêt sans même consulter la phase. Pour la rivière, la même idée mais inversée : <code>if (animationPaused) &#123; playRiverAudio(); return; &#125;</code> — force la lecture. La forêt n'a rien à changer : son effet ne dépendait déjà que de <code>beesFlying</code>, elle reste donc audible sans modification.
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">Qui appelle qui.</strong> Clic sur <code>&lt;main onClick=&#123;toggleAnimation&#125;&gt;</code> → <code>setAnimationPaused(true)</code> → React re-render → les deux <code>useEffect</code> (bourdonnement, rivière) se redéclenchent car <code>animationPaused</code> est dans leurs dépendances → chacun prend la branche « forcée » plutôt que d'appeler <code>scheduleNext()</code>.
+    </div>
+    <div class="hbox fi" style="margin-top:10px; border-color:rgba(239,154,124,0.4)">
+      <strong style="color:#ef9a9a">Piège à éviter — celui qu'on a rencontré en le construisant.</strong> Ajouter une dépendance à un <code>useEffect</code> déjà existant (passer de <code>[beesFlying]</code> à <code>[beesFlying, animationPaused]</code>) change la <em>taille</em> du tableau de dépendances. React exige que cette taille reste strictement constante d'un rendu à l'autre pour un hook donné — un onglet déjà ouvert avant la modification (rechargé à chaud via Fast Refresh) peut alors afficher l'erreur <em>« The final argument passed to useEffect changed size between renders »</em>. Ce n'est pas un bug du code final, seulement une limite du rechargement à chaud : un rechargement complet de la page (F5) suffit à repartir sur des bases saines.
+    </div>
+
+    <!-- ══════════════ CHAPITRE 10 ══════════════ -->
+    <h3 class="fi" style="color:var(--gold-light); margin: 44px 0 16px">Chapitre 10 — Retoucher une image sans Photoshop : ffmpeg en ligne de commande</h3>
+
+    <div class="hbox fi">
+      <strong style="color:var(--gold)">Objectif.</strong> Deux problèmes purement visuels, résolus <strong>en dehors</strong> du code React, directement sur les fichiers image dans <code>public/images/...</code> — jamais en CSS, parce que le problème est dans les pixels sources eux-mêmes.
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">a) Netteté du sprite abeille à 20px.</strong> Un dessin au trait fin (500×500, <code>golden-bee.png</code>) devient flou une fois réduit à sa taille d'affichage réelle (~20px) : les traits sub-pixel sont moyennés par l'algorithme de redimensionnement du navigateur, et aucun <code>filter</code> CSS ne peut restituer un détail déjà perdu à ce point. La correction se fait <em>avant</em> que l'image n'entre dans le navigateur : contraste/saturation renforcés (filtre <code>eq</code> de ffmpeg), puis surtout une <strong>courbe gamma appliquée au seul canal alpha</strong> (filtre <code>geq</code>) pour durcir les pixels semi-transparents des contours <em>avant</em> le redimensionnement plutôt qu'après — le fichier obtenu (<code>golden-bee-crisp.png</code>) remplace la source dans tous les <code>&lt;img src=...&gt;</code> du fichier.
+    </div>
+    <div class="hbox fi" style="margin-top:10px">
+      <strong style="color:var(--gold)">b) Réduire le bulbe de la goutte de miel sans couture visible.</strong> Un simple découpage en deux morceaux (fil + bulbe) suivi d'une réduction indépendante du bulbe crée un « raccord » visible en forme d'entonnoir dédoublé, car la forme change brusquement de courbure à la jointure. La méthode qui fonctionne : couper <em>tôt</em>, là où le fil est encore fin et régulier (avant tout évasement vers le bulbe), puis réduire le morceau du bas <em>uniformément</em> (largeur <strong>et</strong> hauteur, même facteur) — la continuité de courbure de l'image d'origine est alors préservée à l'intérieur du morceau réduit, et l'écart de largeur à la jointure devient trop petit pour être perceptible.
+    </div>
+    <div class="fi" style="background:rgba(255,255,255,0.04); border-left:2px solid var(--gold); padding:16px 20px; margin-top:14px; font-family:'JetBrains Mono',monospace; font-size:0.83em; line-height:1.8; color:#ffffff">
+      <span style="color:rgba(255,255,255,0.70)"># Recomposition : fil inchangé (haut) + bulbe réduit de moitié (bas), sur un canevas transparent</span><br>
+      ffmpeg -f lavfi -i <span style="color:#f4c77c">"color=c=black@0.0:s=512x341:d=1,format=rgba"</span> \<br>
+      &nbsp;&nbsp;-i honey-drop.png -i honey-drop.png -filter_complex \<br>
+      &nbsp;&nbsp;<span style="color:#f4c77c">"[1:v]crop=512:170:0:0[thread];</span><br>
+      &nbsp;&nbsp;<span style="color:#f4c77c">[2:v]crop=512:342:0:170,scale=256:171[bulb];</span><br>
+      &nbsp;&nbsp;<span style="color:#f4c77c">[0:v][thread]overlay=0:0[tmp];</span><br>
+      &nbsp;&nbsp;<span style="color:#f4c77c">[tmp][bulb]overlay=128:170[out]"</span> -map <span style="color:#f4c77c">"[out]"</span> -frames:v 1 honey-drop-v2.png
+    </div>
+    <div class="hbox fi" style="margin-top:14px; border-color:rgba(239,154,124,0.4)">
+      <strong style="color:#ef9a9a">Pièges à éviter.</strong><br>
+      • <strong>Couper trop tard</strong> (là où le fil s'est déjà évasé) : le morceau du bas commence alors large, sa réduction crée un écart de largeur brutal avec le fil resté à sa taille d'origine — c'est exactement l'erreur commise au premier essai.<br>
+      • <strong>Dilater/grossir les traits d'un dessin fin coloré avec le filtre <code>dilation</code> de ffmpeg</strong> : il opère canal par canal (R, G, B séparément) et peut introduire des franges de couleur parasites (du magenta est apparu sur les contours dorés lors d'un essai) — préférer agir sur le canal alpha seul (<code>geq</code>) plutôt que sur les couleurs.<br>
+      • <strong>Oublier <code>format=rgba</code> avant un filtre <code>overlay</code></strong> : sans ça, ffmpeg peut convertir silencieusement vers un format sans transparence (le fond devient noir opaque au lieu de rester transparent).
+    </div>
+
+    <!-- ─ Points clés ─ -->
+    <h3 class="fi" style="color:var(--gold-light); margin: 40px 0 16px">Points clés à retenir</h3>
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px">
+
+      <div class="hbox fi" style="border-color:rgba(244,199,124,0.42)">
+        <strong style="color:var(--gold); display:block; margin-bottom:10px">CSS d'abord, JS en observateur</strong>
+        <div style="color:#ffffff; line-height:2">
+          Les animations décoratives tournent en <code>infinite</code> pur CSS. Le JS ne les pilote jamais frame par frame : il se contente de <em>lire l'heure</em> pour savoir où en est le cycle, et de déclencher des effets de bord (son, navigation) au bon moment.
+        </div>
+      </div>
+
+      <div class="hbox fi" style="border-color:rgba(244,199,124,0.42)">
+        <strong style="color:var(--gold); display:block; margin-bottom:10px">Séparer position et rotation</strong>
+        <div style="color:#ffffff; line-height:2">
+          <code>offset-path</code> (déplacement) et <code>transform: rotate()</code> (bascule) sont deux systèmes distincts : on peut les animer en parallèle sans qu'ils se marchent dessus, contrairement à deux animations qui cibleraient toutes les deux <code>transform</code>.
+        </div>
+      </div>
+
+      <div class="hbox fi" style="border-color:rgba(244,199,124,0.42)">
+        <strong style="color:var(--gold); display:block; margin-bottom:10px">Un seul repère temporel</strong>
+        <div style="color:#ffffff; line-height:2">
+          Toutes les synchronisations audio partagent le même <code>pageStartRef</code> et le même cycle de 13s — seule la marge (3s, 5s, ou aucune) change d'un son à l'autre. Une seule technique, réutilisée trois fois.
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+</section>
+
+<!-- Footer -->
+<footer>
+  <div class="ornament" style="justify-content:center; margin-bottom:14px">
+    <div class="ornament-line"></div>
+    <span class="ornament-star">✦</span>
+    <div class="ornament-line"></div>
+  </div>
+  Maya l'abdel® — Documentation Architecture — Cours complet
+</footer>
+
+<!-- ══════════════════════════════════════════════
+     SCRIPTS
+══════════════════════════════════════════════ -->
+<script>
+// ── Progress bar
+window.addEventListener('scroll', () => {
+  const h = document.documentElement.scrollHeight - window.innerHeight;
+  document.getElementById('progress').style.width = (window.scrollY / h * 100) + '%';
+});
+
+// ── Fade-in on scroll
+const obs = new IntersectionObserver(entries => {
+  entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('vis'); });
+}, { threshold: 0.08 });
+document.querySelectorAll('.fi').forEach(el => obs.observe(el));
+
+// Éléments dans le Hero : visibles immédiatement
+setTimeout(() => document.querySelectorAll('.hero .fi').forEach(el => el.classList.add('vis')), 80);
+
+// ── Sidenav
+const sections = ['s0','s1','s2','s3','s4','s5','s6','s7','s8'];
+const dots = document.querySelectorAll('.nav-dot');
+const secObs = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      const i = sections.indexOf(e.target.id);
+      dots.forEach((d,j) => d.classList.toggle('active', i === j));
+    }
+  });
+}, { threshold: 0.3 });
+sections.forEach(id => { const el = document.getElementById(id); if (el) secObs.observe(el); });
+dots.forEach((d, i) => {
+  d.addEventListener('click', () => {
+    document.getElementById(sections[i])?.scrollIntoView({ behavior: 'smooth' });
+  });
+});
+
+// ── Tree toggle
+function togglePanel(id, node) {
+  const p = document.getElementById(id);
+  const ch = node.querySelector('.tree-chevron');
+  const isOpen = p.classList.toggle('open');
+  if (ch) ch.style.transform = isOpen ? 'rotate(90deg)' : '';
+}
+
+// ── Flow tabs
+function showFlow(idx) {
+  document.querySelectorAll('.flow-tab').forEach((t, i) => t.classList.toggle('active', i === idx));
+  document.querySelectorAll('.flow-panel').forEach((p, i) => p.classList.toggle('active', i === idx));
+  // Animate steps
+  const diag = document.getElementById('fd' + idx);
+  if (!diag) return;
+  const steps = diag.querySelectorAll('.flow-step');
+  steps.forEach((s, j) => {
+    s.classList.remove('shown');
+    s.style.transitionDelay = '';
+    setTimeout(() => {
+      s.style.transitionDelay = (j * 100) + 'ms';
+      s.classList.add('shown');
+    }, j * 100 + 20);
+  });
+}
+
+// Animate flow-0 on load
+window.addEventListener('DOMContentLoaded', () => setTimeout(() => showFlow(0), 600));
+</script>
+</body>
+</html>

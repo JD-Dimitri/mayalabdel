@@ -1,0 +1,40 @@
+﻿scene;debut;fin;duree_s;image;ambiance;fichier;chevauchement_echantillons
+1;00:00:00.000;00:00:07.380;7.380;Cascade verticale dans la foret;eau large bande, grondement et embruns;scenes/scene-01-waterfall.wav;0
+2;00:00:07.380;00:00:13.580;6.200;Riviere encaissée vue du ciel;courant moyen, remous et oiseaux discrets;scenes/scene-02-river.wav;0
+3;00:00:13.580;00:00:18.100;4.520;Falaises littorales et houle;cycles de houle, ressac grave et vent marin;scenes/scene-03-coast.wav;0
+4;00:00:18.100;00:00:25.000;6.900;Cascade sur rempart verdoyant;eau large bande, grondement et embruns;scenes/scene-04-waterfall.wav;0
+5;00:00:25.000;00:00:28.700;3.700;Plage et rouleaux vus du ciel;cycles de houle, ressac grave et vent marin;scenes/scene-05-coast.wav;0
+6;00:00:28.700;00:00:33.580;4.880;Cone volcanique rouge;rafales minérales et grondement tellurique;scenes/scene-06-volcanic_wind.wav;0
+7;00:00:33.580;00:00:38.720;5.140;Plaine de cratere aride;rafales minérales et grondement tellurique;scenes/scene-07-volcanic_wind.wav;0
+8;00:00:38.720;00:00:44.920;6.200;Eau et bulles sous la surface;eau filtrée et bulles synthétiques;scenes/scene-08-underwater.wav;0
+9;00:00:44.920;00:00:50.740;5.820;Crete volcanique dans les nuages;rafales minérales et grondement tellurique;scenes/scene-09-volcanic_wind.wav;0
+10;00:00:50.740;00:01:00.140;9.400;Cascade encaissée en gros plan;eau large bande, grondement et embruns;scenes/scene-10-waterfall.wav;0
+11;00:01:00.140;00:01:05.880;5.740;Torrent rocheux en foret;courant moyen, remous et oiseaux discrets;scenes/scene-11-river.wav;0
+12;00:01:05.880;00:01:11.640;5.760;Paroi rocheuse humide;eau large bande, grondement et embruns;scenes/scene-12-waterfall.wav;0
+13;00:01:11.640;00:01:17.540;5.900;Longue cascade dans une vallée verte;eau large bande, grondement et embruns;scenes/scene-13-waterfall.wav;0
+14;00:01:17.540;00:01:23.140;5.600;Grand cratere vu du ciel;rafales minérales et grondement tellurique;scenes/scene-14-volcanic_wind.wav;0
+15;00:01:23.140;00:01:30.080;6.940;Bord interieur du cratere;rafales minérales et grondement tellurique;scenes/scene-15-volcanic_wind.wav;0
+16;00:01:30.080;00:01:33.380;3.300;Cirque montagneux sous les nuages;vent d'altitude, feuillage et oiseaux;scenes/scene-16-mountain_forest.wav;0
+17;00:01:33.380;00:01:39.780;6.400;Plateau de caldeira;rafales minérales et grondement tellurique;scenes/scene-17-volcanic_wind.wav;0
+18;00:01:39.780;00:01:47.880;8.100;Gorge et chutes multiples;eau large bande, grondement et embruns;scenes/scene-18-waterfall.wav;0
+19;00:01:47.880;00:01:52.000;4.120;Plaine volcanique au bord de l'ocean;cycles de houle, ressac grave et vent marin;scenes/scene-19-coast.wav;0
+20;00:01:52.000;00:01:56.480;4.480;Cote basaltique et vagues;cycles de houle, ressac grave et vent marin;scenes/scene-20-coast.wav;0
+21;00:01:56.480;00:02:01.280;4.800;Ravine profonde et riviere lointaine;courant moyen, remous et oiseaux discrets;scenes/scene-21-river.wav;0
+22;00:02:01.280;00:02:06.680;5.400;Bassin et cascades en foret;eau large bande, grondement et embruns;scenes/scene-22-waterfall.wav;0
+23;00:02:06.680;00:02:11.700;5.020;Champ de lave ancien;rafales minérales et grondement tellurique;scenes/scene-23-volcanic_wind.wav;0
+24;00:02:11.700;00:02:18.940;7.240;Etang tropical, passerelle et palmiers;clapotis doux, oiseaux et insectes tropicaux;scenes/scene-24-lagoon.wav;0
+25;00:02:18.940;00:02:24.180;5.240;Foret sur les pentes montagneuses;vent d'altitude, feuillage et oiseaux;scenes/scene-25-mountain_forest.wav;0
+26;00:02:24.180;00:02:29.680;5.500;Cascade dans une vallée brumeuse;cascade distante, vent et brume;scenes/scene-26-misty_waterfall.wav;0
+27;00:02:29.680;00:02:33.380;3.700;Grande chute puissante;eau large bande, grondement et embruns;scenes/scene-27-waterfall.wav;0
+28;00:02:33.380;00:02:37.500;4.120;Vallée verte et reliefs;vent d'altitude, feuillage et oiseaux;scenes/scene-28-mountain_forest.wav;0
+29;00:02:37.500;00:02:42.900;5.400;Foret dense au-dessus d'une ravine;feuillage, insectes et oiseaux spatialisés;scenes/scene-29-forest.wav;0
+30;00:02:42.900;00:02:48.140;5.240;Cote rocheuse agitée;cycles de houle, ressac grave et vent marin;scenes/scene-30-coast.wav;0
+31;00:02:48.140;00:02:53.380;5.240;Bouche éruptive et lave vive;grondement, souffle chaud et crépitements;scenes/scene-31-lava.wav;0
+32;00:02:53.380;00:02:57.480;4.100;Coulées de lave vues du ciel;grondement, souffle chaud et crépitements;scenes/scene-32-lava.wav;0
+33;00:02:57.480;00:03:00.120;2.640;Lave progressant dans la végétation;lave, crépitements et végétation;scenes/scene-33-lava_forest.wav;0
+34;00:03:00.120;00:03:04.140;4.020;Coulée incandescente en gros plan;lave, crépitements et végétation;scenes/scene-34-lava_forest.wav;0
+35;00:03:04.140;00:03:06.220;2.080;Lave entrant dans l'ocean;lave, vapeur, houle et impact marin;scenes/scene-35-lava_ocean.wav;0
+36;00:03:06.220;00:03:11.380;5.160;Vagues puissantes sur la cote;cycles de houle, ressac grave et vent marin;scenes/scene-36-coast.wav;0
+37;00:03:11.380;00:03:15.380;4.000;Vapeur sur la lave en mer;lave, vapeur, houle et impact marin;scenes/scene-37-lava_ocean.wav;0
+38;00:03:15.380;00:03:18.080;2.700;Cascades de lave et fumée;grondement, souffle chaud et crépitements;scenes/scene-38-lava.wav;0
+39;00:03:18.080;00:03:26.235;8.155;Carton final Reunion Island;rappel volcanique et marin avec extinction progressive;scenes/scene-39-title.wav;0

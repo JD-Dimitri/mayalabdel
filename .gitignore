@@ -1,0 +1,57 @@
+node_modules/
+.next/
+out/
+vendor/
+var/
+.env
+.env.*
+!.env.local.example
+!.env.example
+.DS_Store
+archives-local/
+tsconfig.tsbuildinfo
+
+# Config locale editeur
+.vscode/
+
+# Documentation interne (non publiee)
+docs/AI/
+docs/EXPLICATION_ETAPES_IA.md
+*-pour-ia.txt
+*-pour-v0.txt
+projet-complet.txt
+arborescence*.txt
+verification_arborescence.txt
+update-mayalabdel-*-LISEZMOI.md
+
+# Livraisons, sauvegardes, archives
+*.zip
+_deploy_v*/
+v21_patch/
+sauvegardes/
+tmp/
+output/
+archives-images-wp-site/
+
+# Donnees runtime / sensibles
+frontend/maya-front-next/data/admin-credentials.json
+frontend/maya-front-next/data/reset-tokens.json
+frontend/maya-front-next/data/sent-emails.log
+frontend/maya-front-next/data/product-access-codes.json
+frontend/maya-front-next/data/product-admin-notes.json
+frontend/maya-front-next/data/eurofins-clients.json
+frontend/maya-front-next/data/eurofins-prospects.json
+frontend/maya-front-next/private/eurofins-docs/*
+!frontend/maya-front-next/private/eurofins-docs/.gitkeep
+*.log
+
+# Medias trop lourds pour GitHub (> 50 Mo)
+*.wav
+frontend/maya-front-next/public/videos/reunion-island-landscapes-v5.mp4
+frontend/maya-front-next/public/videos/reunion-island-landscapes-v2.mp4
+frontend/maya-front-next/public/videos/reunion-island-landscapes-v3-sound-off.mp4
+frontend/maya-front-next/public/videos/reunion-island-pristine-landscapes.mp4
+frontend/maya-front-next/public/videos/endemic-black-bee.mp4
+frontend/maya-front-next/public/images/videos/reunion-island-landscapes-v3-sound-designed.mp4
+frontend/maya-front-next/public/images/videos/reunion-island-landscapes-v3-sound-on.mp4
+frontend/maya-front-next/public/images/videos/video-ruches-troncs.mp4

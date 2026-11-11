@@ -1,0 +1,451 @@
+"use client";
+
+import { useState } from "react";
+import { useLanguage } from "@/context/LanguageContext";
+import { translations } from "@/data/translations";
+import withBrand from "@/components/ui/withBrand";
+
+const REASON_KEY = {
+  not_found: "notFound",
+  blocked: "blocked",
+  already_used: "alreadyUsed",
+  no_document: "noDocument",
+  inactive: "notFound",
+};
+
+// Parcours en 2 étapes (voir src/cms/services/accessCodeService.ts) :
+//  1) code fiche (ex. "22-037/500") -> affiche la fiche descriptive du
+//     produit (provenance, présentation) via /api/eurofins/verify ;
+//  2) depuis cette fiche, bouton "Accéder au document Eurofins" -> demande
+//     le code document (alphanumérique) -> débloque les documents via
+//     /api/eurofins/verify-document. Les deux codes sont remis ensemble au
+//     client mais consommés indépendamment.
+export default function AccesAnalysesEurofinsPage() {
+  const { currentLang } = useLanguage();
+  const t = translations[currentLang]?.analysesEurofins || translations.fr.analysesEurofins;
+  const isRtl = currentLang === "ar";
+
+  const [code, setCode] = useState("");
+  const [status, setStatus] = useState("idle"); // idle | loading | fiche | refused | error
+  const [reason, setReason] = useState(null);
+  const [fiche, setFiche] = useState(null);
+
+  const [documentCode, setDocumentCode] = useState("");
+  const [docStatus, setDocStatus] = useState("idle"); // idle | form | loading | found | refused | error
+  const [docReason, setDocReason] = useState(null);
+  const [documents, setDocuments] = useState([]);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (!code.trim()) return;
+
+    setStatus("loading");
+    try {
+      const res = await fetch("/api/eurofins/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+
+      if (!res.ok && res.status !== 200) {
+        setStatus("error");
+        return;
+      }
+
+      const data = await res.json();
+      if (!data.ok) {
+        setStatus("refused");
+        setReason(data.reason || "not_found");
+        return;
+      }
+
+      setFiche(data.fiche);
+      setStatus("fiche");
+    } catch {
+      setStatus("error");
+    }
+  }
+
+  async function handleDocumentSubmit(event) {
+    event.preventDefault();
+    if (!documentCode.trim()) return;
+
+    setDocStatus("loading");
+    try {
+      const res = await fetch("/api/eurofins/verify-document", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ficheCode: code, documentCode }),
+      });
+
+      if (!res.ok && res.status !== 200) {
+        setDocStatus("error");
+        return;
+      }
+
+      const data = await res.json();
+      if (!data.ok) {
+        setDocStatus("refused");
+        setDocReason(data.reason || "not_found");
+        return;
+      }
+
+      setDocuments(data.documents || []);
+      setDocStatus("found");
+    } catch {
+      setDocStatus("error");
+    }
+  }
+
+  return (
+    <>
+      <style>{`
+        .ae {
+          font-family: var(--font-cormorant), Georgia, "Times New Roman", serif;
+          background: #000;
+          color: #fff;
+          text-align: center;
+          padding: 0 28px 72px;
+          min-height: 70vh;
+        }
+
+        .ae-title {
+          font-size: clamp(14.4px, 3.89vw, 27.36px);
+          font-weight: 300;
+          letter-spacing: 0.12em;
+          text-transform: uppercase;
+          color: #f5f0e8;
+          margin: 0 0 40px;
+          line-height: 1.1;
+        }
+
+        .ae-intro {
+          max-width: 480px;
+          margin: 0 auto 48px;
+          font-style: italic;
+          font-weight: 400;
+          font-size: clamp(14px, 3.2vw, 18px);
+          line-height: 2;
+          color: rgba(248, 244, 236, 0.78);
+        }
+
+        .ae-form {
+          max-width: 240px;
+          margin: 0 auto;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+
+        .ae-label {
+          font-size: 11px;
+          letter-spacing: 0.22em;
+          text-transform: uppercase;
+          color: rgba(217, 163, 95, 0.75);
+        }
+
+        .ae-input {
+          width: 100%;
+          background: transparent;
+          border: 1px solid rgba(217, 163, 95, 0.35);
+          border-radius: 4px;
+          padding: 6px 8px;
+          font-family: inherit;
+          font-size: 15px;
+          letter-spacing: 0.05em;
+          color: #f5f0e8;
+          text-align: center;
+          outline: none;
+          transition: border-color 0.3s;
+        }
+        .ae-input:focus {
+          border-color: rgba(217, 163, 95, 0.85);
+        }
+
+        .ae-btn {
+          display: inline-block;
+          border: 1.5px solid rgba(217, 163, 95, 0.7);
+          border-radius: 9999px;
+          padding: 3.75px 12.75px;
+          font-size: 9px;
+          font-style: italic;
+          letter-spacing: 0.06em;
+          color: #d9a35f;
+          background: transparent;
+          cursor: pointer;
+          font-family: inherit;
+          transition: border-color 0.4s, color 0.4s;
+          margin: 4px auto 0;
+        }
+        .ae-btn:hover:not(:disabled) {
+          border-color: #d9a35f;
+          color: #fff;
+        }
+        .ae-btn:disabled {
+          opacity: 0.5;
+          cursor: default;
+        }
+
+        .ae-message {
+          margin-top: 24px;
+          font-size: 13px;
+          letter-spacing: 0.04em;
+          color: rgba(255, 255, 255, 0.6);
+        }
+        .ae-message.error {
+          color: rgba(217, 130, 95, 0.85);
+        }
+
+        .ae-fiche {
+          margin-top: 40px;
+          max-width: 420px;
+          margin-left: auto;
+          margin-right: auto;
+          text-align: left;
+        }
+        .ae-fiche-name {
+          font-size: 20px;
+          text-align: center;
+          color: #f5f0e8;
+          margin-bottom: 4px;
+        }
+        .ae-fiche-scientific {
+          font-size: 14px;
+          font-style: italic;
+          text-align: center;
+          color: rgba(217, 163, 95, 0.85);
+          margin-bottom: 24px;
+        }
+        .ae-fiche-row {
+          padding: 10px 0;
+          border-top: 1px solid rgba(217, 163, 95, 0.15);
+          font-size: 14px;
+          color: rgba(248, 244, 236, 0.85);
+        }
+        .ae-fiche-row strong {
+          color: rgba(217, 163, 95, 0.85);
+          font-weight: 400;
+          text-transform: uppercase;
+          font-size: 11px;
+          letter-spacing: 0.1em;
+          display: block;
+          margin-bottom: 4px;
+        }
+
+        .ae-results {
+          margin-top: 40px;
+          max-width: 360px;
+          margin-left: auto;
+          margin-right: auto;
+          text-align: left;
+        }
+        .ae-results-title {
+          font-size: 11px;
+          letter-spacing: 0.22em;
+          text-transform: uppercase;
+          color: rgba(217, 163, 95, 0.75);
+          text-align: center;
+          margin-bottom: 18px;
+        }
+        .ae-doc {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          padding: 12px 0;
+          border-top: 1px solid rgba(217, 163, 95, 0.15);
+          font-size: 14px;
+          color: rgba(248, 244, 236, 0.85);
+        }
+        .ae-doc-link {
+          color: #d9a35f;
+          text-decoration: none;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+          font-size: 11px;
+          border-bottom: 1px solid rgba(217, 163, 95, 0.4);
+          transition: color 0.3s, border-color 0.3s;
+        }
+        .ae-doc-link:hover {
+          color: #fff;
+          border-color: #fff;
+        }
+
+        /* ===== Réduction 1/16 des caractères chinois ===== */
+        :lang(zh) .ae-title {
+          font-size: clamp(13.5px, 3.65vw, 25.65px);
+        }
+        :lang(zh) .ae-intro {
+          font-size: clamp(13.13px, 3vw, 16.88px);
+        }
+        :lang(zh) .ae-label {
+          font-size: 10.31px;
+        }
+        :lang(zh) .ae-input {
+          font-size: 14.06px;
+        }
+        :lang(zh) .ae-btn {
+          font-size: 8.44px;
+        }
+        :lang(zh) .ae-message {
+          font-size: 12.19px;
+        }
+        :lang(zh) .ae-results-title {
+          font-size: 10.31px;
+        }
+        :lang(zh) .ae-doc {
+          font-size: 13.13px;
+        }
+        :lang(zh) .ae-doc-link {
+          font-size: 10.31px;
+        }
+
+        /* ===== Réduction 1/16 puis 1/18 supplémentaire des caractères coréens et japonais ===== */
+        :lang(ko) .ae-title, :lang(ja) .ae-title {
+          font-size: clamp(12.75px, 3.45vw, 24.23px);
+        }
+        :lang(ko) .ae-intro, :lang(ja) .ae-intro {
+          font-size: clamp(12.4px, 2.83vw, 15.94px);
+        }
+        :lang(ko) .ae-label, :lang(ja) .ae-label {
+          font-size: 9.74px;
+        }
+        :lang(ko) .ae-input, :lang(ja) .ae-input {
+          font-size: 13.28px;
+        }
+        :lang(ko) .ae-btn, :lang(ja) .ae-btn {
+          font-size: 7.97px;
+        }
+        :lang(ko) .ae-message, :lang(ja) .ae-message {
+          font-size: 11.51px;
+        }
+        :lang(ko) .ae-results-title, :lang(ja) .ae-results-title {
+          font-size: 9.74px;
+        }
+        :lang(ko) .ae-doc, :lang(ja) .ae-doc {
+          font-size: 12.4px;
+        }
+        :lang(ko) .ae-doc-link, :lang(ja) .ae-doc-link {
+          font-size: 9.74px;
+        }
+      `}</style>
+
+      <section className="ae" dir={isRtl ? "rtl" : "ltr"}>
+        <h1 className="ae-title">{t.title}</h1>
+
+        <p className="ae-intro">
+          {t.intro.map((line, i) => (
+            <span key={i}>
+              {withBrand(line)}
+              {i < t.intro.length - 1 && <br />}
+            </span>
+          ))}
+        </p>
+
+        {status !== "fiche" && (
+          <form className="ae-form" onSubmit={handleSubmit}>
+            <label className="ae-label" htmlFor="fiche-code">
+              {t.codeLabel}
+            </label>
+            <input
+              id="fiche-code"
+              className="ae-input"
+              type="text"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              placeholder={t.codePlaceholder}
+              autoComplete="off"
+            />
+            <button type="submit" className="ae-btn" disabled={status === "loading"}>
+              {status === "loading" ? t.loading : t.submitBtn}
+            </button>
+          </form>
+        )}
+
+        {status === "refused" && (
+          <p className="ae-message error">{t[REASON_KEY[reason] || "notFound"]}</p>
+        )}
+        {status === "error" && <p className="ae-message error">{t.error}</p>}
+
+        {status === "fiche" && fiche && (
+          <>
+            <div className="ae-fiche">
+              <p className="ae-fiche-name">{fiche.commercialName}</p>
+              {/* Nom scientifique : nomenclature latine, jamais traduite —
+                  affiché tel quel quelle que soit la langue courante. */}
+              {fiche.scientificName && <p className="ae-fiche-scientific">{fiche.scientificName}</p>}
+
+              {fiche.summary && (
+                <div className="ae-fiche-row">
+                  <strong>{t.resultsTitle}</strong>
+                  {fiche.summary}
+                </div>
+              )}
+              {fiche.detailedPresentation && <div className="ae-fiche-row">{fiche.detailedPresentation}</div>}
+              {(fiche.origin || fiche.harvestLocation || fiche.zone) && (
+                <div className="ae-fiche-row">
+                  {[fiche.origin, fiche.harvestLocation, fiche.zone, fiche.commune, fiche.country]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </div>
+              )}
+              {fiche.provenanceDescription && <div className="ae-fiche-row">{fiche.provenanceDescription}</div>}
+              {fiche.notes && <div className="ae-fiche-row">{fiche.notes}</div>}
+              {fiche.advice && <div className="ae-fiche-row">{fiche.advice}</div>}
+            </div>
+
+            {docStatus === "idle" && (
+              <button type="button" className="ae-btn" style={{ marginTop: "32px" }} onClick={() => setDocStatus("form")}>
+                {t.documentBtn}
+              </button>
+            )}
+
+            {docStatus !== "idle" && docStatus !== "found" && (
+              <form className="ae-form" style={{ marginTop: "32px" }} onSubmit={handleDocumentSubmit}>
+                <label className="ae-label" htmlFor="document-code">
+                  {t.documentCodeLabel}
+                </label>
+                <input
+                  id="document-code"
+                  className="ae-input"
+                  type="text"
+                  value={documentCode}
+                  onChange={(e) => setDocumentCode(e.target.value)}
+                  placeholder={t.documentCodePlaceholder}
+                  autoComplete="off"
+                />
+                <button type="submit" className="ae-btn" disabled={docStatus === "loading"}>
+                  {docStatus === "loading" ? t.loading : t.documentBtn}
+                </button>
+              </form>
+            )}
+
+            {docStatus === "refused" && (
+              <p className="ae-message error">{t[REASON_KEY[docReason] || "notFound"]}</p>
+            )}
+            {docStatus === "error" && <p className="ae-message error">{t.error}</p>}
+
+            {docStatus === "found" && (
+              <div className="ae-results">
+                <p className="ae-results-title">{t.resultsTitle}</p>
+                {documents.map((doc, i) => (
+                  <div className="ae-doc" key={i}>
+                    <span>{doc.label}</span>
+                    <a
+                      className="ae-doc-link"
+                      href={doc.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {t.viewDoc}
+                    </a>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </section>
+    </>
+  );
+}

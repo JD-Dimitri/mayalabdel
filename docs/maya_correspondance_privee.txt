@@ -1,0 +1,950 @@
+<?php
+/**
+ * Shortcode : Correspondance Privée — Maya l'abdel®
+ * Utilisation : [maya_correspondance_privee]
+ *
+ * Version : V3.0 — Mise en forme luxe finale (contenu inchangé)
+ * Date    : 11 mai 2026
+ *
+ * Modifications V3.0 par rapport à V2.0 :
+ *  - Hiérarchie typographique luxe (Cinzel + Cormorant Garamond + Charm)
+ *  - Pétales d'ornement (◇ ◈ ◆) en transitions
+ *  - Espacements éditoriaux raffinés
+ *  - Bouton "Transmettre" avec animation hover dorée
+ *  - Bordures et ombres subtiles (style carton d'invitation)
+ *  - Aucune modification du HTML contenu ni du traitement PHP
+ *  - Variables CSS scopées pour cohérence
+ */
+
+add_shortcode('maya_correspondance_privee', 'maya_correspondance_privee_shortcode');
+
+function maya_correspondance_privee_shortcode() {
+    ob_start();
+    ?>
+
+    <style>
+        /* ==================================================
+           MAYA L'ABDEL — TYPOGRAPHIE LUXE
+           ================================================== */
+
+        @import url('https://fonts.googleapis.com/css2?family=Charm:wght@400;700&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Cinzel+Decorative:wght@400;700&family=Playfair+Display:ital,wght@0,400;0,500;1,400&display=swap');
+
+        /* ==================================================
+           VARIABLES SCOPÉES (n'affectent pas le reste du site)
+           ================================================== */
+
+        .maya-correspondance-page {
+            /* Palette luxe */
+            --m-bg:           #050505;
+            --m-bg-soft:      #0a0907;
+            --m-bg-card:      #0d0b07;
+            --m-text:         #e8e1d5;
+            --m-text-soft:    #c9c0b0;
+            --m-text-mute:    #8a8270;
+            --m-gold:         #c58b4a;
+            --m-gold-hi:      #d4af77;
+            --m-gold-soft:    rgba(197, 139, 74, 0.35);
+            --m-gold-line:    rgba(197, 139, 74, 0.25);
+            --m-orange:       #fe9100;
+
+            /* Typographie */
+            --m-serif:        "Cormorant Garamond", "Playfair Display", Georgia, serif;
+            --m-script:       "Charm", "Cormorant Garamond", Georgia, serif;
+            --m-decor:        "Cinzel Decorative", "Playfair Display", serif;
+        }
+
+        /* ==================================================
+           RESET SCOPÉ
+           ================================================== */
+
+        .maya-correspondance-page,
+        .maya-correspondance-page *,
+        .maya-correspondance-page *::before,
+        .maya-correspondance-page *::after {
+            box-sizing: border-box;
+        }
+
+        .maya-correspondance-page {
+            width: 100%;
+            max-width: 100%;
+            overflow-x: hidden;
+            background: var(--m-bg);
+            color: var(--m-text);
+            font-family: var(--m-script);
+            font-style: normal !important;
+        }
+
+        .maya-correspondance-inner {
+            width: 100%;
+            max-width: 1040px;
+            margin: 0 auto;
+            background: var(--m-bg-soft);
+            overflow-x: hidden;
+        }
+
+        .maya-correspondance-page a {
+            color: inherit;
+            text-decoration: none;
+        }
+
+        /* Famille typographique luxe pour le contenu courant */
+        .maya-correspondance-page p,
+        .maya-correspondance-page em,
+        .maya-contact-card p,
+        .maya-contact-card em,
+        .maya-response-note p,
+        .maya-form-intro,
+        .maya-confidential {
+            font-family: var(--m-script) !important;
+            font-style: normal !important;
+            font-weight: 400 !important;
+        }
+
+        /* Titres : sobres et élégants */
+        .maya-correspondance-page h1,
+        .maya-correspondance-page h2,
+        .maya-correspondance-page h3,
+        .maya-title-main,
+        .maya-title-main span,
+        .maya-title-main strong,
+        .maya-form-section h2,
+        .maya-contact-card h2 {
+            font-family: var(--m-serif) !important;
+            font-style: normal !important;
+        }
+
+        /* Champs : lisibilité avant tout */
+        .maya-field,
+        .maya-textarea,
+        .maya-field::placeholder,
+        .maya-textarea::placeholder,
+        .maya-submit {
+            font-family: var(--m-serif) !important;
+            font-style: normal !important;
+        }
+
+        /* ==================================================
+           ORNEMENTS — SÉPARATEURS LUXE
+           ================================================== */
+
+        .maya-separator {
+            width: 90px;
+            height: 1px;
+            background: var(--m-gold-soft);
+            margin: 18px auto 22px;
+            position: relative;
+        }
+
+        .maya-separator::after {
+            content: "";
+            width: 6px;
+            height: 6px;
+            background: var(--m-gold);
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%) rotate(45deg);
+        }
+
+        .maya-title-line {
+            width: 170px;
+            height: 1px;
+            background: var(--m-gold-soft);
+            margin: 0 auto 28px;
+            display: none;
+        }
+
+        .maya-title-main + .maya-title-line {
+            margin: 24px auto 34px;
+        }
+
+        /* ==================================================
+           HERO — TITRE PRINCIPAL
+           ================================================== */
+
+        .maya-hero-contact {
+            position: relative;
+            text-align: center;
+            padding: 90px 24px 56px;
+            border-top: 1px solid var(--m-gold-soft);
+            border-bottom: 1px solid var(--m-gold-soft);
+        }
+
+        .maya-hero-contact::before {
+            content: "";
+            position: absolute;
+            left: -120px;
+            top: 0;
+            width: 280px;
+            height: 100%;
+            background: radial-gradient(circle at center, rgba(197,139,74,0.32), transparent 62%);
+            opacity: 0.45;
+            pointer-events: none;
+        }
+
+        .maya-title-main {
+            margin: 0;
+            text-align: center;
+            font-weight: 500;
+            line-height: 1.15;
+            text-transform: uppercase;
+            overflow-wrap: normal;
+            word-break: keep-all;
+        }
+
+        .maya-title-main span,
+        .maya-title-main strong {
+            display: block;
+            font-size: 32px;
+            letter-spacing: 5px;
+            line-height: 1.15;
+            font-weight: 500;
+        }
+
+        .maya-title-main span { color: var(--m-text); }
+        .maya-title-main strong { color: var(--m-gold); }
+
+        .maya-hero-contact p {
+            max-width: 680px;
+            margin: 14px auto 0;
+            font-size: 16px;
+            line-height: 1.75;
+            color: var(--m-text);
+            letter-spacing: 0.2px;
+        }
+
+        /* ==================================================
+           BLOCS CONTACT (3 cartes)
+           ================================================== */
+
+        .maya-contact-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            border-bottom: 1px solid var(--m-gold-soft);
+        }
+
+        .maya-contact-card {
+            text-align: center;
+            padding: 42px 26px 40px;
+            border-right: 1px solid var(--m-gold-soft);
+            transition: background 0.3s ease;
+        }
+
+        .maya-contact-card:last-child { border-right: none; }
+
+        .maya-contact-card:hover {
+            background: rgba(197, 139, 74, 0.03);
+        }
+
+        .maya-icon {
+            width: 22px;
+            height: 22px;
+            margin: 0 auto 16px;
+            stroke: #f2eee7;
+            fill: none;
+            stroke-width: 1.1;
+            opacity: 0.92;
+        }
+
+        .maya-contact-card h2 {
+            margin: 0 0 16px;
+            color: var(--m-gold);
+            font-size: 16px;
+            line-height: 1.45;
+            letter-spacing: 1.8px;
+            font-weight: 500;
+            text-transform: uppercase;
+        }
+
+        .maya-contact-card p {
+            margin: 0;
+            color: var(--m-text);
+            font-size: 16px;
+            line-height: 1.6;
+        }
+
+        .maya-card-line {
+            width: 38px;
+            height: 1px;
+            background: rgba(197, 139, 74, 0.7);
+            margin: 18px auto;
+        }
+
+        .maya-contact-card em {
+            display: block;
+            color: var(--m-text-soft);
+            font-size: 15px;
+            line-height: 1.6;
+        }
+
+        /* ==================================================
+           NOTE RÉPONSE
+           ================================================== */
+
+        .maya-response-note {
+            text-align: center;
+            padding: 30px 20px;
+            border-bottom: 1px solid var(--m-gold-soft);
+        }
+
+        .maya-response-note p {
+            margin: 0;
+            color: var(--m-text);
+            font-size: 16px;
+            line-height: 1.65;
+        }
+
+        .maya-response-note strong {
+            color: var(--m-gold);
+            font-weight: 500;
+            font-style: normal;
+        }
+
+        /* ==================================================
+           SECTION FORMULAIRE — LUXE ÉDITORIAL
+           ================================================== */
+
+        .maya-form-section {
+            padding: 56px 24px 60px;
+            border-bottom: 1px solid var(--m-gold-soft);
+            position: relative;
+        }
+
+        /* Ornement floral au-dessus du titre du formulaire */
+        .maya-form-section::before {
+            content: "◇";
+            display: block;
+            text-align: center;
+            color: var(--m-gold);
+            font-size: 14px;
+            margin-bottom: 18px;
+            opacity: 0.85;
+        }
+
+        .maya-form-section h2 {
+            margin: 0;
+            color: var(--m-text);
+            text-align: center;
+            font-size: 28px;
+            font-weight: 500;
+            letter-spacing: 6px;
+            text-transform: uppercase;
+            line-height: 1.25;
+        }
+
+        .maya-form-intro {
+            max-width: 660px;
+            margin: 0 auto 36px;
+            color: var(--m-text);
+            text-align: center;
+            font-size: 16px;
+            line-height: 1.75;
+        }
+
+        /* ==================================================
+           FORMULAIRE — LAYOUT LUXE
+           ================================================== */
+
+        /* FR : Conteneur du formulaire — étroit et raffiné */
+        /* EN : Form container — narrow and refined */
+        .maya-form-layout {
+            max-width: 380px;
+            margin: 0 auto;
+            display: block;
+            padding: 32px 28px;
+            background: var(--m-bg-card);
+            border: 1px solid var(--m-gold-line);
+            position: relative;
+        }
+
+        /* Coins or — détail d'invitation luxe */
+        .maya-form-layout::before,
+        .maya-form-layout::after {
+            content: "";
+            position: absolute;
+            width: 14px;
+            height: 14px;
+            border: 1px solid var(--m-gold);
+        }
+
+        .maya-form-layout::before {
+            top: -1px;
+            left: -1px;
+            border-right: none;
+            border-bottom: none;
+        }
+
+        .maya-form-layout::after {
+            bottom: -1px;
+            right: -1px;
+            border-left: none;
+            border-top: none;
+        }
+
+        /* ==================================================
+           BLOC "VOUS ÊTES"
+           ================================================== */
+
+        .maya-form-profile {
+            display: flex;
+            flex-direction: column;
+            row-gap: 4px;
+            margin: 0 auto 26px;
+            color: var(--m-text) !important;
+        }
+
+        .maya-form-profile strong {
+            display: block;
+            margin-bottom: 10px;
+            color: var(--m-gold) !important;
+            text-transform: uppercase;
+            letter-spacing: 2.5px;
+            font-weight: 500;
+            font-size: 11px;
+            font-style: normal !important;
+            font-family: var(--m-serif) !important;
+        }
+
+        .maya-form-profile label {
+            display: grid;
+            grid-template-columns: 16px 1fr;
+            column-gap: 10px;
+            align-items: center;
+            margin: 0 !important;
+            padding: 2px 0 !important;
+            min-height: 0 !important;
+            cursor: pointer;
+            color: var(--m-text) !important;
+            font-size: 13px;
+            line-height: 1.3 !important;
+            transition: color 0.2s ease;
+        }
+
+        .maya-form-profile label:hover {
+            color: var(--m-gold-hi) !important;
+        }
+
+        .maya-form-profile label span {
+            display: block;
+            text-align: left;
+            color: inherit !important;
+            font-size: 13px;
+            line-height: 1.3 !important;
+            padding: 0 !important;
+            margin: 0 !important;
+        }
+
+        .maya-form-profile input[type="radio"] {
+            margin: 0 !important;
+            padding: 0 !important;
+            accent-color: var(--m-gold);
+            width: 12px;
+            height: 12px;
+            vertical-align: middle;
+            cursor: pointer;
+        }
+
+        /* ==================================================
+           CHAMPS
+           ================================================== */
+
+        .maya-form-fields {
+            width: 100%;
+        }
+
+        .maya-fields-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .maya-field,
+        .maya-textarea {
+            width: 100% !important;
+            max-width: 100% !important;
+            display: block;
+            background: transparent !important;
+            border: none !important;
+            border-bottom: 1px solid var(--m-gold-soft) !important;
+            color: var(--m-text) !important;
+            padding: 10px 4px 8px !important;
+            margin-bottom: 12px !important;
+            font-size: 13px !important;
+            outline: none !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            transition: border-color 0.3s ease;
+        }
+
+        .maya-field::placeholder,
+        .maya-textarea::placeholder {
+            color: var(--m-text-mute) !important;
+            font-size: 13px !important;
+            letter-spacing: 0.3px !important;
+            opacity: 1 !important;
+            font-style: italic !important;
+        }
+
+        .maya-field:focus,
+        .maya-textarea:focus {
+            border-bottom-color: var(--m-gold) !important;
+        }
+
+        .maya-textarea {
+            min-height: 70px;
+            resize: vertical;
+            border: 1px solid var(--m-gold-soft) !important;
+            padding: 10px 12px !important;
+        }
+
+        /* ==================================================
+           BOUTON TRANSMETTRE
+           ================================================== */
+
+        .maya-submit-wrap {
+            text-align: center;
+            margin: 24px auto 0;
+        }
+
+        .maya-submit {
+            width: 100%;
+            max-width: 100%;
+            min-width: 0;
+            background: transparent;
+            border: 1px solid var(--m-gold);
+            color: var(--m-gold);
+            padding: 13px 24px;
+            font-size: 12px;
+            font-weight: 500;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: all 0.4s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Effet de balayage doré au hover */
+        .maya-submit::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: var(--m-gold);
+            transition: left 0.4s ease;
+            z-index: 0;
+        }
+
+        .maya-submit:hover {
+            color: var(--m-bg);
+            letter-spacing: 3.5px;
+        }
+
+        .maya-submit:hover::before {
+            left: 0;
+        }
+
+        .maya-submit > * {
+            position: relative;
+            z-index: 1;
+        }
+
+        /* ==================================================
+           CONFIDENTIALITÉ + STATUS
+           ================================================== */
+
+        .maya-confidential {
+            margin-top: 24px;
+            text-align: center;
+            color: var(--m-text-soft);
+            font-size: 13px;
+            letter-spacing: 0.3px;
+        }
+
+        .maya-confidential::before {
+            content: "◆ ";
+            color: var(--m-gold);
+            font-size: 9px;
+            margin-right: 4px;
+        }
+
+        .maya-message-status {
+            max-width: 480px;
+            margin: 0 auto 24px;
+            padding: 14px 20px;
+            border: 1px solid var(--m-gold);
+            background: rgba(197, 139, 74, 0.08);
+            text-align: center;
+            color: var(--m-gold-hi);
+            font-size: 14px;
+            font-family: var(--m-serif) !important;
+            letter-spacing: 0.5px;
+            font-style: normal;
+        }
+
+        /* ==================================================
+           RESPONSIVE TABLETTE
+           ================================================== */
+
+        @media (max-width: 900px) {
+            .maya-contact-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .maya-contact-card {
+                border-right: none;
+                border-bottom: 1px solid var(--m-gold-soft);
+            }
+
+            .maya-contact-card:last-child {
+                border-bottom: none;
+            }
+        }
+
+        /* ==================================================
+           RESPONSIVE MOBILE
+           ================================================== */
+
+        @media (max-width: 600px) {
+            .maya-correspondance-inner {
+                width: 100%;
+                max-width: 100%;
+            }
+
+            .maya-hero-contact {
+                padding: 60px 18px 40px;
+            }
+
+            .maya-title-main span,
+            .maya-title-main strong {
+                font-size: 22px !important;
+                letter-spacing: 3px !important;
+                line-height: 1.25 !important;
+            }
+
+            .maya-hero-contact p {
+                font-size: 15px !important;
+                line-height: 1.65 !important;
+            }
+
+            .maya-form-intro,
+            .maya-contact-card p,
+            .maya-contact-card em,
+            .maya-response-note p {
+                font-size: 15px !important;
+                line-height: 1.7 !important;
+            }
+
+            .maya-contact-card {
+                padding: 36px 22px;
+            }
+
+            .maya-icon {
+                width: 20px;
+                height: 20px;
+            }
+
+            .maya-contact-card h2 {
+                font-size: 14px;
+                letter-spacing: 1.4px;
+            }
+
+            .maya-response-note {
+                padding: 28px 18px;
+            }
+
+            .maya-form-section {
+                padding: 44px 18px 50px;
+            }
+
+            .maya-form-section h2 {
+                font-size: 22px !important;
+                letter-spacing: 3px !important;
+                line-height: 1.35 !important;
+            }
+
+            /* Formulaire mobile : pleine largeur du conteneur */
+            .maya-form-layout {
+                max-width: 92%;
+                padding: 26px 20px;
+            }
+
+            .maya-form-profile strong {
+                font-size: 10.5px;
+                letter-spacing: 2px;
+            }
+
+            .maya-form-profile label,
+            .maya-form-profile label span {
+                font-size: 13px !important;
+            }
+
+            .maya-field,
+            .maya-textarea {
+                font-size: 13px !important;
+                padding: 10px 4px 8px !important;
+            }
+
+            .maya-textarea {
+                padding: 10px 12px !important;
+                min-height: 80px;
+            }
+
+            .maya-submit {
+                padding: 13px 18px;
+                font-size: 11.5px;
+                letter-spacing: 2.5px;
+            }
+        }
+
+        /* ==================================================
+           PETITS MOBILES
+           ================================================== */
+
+        @media (max-width: 390px) {
+            .maya-title-main span,
+            .maya-title-main strong {
+                font-size: 19px !important;
+                letter-spacing: 2px !important;
+            }
+
+            .maya-form-section h2 {
+                font-size: 20px !important;
+                letter-spacing: 2.5px !important;
+            }
+
+            .maya-form-layout {
+                padding: 22px 16px;
+            }
+        }
+    </style>
+
+    <section class="maya-correspondance-page">
+        <div class="maya-correspondance-inner">
+
+            <header class="maya-hero-contact">
+
+                <h1 class="maya-title-main">
+                    <span>Correspondance <strong>Privée</strong></span>
+                </h1>
+
+                <div class="maya-title-line"></div>
+
+                <p>
+                    Chaque demande adressée à 𝐌𝐚𝐲𝐚 𝐥’𝐚𝐛𝐝𝐞𝐥®<br/>
+                    est reçue avec une attention personnelle,<br/>
+                    discrète et rigoureusement confidentielle.
+                </p>
+
+                <p>
+                    Notre service de relation Maison accompagne<br/>
+                    les collectionneurs privés, partenaires institutionnels,<br/>
+                    établissements de prestige et sollicitations internationales.
+                </p>
+            </header>
+
+            <div class="maya-contact-grid">
+
+                <article class="maya-contact-card">
+                    <svg class="maya-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 21s7-6.1 7-12a7 7 0 0 0-14 0c0 5.9 7 12 7 12z"></path>
+                        <circle cx="12" cy="9" r="2.5"></circle>
+                    </svg>
+
+                    <h2>Adresse de la Maison</h2>
+
+                    <p>
+                        79 Avenue Leconte de Lisle<br>
+                        97490 Sainte-Clotilde<br>
+                        Reunion Island — France
+                    </p>
+
+                    <div class="maya-card-line"></div>
+
+                    <em>Accueil sur rendez-vous confidentiel uniquement.</em>
+                </article>
+
+                <article class="maya-contact-card">
+                    <svg class="maya-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+                        <path d="M4 7l8 6 8-6"></path>
+                    </svg>
+
+                    <h2>Correspondance électronique</h2>
+
+                    <p>
+                        <a href="mailto:contact@mayalabdel.com">
+                            <strong>contact@mayalabdel.com</strong>
+                        </a>
+                    </p>
+
+                    <div class="maya-card-line"></div>
+
+                    <em>Demandes privées, informations produits, expéditions internationales et collaborations.</em>
+                </article>
+
+                <article class="maya-contact-card">
+                    <svg class="maya-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3.1 5.2 2 2 0 0 1 5.1 3h3a2 2 0 0 1 2 1.7c.1.9.3 1.8.6 2.6a2 2 0 0 1-.4 2.1L9 10.7a16 16 0 0 0 4.3 4.3l1.3-1.3a2 2 0 0 1 2.1-.4c.8.3 1.7.5 2.6.6a2 2 0 0 1 1.7 2z"></path>
+                    </svg>
+
+                    <h2>Ligne privée internationale</h2>
+
+                    <p>
+                        <a href="tel:+262692149806">
+                            <strong>+262 692 149 806</strong>
+                        </a>
+                    </p>
+
+                    <div class="maya-card-line"></div>
+
+                    <em>Service de relation dédié — échanges professionnels et demandes urgentes.</em>
+                </article>
+
+            </div>
+
+            <div class="maya-response-note">
+                <p>
+                    Les correspondances sont examinées quotidiennement par notre service dédié.<br>
+                    <strong>Une réponse prioritaire est généralement assurée sous 24 à 48 heures ouvrées.</strong>
+                </p>
+            </div>
+
+            <section class="maya-form-section">
+                <h2>Demande confidentielle</h2>
+                <div class="maya-separator"></div>
+
+                <p class="maya-form-intro">
+                    Nous vous invitons à nous transmettre la nature de votre demande.<br/>
+                    Chaque message fait l’objet d’un traitement personnalisé par la Maison.
+                </p>
+
+                <?php if (isset($_GET['maya_message']) && $_GET['maya_message'] === 'sent') : ?>
+                    <div class="maya-message-status">
+                        Votre demande a bien été transmise à la Maison.
+                    </div>
+                <?php endif; ?>
+
+                <form class="maya-form-layout" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+
+                    <input type="hidden" name="action" value="maya_send_confidential_message">
+                    <?php wp_nonce_field('maya_confidential_form_action', 'maya_confidential_form_nonce'); ?>
+
+                    <div class="maya-form-profile">
+                        <strong>Vous êtes</strong>
+
+                        <label>
+                            <input type="radio" name="profil" value="Collectionneur privé" required>
+                            <span>Collectionneur privé</span>
+                        </label>
+
+                        <label>
+                            <input type="radio" name="profil" value="Institution / Hôtellerie de prestige">
+                            <span>Institution / Hôtellerie de prestige</span>
+                        </label>
+                    </div>
+
+                    <div class="maya-form-fields">
+
+                        <div class="maya-fields-grid">
+                            <input class="maya-field" type="text" name="nom" placeholder="Nom" required>
+                            <input class="maya-field" type="text" name="prenom" placeholder="Prénom" required>
+                        </div>
+
+                        <input class="maya-field" type="email" name="email" placeholder="Email de correspondance" required>
+
+                        <input class="maya-field" type="text" name="contexte" placeholder="Fonction / Maison / Contexte">
+
+                        <textarea class="maya-textarea" name="message" placeholder="Votre message confidentiel" required></textarea>
+
+                        <div class="maya-submit-wrap">
+                            <button class="maya-submit" type="submit">
+                                <span>Transmettre à la Maison</span>
+                            </button>
+                        </div>
+
+                    </div>
+                </form>
+
+                <p class="maya-confidential">
+                    Vos informations sont traitées avec la plus stricte confidentialité.
+                </p>
+            </section>
+
+        </div>
+    </section>
+
+    <?php
+    return ob_get_clean();
+}
+
+/**
+ * Traitement du formulaire (inchangé V2.0)
+ */
+add_action('admin_post_nopriv_maya_send_confidential_message', 'maya_send_confidential_message');
+add_action('admin_post_maya_send_confidential_message', 'maya_send_confidential_message');
+
+function maya_send_confidential_message() {
+
+    if (
+        !isset($_POST['maya_confidential_form_nonce']) ||
+        !wp_verify_nonce($_POST['maya_confidential_form_nonce'], 'maya_confidential_form_action')
+    ) {
+        wp_die('Vérification de sécurité impossible.');
+    }
+
+    $profil   = sanitize_text_field($_POST['profil'] ?? '');
+    $nom      = sanitize_text_field($_POST['nom'] ?? '');
+    $prenom   = sanitize_text_field($_POST['prenom'] ?? '');
+    $email    = sanitize_email($_POST['email'] ?? '');
+    $contexte = sanitize_text_field($_POST['contexte'] ?? '');
+    $message  = sanitize_textarea_field($_POST['message'] ?? '');
+
+    if (empty($profil) || empty($nom) || empty($prenom) || empty($email) || empty($message)) {
+        wp_die('Certains champs obligatoires sont manquants.');
+    }
+
+    if (!is_email($email)) {
+        wp_die('Adresse e-mail invalide.');
+    }
+
+    $to = array(
+        'mayalabdel@gmail.com',
+        'contact@mayalabdel.com',
+        'damourdimitri@hotmail.com'
+
+
+
+
+
+    );
+
+    $subject = 'Nouvelle demande confidentielle — Maya l’abdel';
+
+    $body =
+        "Nouvelle demande confidentielle\n\n" .
+        "Profil : " . $profil . "\n" .
+        "Nom : " . $nom . "\n" .
+        "Prénom : " . $prenom . "\n" .
+        "E-mail : " . $email . "\n" .
+        "Contexte : " . $contexte . "\n\n" .
+        "Message :\n" . $message . "\n";
+
+    $headers = array(
+        'Content-Type: text/plain; charset=UTF-8',
+        'From: Maya l’abdel <contact@mayalabdel.com>',
+        'Reply-To: ' . $prenom . ' ' . $nom . ' <' . $email . '>'
+    );
+
+    wp_mail($to, $subject, $body, $headers);
+
+    $redirect_url = wp_get_referer();
+    if (!$redirect_url) {
+        $redirect_url = home_url('/');
+    }
+
+    wp_safe_redirect(add_query_arg('maya_message', 'sent', $redirect_url));
+    exit;
+}
