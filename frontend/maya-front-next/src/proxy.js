@@ -47,6 +47,8 @@ const EXCLUDED_FROM_LOCALE = [
   "/sitemap.xml",
   "/robots.txt",
   "/favicon.ico",
+  "/icon.png",
+  "/apple-icon.png",
   // Page publique volontairement hors routing par locale (noindex, hors
   // sitemap — voir src/app/layout.js) : pas de [locale]/entree-residence.
   "/entree-residence",
@@ -249,5 +251,5 @@ export const config = {
   // symptômes venaient de ce même point, pas d'un bug dans les composants
   // eux-mêmes. "images" et "fonts" étaient déjà exclus ; "audio", "videos",
   // "docs" et "sound-design" (voir public/) ne l'étaient pas.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|images|fonts|audio|videos|docs|sound-design).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|images|fonts|audio|videos|docs|sound-design).*)"],
 };
