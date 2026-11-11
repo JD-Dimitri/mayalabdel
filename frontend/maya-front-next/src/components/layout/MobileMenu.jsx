@@ -68,71 +68,40 @@ export default function MobileMenu({ translatedNav }) {
 
   const [isOpen, setIsOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
-  const [animLock, setAnimLock] = useState(false);
   const [openIndex, setOpenIndex] = useState(null);
 
   const panelRef = useRef(null);
   const closeTimerRef = useRef(null);
-  const unlockTimerRef = useRef(null);
-  const lastBurgerActivationRef = useRef(0);
-  const openingBlockedUntilRef = useRef(0);
 
-  // Ouverture/fermeture réactives au tap. Le verrou d'animation stabilise la
-  // transition interne ; la protection anti-taps ci-dessous ne bloque que les
-  // réouvertures après plusieurs activations espacées de moins de 500 ms.
-  const OPEN_CLOSE_DURATION = 280;
-  const CLICK_LOCK_DURATION = 280;
-  const RAPID_ACTIVATION_INTERVAL = 500;
-  const OPENING_BLOCK_DURATION = 1000;
+  // Chaque clic / tap est pris en compte IMMÉDIATEMENT, sans verrou ni
+  // anti-rebond : 1 tap = ouvre, tap suivant = ferme, tap pendant la
+  // fermeture = rouvre. L'état visé est toujours celui du dernier tap.
+  // Seule l'animation du panneau reste douce (PANEL_ENTER_MS).
+  const CLOSE_DURATION = 280;
 
   const openMenu = () => {
-    if (animLock || isOpen) return;
-    setAnimLock(true);
+    clearTimeout(closeTimerRef.current);
     setIsClosing(false);
     setIsOpen(true);
-    clearTimeout(unlockTimerRef.current);
-    unlockTimerRef.current = setTimeout(() => setAnimLock(false), CLICK_LOCK_DURATION);
   };
 
   const closeMenu = () => {
-    if (!isOpen) return;
-    setAnimLock(true);
+    if (!isOpen || isClosing) return;
     setIsClosing(true);
     clearTimeout(closeTimerRef.current);
     closeTimerRef.current = setTimeout(() => {
       setIsOpen(false);
       setIsClosing(false);
       setOpenIndex(null);
-    }, OPEN_CLOSE_DURATION);
-    clearTimeout(unlockTimerRef.current);
-    unlockTimerRef.current = setTimeout(() => setAnimLock(false), CLICK_LOCK_DURATION);
+    }, CLOSE_DURATION);
   };
 
   const handleBurgerClick = () => {
-    const now = Date.now();
-    const isRapidActivation =
-      lastBurgerActivationRef.current > 0 &&
-      now - lastBurgerActivationRef.current < RAPID_ACTIVATION_INTERVAL;
-
-    lastBurgerActivationRef.current = now;
-
-    if (isRapidActivation) {
-      openingBlockedUntilRef.current = now + OPENING_BLOCK_DURATION;
-    }
-
-    // Une fermeture reste toujours disponible. En revanche, après des taps
-    // rapprochés, aucune réouverture n'est acceptée pendant une seconde.
-    if (isOpen) {
-      closeMenu();
-      return;
-    }
-
-    if (now < openingBlockedUntilRef.current) return;
-    openMenu();
+    if (isOpen && !isClosing) closeMenu();
+    else openMenu();
   };
 
   const toggleSubmenu = (index) => {
-    if (animLock) return;
     setOpenIndex((current) => (current === index ? null : index));
   };
 
@@ -185,7 +154,7 @@ export default function MobileMenu({ translatedNav }) {
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, animLock]);
+  }, [isOpen, isClosing]);
 
   useEffect(() => {
     if (!isOpen && !isClosing) return;
@@ -197,7 +166,6 @@ export default function MobileMenu({ translatedNav }) {
   useEffect(() => {
     return () => {
       clearTimeout(closeTimerRef.current);
-      clearTimeout(unlockTimerRef.current);
     };
   }, []);
 
@@ -274,7 +242,8 @@ export default function MobileMenu({ translatedNav }) {
                   : "translate-y-0 scale-100 opacity-100 duration-[280ms]"
               }`}
               style={{
-                animation: isClosing ? "none" : "mayaPanelEnter 0.32s ease both",
+                // Réponse immédiate au tap, apparition du panneau en douceur
+                animation: isClosing ? "none" : "mayaPanelEnter 0.6s cubic-bezier(0.22,1,0.36,1) both",
               }}
             >
               {/* RAYON — faisceau diagonal traversant le panneau, discret et lent */}

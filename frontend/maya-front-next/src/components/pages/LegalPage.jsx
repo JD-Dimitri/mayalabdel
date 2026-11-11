@@ -38,8 +38,14 @@ export default function LegalPage({ title, sections, dir = "ltr" }) {
         .lg-section {
           margin-bottom: 40px;
         }
+        /* Espace avant le footer = 72px (référence /residence) : on annule
+           les marges basses du dernier bloc pour que seul le padding compte. */
+        .lg-section:last-child,
+        .lg-section:last-child > :last-child {
+          margin-bottom: 0;
+        }
         .lg-h3 {
-          font-size: clamp(15px, 3.2vw, 18px);
+          font-size: clamp(14.4px, 3.89vw, 27.36px); /* = titres de page */
           font-style: italic;
           font-weight: 600;
           color: rgba(248, 244, 236, 0.78);
@@ -88,7 +94,7 @@ export default function LegalPage({ title, sections, dir = "ltr" }) {
           font-size: clamp(10.31px, 2.06vw, 12.19px);
         }
         :lang(zh) .lg-h3 {
-          font-size: clamp(14.06px, 3vw, 16.88px);
+          font-size: clamp(13.5px, 3.65vw, 25.65px);
         }
         :lang(zh) .lg-h4 {
           font-size: clamp(12.19px, 2.63vw, 14.06px);
@@ -106,7 +112,7 @@ export default function LegalPage({ title, sections, dir = "ltr" }) {
           font-size: clamp(9.74px, 1.95vw, 11.51px);
         }
         :lang(ko) .lg-h3, :lang(ja) .lg-h3 {
-          font-size: clamp(13.28px, 2.83vw, 15.94px);
+          font-size: clamp(12.75px, 3.45vw, 24.23px);
         }
         :lang(ko) .lg-h4, :lang(ja) .lg-h4 {
           font-size: clamp(11.51px, 2.48vw, 13.28px);

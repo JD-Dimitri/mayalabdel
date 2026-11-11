@@ -6,6 +6,7 @@ import { routing } from "@/i18n/routing";
 import { LocaleRoutedLanguageProvider } from "@/context/LanguageContext";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
+import FooterGap from "@/components/layout/FooterGap";
 
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
@@ -41,6 +42,7 @@ export default async function LocaleLayout({ children, params }) {
           {children}
         </main>
         <Footer />
+        <FooterGap />
       </LocaleRoutedLanguageProvider>
     </NextIntlClientProvider>
   );

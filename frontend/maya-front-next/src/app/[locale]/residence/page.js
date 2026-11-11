@@ -299,7 +299,10 @@ export default function ResidencePage() {
           style={{
             fontStyle: "italic",
             fontWeight: 400,
-            fontSize: isCJK ? "clamp(9.33px, 2.27vw, 11.33px)" : "clamp(14px, 3.4vw, 17px)",
+            // Même dimension que les titres de page (.idx-title, .lg-title…)
+            fontSize: currentLang === "zh"
+              ? "clamp(13.5px, 3.65vw, 25.65px)"
+              : isCJK ? "clamp(12.75px, 3.45vw, 24.23px)" : "clamp(14.4px, 3.89vw, 27.36px)",
             color: "rgba(255,255,255,0.68)",
             letterSpacing: "0.04em",
             marginTop: "40px",

@@ -106,7 +106,6 @@ export default function AccesAnalysesEurofinsPage() {
           color: #fff;
           text-align: center;
           padding: 0 28px 72px;
-          min-height: 70vh;
         }
 
         .ae-title {

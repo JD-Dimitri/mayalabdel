@@ -21,7 +21,6 @@ export default function ElixirsExceptionPage() {
           font-family: var(--font-cormorant), Georgia, "Times New Roman", serif;
           background: #000;
           color: #fff;
-          min-height: 100vh;
           text-align: center;
         }
 

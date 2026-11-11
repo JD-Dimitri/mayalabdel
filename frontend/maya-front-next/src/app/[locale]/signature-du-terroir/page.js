@@ -17,7 +17,6 @@ export default function SignatureDuTerroirPage() {
           font-family: var(--font-cormorant), Georgia, "Times New Roman", serif;
           background: #000;
           color: #fff;
-          min-height: 100vh;
           text-align: center;
           padding: 0 28px 72px;
         }
