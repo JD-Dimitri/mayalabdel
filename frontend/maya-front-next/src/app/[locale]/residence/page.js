@@ -322,6 +322,7 @@ export default function ResidencePage() {
 
         <button
           type="button"
+          data-video-btn
           onClick={() => setVideoOpen(true)}
           style={{
             marginTop: 0,

@@ -1,9 +1,24 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export default function VideoModal({ src, onClose }) {
   const videoRef = useRef(null);
+  // Indicateur affiché dès l'ouverture, jusqu'à la première image lisible :
+  // le clic reçoit une réponse visible immédiate même si la vidéo (fichiers
+  // lourds) met quelques instants à arriver.
+  const [ready, setReady] = useState(false);
+  // Garde anti-fermeture : sur écran tactile, le « click » qui suit le tap
+  // d'ouverture peut atterrir sur le fond de la fenêtre, qui vient de
+  // s'afficher sous le doigt — sans cette garde il la refermerait aussitôt.
+  const openedAtRef = useRef(0);
+  useEffect(() => {
+    openedAtRef.current = performance.now();
+  }, []);
+  function closeFromBackdrop() {
+    if (performance.now() - openedAtRef.current < 450) return;
+    onClose();
+  }
 
   useEffect(() => {
     function onKey(e) {
@@ -33,7 +48,7 @@ export default function VideoModal({ src, onClose }) {
 
   return (
     <div
-      onClick={onClose}
+      onClick={closeFromBackdrop}
       style={{
         position: "fixed",
         inset: 0,
@@ -69,11 +84,33 @@ export default function VideoModal({ src, onClose }) {
         <span style={{ position: "absolute", left: "50%", top: "50%", width: "8px", height: "1px", background: "#d9a35f", borderRadius: "1px", transform: "translate(-50%, -50%) rotate(45deg)" }} />
         <span style={{ position: "absolute", left: "50%", top: "50%", width: "8px", height: "1px", background: "#d9a35f", borderRadius: "1px", transform: "translate(-50%, -50%) rotate(-45deg)" }} />
       </button>
+      {!ready && (
+        <span
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            left: "50%",
+            top: "50%",
+            width: "28px",
+            height: "28px",
+            marginLeft: "-14px",
+            marginTop: "-14px",
+            borderRadius: "50%",
+            border: "1.5px solid rgba(217,163,95,0.25)",
+            borderTopColor: "#d9a35f",
+            animation: "mayaVideoSpin 0.9s linear infinite",
+            pointerEvents: "none",
+          }}
+        />
+      )}
       <video
         ref={videoRef}
         src={src}
         controls
         playsInline
+        preload="auto"
+        onLoadedData={() => setReady(true)}
+        onPlaying={() => setReady(true)}
         onClick={(e) => e.stopPropagation()}
         style={{
           maxWidth: "min(900px, 100%)",
