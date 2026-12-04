@@ -176,7 +176,18 @@ export default function MobileMenu({ translatedNav }) {
         type="button"
         aria-label={isOpen ? tui.closeMenu : tui.openMenu}
         aria-expanded={isOpen}
-        onClick={handleBurgerClick}
+        // Réaction au CONTACT du doigt / de la souris (pointerdown), sans
+        // attendre le relâchement ni le délai du « click » mobile.
+        onPointerDown={(event) => {
+          if (event.pointerType === "mouse" && event.button !== 0) return;
+          event.preventDefault();
+          handleBurgerClick();
+        }}
+        // Le click ne sert plus qu'au clavier (Entrée / Espace : detail === 0) ;
+        // les clics souris/tactiles sont déjà traités au pointerdown.
+        onClick={(event) => {
+          if (event.detail === 0) handleBurgerClick();
+        }}
         dir="ltr"
         className="fixed right-[5.67px] top-[14.67px] z-[120] flex h-[14px] w-[14px] touch-manipulation items-center justify-center rounded-full border border-[#d9a35f]/80 bg-black/85 text-[#d9a35f] shadow-[0_0_10px_rgba(217,163,95,0.45)] transition duration-[1200ms] hover:border-[#f4c77c] min-[857px]:hidden"
       >
@@ -193,7 +204,8 @@ export default function MobileMenu({ translatedNav }) {
           }`}
         >
           {/* VOILE SOMBRE — fond noir luxueux uni, sans motif alvéolé */}
-          <div className="absolute inset-0 bg-black/80 backdrop-blur-[1.5px]" />
+          {/* Fond opaque unique : l'ancien calque backdrop-blur, entièrement
+              recouvert par ce fond, coûtait un rendu flou à chaque ouverture. */}
           <div className="pointer-events-none absolute inset-0" style={{ backgroundColor: "#0a0805" }} />
 
           {/* FOND SUBTIL */}
@@ -242,8 +254,8 @@ export default function MobileMenu({ translatedNav }) {
                   : "translate-y-0 scale-100 opacity-100 duration-[280ms]"
               }`}
               style={{
-                // Réponse immédiate au tap, apparition du panneau en douceur
-                animation: isClosing ? "none" : "mayaPanelEnter 0.6s cubic-bezier(0.22,1,0.36,1) both",
+                // Ouverture rapide du panneau (0,18 s)
+                animation: isClosing ? "none" : "mayaPanelEnter 0.18s cubic-bezier(0.22,1,0.36,1) both",
               }}
             >
               {/* RAYON — faisceau diagonal traversant le panneau, discret et lent */}

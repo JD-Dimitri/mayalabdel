@@ -1,11 +1,14 @@
 "use client";
 
+import { useState } from "react";
 import { useLanguage } from "@/context/LanguageContext";
 import { translations } from "@/data/translations";
 import withBrand from "@/components/ui/withBrand";
+import VideoModal from "@/components/ui/VideoModal";
 
 export default function PropolisOriginellePage() {
   const { currentLang } = useLanguage();
+  const [videoOpen, setVideoOpen] = useState(false);
   const t = translations[currentLang]?.propolisOriginelle || translations.fr.propolisOriginelle;
   const isRtl = currentLang === "ar";
 
@@ -127,7 +130,8 @@ export default function PropolisOriginellePage() {
         <div className="po-image-wrap">
           <img
             className="po-image"
-            src="/images/propolis-images/propolis.png"
+            // Copie web (1000 px, WebP) de propolis-brute.png (4000 px, 9 Mo)
+            src="/images/propolis-images/propolis-brute-web.webp"
             alt="Propolis brute Maya l'abdel® — Île de La Réunion"
           />
         </div>
@@ -166,10 +170,17 @@ export default function PropolisOriginellePage() {
         </div>
 
         <div>
-          <button className="po-video-btn" type="button">{t.videoBtn}</button>
+          <button className="po-video-btn" type="button" onClick={() => setVideoOpen(true)}>{t.videoBtn}</button>
         </div>
 
       </section>
+
+      {videoOpen && (
+        <VideoModal
+          src="/images/videos/video-ruches-tronc.mp4"
+          onClose={() => setVideoOpen(false)}
+        />
+      )}
     </>
   );
 }
