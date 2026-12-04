@@ -96,8 +96,9 @@ export default function PieceDeCollectionPage() {
         .pc-thumb {
           cursor: pointer;
           overflow: hidden;
-          border: 1px solid transparent;
-          transition: border-color 0.5s, transform 0.5s;
+          border: none;
+          padding: 0;
+          transition: transform 0.5s;
           display: block;
           width: 100%;
           aspect-ratio: 1 / 1;
@@ -112,9 +113,6 @@ export default function PieceDeCollectionPage() {
           transition: transform 0.7s cubic-bezier(0.25, 0.46, 0.45, 0.94), opacity 0.5s;
         }
 
-        .pc-thumb:hover {
-          border-color: transparent;
-        }
 
         .pc-thumb:hover img {
           transform: scale(1.04);
@@ -361,7 +359,10 @@ export default function PieceDeCollectionPage() {
             <div className="pc-text-body">
               <p className="pc-body">{t.bloc1}</p>
               <p className="pc-body">{t.bloc2}</p>
-              <p className="pc-body">
+              {/* pre-line : retours à la ligne du français portés par des 
+
+                  dans translations.js ; les autres langues n'en ont pas. */}
+              <p className="pc-body" style={{ whiteSpace: "pre-line" }}>
                 {t.bloc3pre}{" "}
                 <LogoText />
                 {t.bloc3post}

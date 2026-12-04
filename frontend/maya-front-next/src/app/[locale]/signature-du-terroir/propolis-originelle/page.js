@@ -130,8 +130,9 @@ export default function PropolisOriginellePage() {
         <div className="po-image-wrap">
           <img
             className="po-image"
-            // Copie web (1000 px, WebP) de propolis-brute.png (4000 px, 9 Mo)
-            src="/images/propolis-images/propolis-brute-web.webp"
+            // propolis.png = photo propolis-brute.png fournie (4000 px, 9 Mo),
+            // ramenée à 1200 px en PNG sans perte ; ancienne image sauvegardée.
+            src="/images/propolis-images/propolis.png"
             alt="Propolis brute Maya l'abdel® — Île de La Réunion"
           />
         </div>

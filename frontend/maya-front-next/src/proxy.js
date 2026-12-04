@@ -58,12 +58,11 @@ function isExcludedFromLocale(pathname) {
   return EXCLUDED_FROM_LOCALE.some((p) => pathname === p || pathname.startsWith(p + "/"));
 }
 
-const NON_DEFAULT_LOCALES = routing.locales.filter((l) => l !== routing.defaultLocale);
-
-// Retire un éventuel préfixe de locale non-défaut (ex. /en/residence -> /residence)
-// pour comparer aux chemins nus de ALWAYS_ALLOWED.
+// Retire un éventuel préfixe de locale (ex. /en/residence -> /residence),
+// y compris celui de la locale par défaut (/fr/heritage -> /heritage) : sinon
+// /fr/heritage partait en maintenance alors que /heritage est autorisé.
 function stripLocalePrefix(pathname) {
-  const re = new RegExp(`^/(${NON_DEFAULT_LOCALES.join("|")})(/.*|$)`);
+  const re = new RegExp(`^/(${routing.locales.join("|")})(/.*|$)`);
   const match = pathname.match(re);
   if (!match) return pathname;
   return match[2] || "/";

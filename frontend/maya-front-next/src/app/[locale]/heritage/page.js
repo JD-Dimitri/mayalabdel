@@ -173,7 +173,7 @@ export default function HeritagePage() {
       </section>
 
       {videoOpen && (
-        <VideoModal src="/images/videos/video-ruches-troncs.mp4" onClose={() => setVideoOpen(false)} />
+        <VideoModal src="/images/videos/video-ruches-tronc.mp4" onClose={() => setVideoOpen(false)} />
       )}
     </>
   );
