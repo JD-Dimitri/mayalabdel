@@ -1,0 +1,956 @@
+// Service métier du module de gestion — SEUL point d'écriture des données
+// récoltes / variétés / séries / codes clients / analyses. Les routes API et
+// l'interface ne manipulent jamais le JSON directement.
+//
+// Modèle (voir docs/GESTION_RECOLTES_CODES.md) :
+//   Année ─< Récolte ─< Ligne de production (variété × type × poids)
+//                         └─< Série ─< Produit individuel (référence commerciale)
+//   Code client  -> périmètre : récolte | ligne | série | produit
+//   Document     -> liens explicites vers récolte(+variété) | ligne | série | produit
+//
+// Règles non négociables :
+//  - une référence attribuée ne change JAMAIS silencieusement ;
+//  - un produit distribué n'est jamais renuméroté ;
+//  - un code utilisé n'est jamais supprimé : il est révoqué (historique) ;
+//  - aucun code secret en clair n'est stocké ni journalisé ;
+//  - aucun document n'est associé automatiquement à un périmètre.
+
+import { randomUUID } from "node:crypto";
+import { writeFileSync, mkdirSync, existsSync, readFileSync } from "node:fs";
+import { join, basename } from "node:path";
+import { withStore, readStore } from "./store.mjs";
+import { durationMinutes, productionStats, harvestTotal, varietyTotal } from "./calc.mjs";
+import { validateTemplate, formatReference, findCollisions } from "./referenceFormat.mjs";
+import { generateClientCode, hashClientCode, codeHint, sameHash, sanitizeFormat, normalizeClientCode } from "./clientCodes.mjs";
+
+export class GestionError extends Error {
+  constructor(message, status = 422) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const DEFAULT_COLORS = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23"];
+const MAX_AUDIT = 5000;
+const MAX_PDF_BYTES = 25 * 1024 * 1024;
+const now = () => new Date().toISOString();
+
+export function docsDir() {
+  return process.env.GESTION_DOCS_DIR || join(process.cwd(), "private", "eurofins-docs");
+}
+
+// ── Validation des entrées ────────────────────────────────────────────────
+function str(value, max = 300) {
+  if (value === null || value === undefined) return "";
+  return String(value).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim().slice(0, max);
+}
+function intOrNull(value, { min = 0, max = 1e7 } = {}) {
+  if (value === "" || value === null || value === undefined) return null;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < min || n > max) throw new GestionError(`Valeur entière attendue entre ${min} et ${max}.`);
+  return n;
+}
+function numOrNull(value, { min = -1e9, max = 1e9 } = {}) {
+  if (value === "" || value === null || value === undefined) return null;
+  const n = typeof value === "string" ? Number(value.replace(",", ".")) : Number(value);
+  if (!Number.isFinite(n) || n < min || n > max) throw new GestionError(`Valeur numérique attendue entre ${min} et ${max}.`);
+  return n;
+}
+function dateOrEmpty(value) {
+  const s = str(value, 10);
+  if (!s) return "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))) throw new GestionError("Date attendue au format AAAA-MM-JJ.");
+  return s;
+}
+function timeOrEmpty(value) {
+  const s = str(value, 5);
+  if (!s) return "";
+  if (!/^\d{2}:\d{2}$/.test(s)) throw new GestionError("Horaire attendu au format HH:MM.");
+  return s;
+}
+function color(value, fallback) {
+  const s = str(value, 7);
+  return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toLowerCase() : fallback;
+}
+function need(entity, label) {
+  if (!entity) throw new GestionError(`${label} introuvable.`, 404);
+  return entity;
+}
+function audit(store, actor, action, target, details = "") {
+  store.audit.push({ id: randomUUID(), at: now(), actor: str(actor, 60) || "admin", action, target: str(target, 200), result: "ok", details: str(details, 500) });
+  if (store.audit.length > MAX_AUDIT) store.audit.splice(0, store.audit.length - MAX_AUDIT);
+}
+
+// ── Lecture ───────────────────────────────────────────────────────────────
+const find = (list, id) => list.find((x) => x.id === id) || null;
+
+function linesOf(store, harvestId) {
+  return store.lines.filter((l) => l.harvestId === harvestId);
+}
+
+function activeSeries(store) {
+  return store.series.filter((s) => s.status !== "remplacee");
+}
+
+function seriesInstances(store, seriesId) {
+  return store.instances.filter((i) => i.seriesId === seriesId);
+}
+
+/** Chemins (récolte, variété, ligne, série, produit) couverts par un périmètre. */
+function pathsForScope(store, scopeType, scopeId) {
+  const pathOfInstance = (inst) => {
+    const s = find(store.series, inst.seriesId);
+    return s && { harvestId: s.harvestId, varietyId: s.varietyId, lineId: s.lineId, seriesId: s.id, instanceId: inst.id };
+  };
+  const pathsOfSeries = (s) => {
+    const inst = seriesInstances(store, s.id).filter((i) => i.status !== "annule");
+    return inst.length
+      ? inst.map(pathOfInstance)
+      : [{ harvestId: s.harvestId, varietyId: s.varietyId, lineId: s.lineId, seriesId: s.id, instanceId: null }];
+  };
+  const pathsOfLine = (l) => {
+    const ss = activeSeries(store).filter((s) => s.lineId === l.id);
+    return ss.length
+      ? ss.flatMap(pathsOfSeries)
+      : [{ harvestId: l.harvestId, varietyId: l.varietyId, lineId: l.id, seriesId: null, instanceId: null }];
+  };
+  if (scopeType === "instance") {
+    const inst = find(store.instances, scopeId);
+    return inst ? [pathOfInstance(inst)].filter(Boolean) : [];
+  }
+  if (scopeType === "series") {
+    const s = find(store.series, scopeId);
+    return s ? pathsOfSeries(s) : [];
+  }
+  if (scopeType === "line") {
+    const l = find(store.lines, scopeId);
+    return l ? pathsOfLine(l) : [];
+  }
+  if (scopeType === "harvest") {
+    const h = find(store.harvests, scopeId);
+    if (!h) return [];
+    const ls = linesOf(store, h.id);
+    return ls.length ? ls.flatMap(pathsOfLine) : [{ harvestId: h.id, varietyId: null, lineId: null, seriesId: null, instanceId: null }];
+  }
+  return [];
+}
+
+function linkMatchesPath(link, p) {
+  if (!p) return false;
+  switch (link.scopeType) {
+    case "instance": return p.instanceId === link.scopeId;
+    case "series": return p.seriesId === link.scopeId;
+    case "line": return p.lineId === link.scopeId;
+    case "harvest": return p.harvestId === link.scopeId && (!link.varietyId || link.varietyId === p.varietyId);
+    default: return false;
+  }
+}
+
+/** Documents ACTIFS autorisés pour un périmètre de code. */
+export function documentsForScope(store, scopeType, scopeId) {
+  const paths = pathsForScope(store, scopeType, scopeId);
+  const ids = new Set();
+  for (const link of store.documentLinks) {
+    if (paths.some((p) => linkMatchesPath(link, p))) ids.add(link.documentId);
+  }
+  return store.documents.filter((d) => ids.has(d.id) && d.status === "actif");
+}
+
+function scopeLabel(store, scopeType, scopeId) {
+  if (scopeType === "instance") return find(store.instances, scopeId)?.commercialReference || "produit";
+  if (scopeType === "series") {
+    const s = find(store.series, scopeId);
+    return s ? `série ${s.snapshot.varietyCode} ${s.snapshot.year} R${s.snapshot.harvestNumber}` : "série";
+  }
+  if (scopeType === "line") {
+    const l = find(store.lines, scopeId);
+    const v = l && find(store.varieties, l.varietyId);
+    return l ? `ligne ${v?.code || "?"} ${l.productType || ""}`.trim() : "ligne";
+  }
+  if (scopeType === "harvest") {
+    const h = find(store.harvests, scopeId);
+    const y = h && find(store.years, h.yearId);
+    return h ? `récolte ${y?.year || "?"} R${h.number}` : "récolte";
+  }
+  return scopeType;
+}
+
+function seriesDrift(store, s) {
+  const lines = linesOf(store, s.harvestId);
+  const vt = varietyTotal(lines, s.varietyId);
+  const ht = harvestTotal(lines);
+  return vt !== s.snapshot.varietyTotal || ht !== s.snapshot.harvestTotal;
+}
+
+/**
+ * Vue complète pour l'interface, SANS aucune empreinte de code secret.
+ */
+export function snapshot(dataset) {
+  const store = readStore(dataset);
+  const yearStats = store.years.map((y) => {
+    const hs = store.harvests.filter((h) => h.yearId === y.id);
+    const hIds = new Set(hs.map((h) => h.id));
+    const ls = store.lines.filter((l) => hIds.has(l.harvestId));
+    const ss = store.series.filter((s) => hIds.has(s.harvestId));
+    const sIds = new Set(ss.map((s) => s.id));
+    const instIds = new Set(store.instances.filter((i) => sIds.has(i.seriesId)).map((i) => i.id));
+    const lIds = new Set(ls.map((l) => l.id));
+    const inYear = (c) =>
+      (c.scopeType === "harvest" && hIds.has(c.scopeId)) ||
+      (c.scopeType === "line" && lIds.has(c.scopeId)) ||
+      (c.scopeType === "series" && sIds.has(c.scopeId)) ||
+      (c.scopeType === "instance" && instIds.has(c.scopeId));
+    const codes = store.clientCodes.filter(inYear);
+    const docIds = new Set(store.documentLinks.filter((l) => inYear(l)).map((l) => l.documentId));
+    const stats = productionStats(ls, store.varieties);
+    const raw = hs.reduce((sum, h) => sum + (Number.isFinite(h.production?.rawHoneyKg) ? h.production.rawHoneyKg : 0), 0);
+    return {
+      yearId: y.id,
+      harvestCount: hs.length,
+      varietyCount: new Set(ls.filter((l) => l.quantity > 0).map((l) => l.varietyId)).size,
+      productCount: stats.totalCount,
+      packagedMassG: stats.totalMassG,
+      rawHoneyKg: raw,
+      codeCount: codes.length,
+      codesUsed: codes.filter((c) => c.usageCount > 0).length,
+      documentCount: docIds.size,
+    };
+  });
+  const harvestStats = store.harvests.map((h) => ({ harvestId: h.id, ...productionStats(linesOf(store, h.id), store.varieties) }));
+  const series = store.series.map((s) => {
+    const inst = seriesInstances(store, s.id);
+    const instIds = new Set(inst.map((i) => i.id));
+    const codes = store.clientCodes.filter((c) => (c.scopeType === "series" && c.scopeId === s.id) || (c.scopeType === "instance" && instIds.has(c.scopeId)));
+    return {
+      ...s,
+      drift: s.status !== "remplacee" && seriesDrift(store, s),
+      instanceCount: inst.length,
+      distributedCount: inst.filter((i) => i.status === "distribue").length,
+      codeCount: codes.length,
+      activeCodeCount: codes.filter((c) => c.status === "active").length,
+      documentCount: documentsForScope(store, "series", s.id).length,
+    };
+  });
+  return {
+    dataset,
+    settings: store.settings,
+    years: store.years,
+    varieties: store.varieties.map((v) => ({ ...v, used: store.series.some((s) => s.varietyId === v.id) })),
+    harvests: store.harvests,
+    lines: store.lines,
+    series,
+    documents: store.documents.map((d) => ({ ...d, links: store.documentLinks.filter((l) => l.documentId === d.id) })),
+    clientCodes: store.clientCodes.map(({ codeHash, ...rest }) => ({ ...rest, scopeLabel: scopeLabel(store, rest.scopeType, rest.scopeId) })),
+    audit: store.audit.slice(-500).reverse(),
+    yearStats,
+    harvestStats,
+  };
+}
+
+/** Produits individuels d'une série + codes + documents (modale des codes). */
+export function seriesDetail(dataset, seriesId) {
+  const store = readStore(dataset);
+  const s = need(find(store.series, seriesId), "Série");
+  const inst = seriesInstances(store, s.id).sort((a, b) => a.serial - b.serial);
+  const seriesCodes = store.clientCodes.filter((c) => c.scopeType === "series" && c.scopeId === s.id);
+  return {
+    series: { ...s, drift: s.status !== "remplacee" && seriesDrift(store, s) },
+    seriesCodes: seriesCodes.map(({ codeHash, ...rest }) => rest),
+    instances: inst.map((i) => {
+      const codes = store.clientCodes.filter((c) => c.scopeType === "instance" && c.scopeId === i.id);
+      return {
+        ...i,
+        codes: codes.map(({ codeHash, ...rest }) => rest),
+        documentCount: documentsForScope(store, "instance", i.id).length,
+      };
+    }),
+  };
+}
+
+// ── Années ────────────────────────────────────────────────────────────────
+function createYear(store, actor, p) {
+  const year = intOrNull(p.year, { min: 1990, max: 2200 });
+  if (year === null) throw new GestionError("Année requise.");
+  if (store.years.some((y) => y.year === year)) throw new GestionError(`L'année ${year} existe déjà.`, 409);
+  const y = { id: randomUUID(), year, label: str(p.label, 120), notes: str(p.notes, 2000), archived: false, createdAt: now(), updatedAt: now() };
+  store.years.push(y);
+  store.years.sort((a, b) => a.year - b.year);
+  audit(store, actor, "annee.creation", String(year));
+  return y;
+}
+function updateYear(store, actor, p) {
+  const y = need(find(store.years, p.id), "Année");
+  if (p.label !== undefined) y.label = str(p.label, 120);
+  if (p.notes !== undefined) y.notes = str(p.notes, 2000);
+  if (p.archived !== undefined) y.archived = Boolean(p.archived);
+  y.updatedAt = now();
+  audit(store, actor, p.archived !== undefined ? (y.archived ? "annee.archivage" : "annee.desarchivage") : "annee.modification", String(y.year));
+  return y;
+}
+
+// ── Variétés ──────────────────────────────────────────────────────────────
+function createVariety(store, actor, p) {
+  const code = str(p.code, 6).toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (code.length < 1) throw new GestionError("Code abrégé requis (lettres/chiffres).");
+  if (store.varieties.some((v) => v.code === code)) throw new GestionError(`Le code ${code} est déjà utilisé.`, 409);
+  const name = str(p.name, 120);
+  if (!name) throw new GestionError("Nom commercial requis.");
+  const v = {
+    id: randomUUID(), code, name,
+    scientificName: str(p.scientificName, 160), botanicalOrigin: str(p.botanicalOrigin, 200),
+    description: str(p.description, 3000), terroir: str(p.terroir, 300),
+    color: color(p.color, DEFAULT_COLORS[store.varieties.length % DEFAULT_COLORS.length]),
+    photoUrl: str(p.photoUrl, 300).startsWith("/") ? str(p.photoUrl, 300) : "",
+    status: "active", nameHistory: [], createdAt: now(), updatedAt: now(),
+  };
+  store.varieties.push(v);
+  audit(store, actor, "variete.creation", `${code} — ${name}`);
+  return v;
+}
+function updateVariety(store, actor, p) {
+  const v = need(find(store.varieties, p.id), "Variété");
+  // Le code abrégé est figé dès qu'une série l'utilise : les références
+  // historiques doivent rester traçables.
+  if (p.code !== undefined) {
+    const code = str(p.code, 6).toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (code !== v.code) {
+      if (store.series.some((s) => s.varietyId === v.id)) throw new GestionError("Ce code est déjà utilisé dans des références : il ne peut plus être modifié.", 409);
+      if (store.varieties.some((x) => x.code === code)) throw new GestionError(`Le code ${code} est déjà utilisé.`, 409);
+      if (!code) throw new GestionError("Code abrégé requis.");
+      v.code = code;
+    }
+  }
+  if (p.name !== undefined) {
+    const name = str(p.name, 120);
+    if (!name) throw new GestionError("Nom commercial requis.");
+    if (name !== v.name) v.nameHistory.push({ name: v.name, until: now() });
+    v.name = name;
+  }
+  for (const [k, max] of [["scientificName", 160], ["botanicalOrigin", 200], ["description", 3000], ["terroir", 300]]) {
+    if (p[k] !== undefined) v[k] = str(p[k], max);
+  }
+  if (p.color !== undefined) v.color = color(p.color, v.color);
+  if (p.photoUrl !== undefined) v.photoUrl = str(p.photoUrl, 300).startsWith("/") ? str(p.photoUrl, 300) : "";
+  if (p.status !== undefined) v.status = p.status === "archived" ? "archived" : "active";
+  v.updatedAt = now();
+  audit(store, actor, "variete.modification", v.code);
+  return v;
+}
+
+// ── Récoltes ──────────────────────────────────────────────────────────────
+const HARVEST_STATUSES = ["planifiee", "realisee", "conditionnee", "cloturee"];
+function harvestFields(p, existing = {}) {
+  const prov = p.provenance || {};
+  const prod = p.production || {};
+  const startTime = p.startTime !== undefined ? timeOrEmpty(p.startTime) : existing.startTime || "";
+  const endTime = p.endTime !== undefined ? timeOrEmpty(p.endTime) : existing.endTime || "";
+  if (startTime && endTime && durationMinutes(startTime, endTime) === null) throw new GestionError("L'heure de fin doit être postérieure à l'heure de début.");
+  const pick = (key, fn, fallback) => (p[key] !== undefined ? fn(p[key]) : existing[key] ?? fallback);
+  return {
+    title: pick("title", (v) => str(v, 160), ""),
+    date: pick("date", dateOrEmpty, ""),
+    startTime,
+    endTime,
+    durationMinutes: durationMinutes(startTime, endTime),
+    weather: pick("weather", (v) => str(v, 200), ""),
+    temperatureC: pick("temperatureC", (v) => numOrNull(v, { min: -30, max: 60 }), null),
+    humidityPct: pick("humidityPct", (v) => numOrNull(v, { min: 0, max: 100 }), null),
+    weatherNotes: pick("weatherNotes", (v) => str(v, 1000), ""),
+    status: pick("status", (v) => (HARVEST_STATUSES.includes(v) ? v : "planifiee"), "planifiee"),
+    observations: pick("observations", (v) => str(v, 3000), ""),
+    provenance: {
+      ...(existing.provenance || {}),
+      ...Object.fromEntries(
+        ["country", "region", "commune", "place", "zone", "terroir", "altitude", "botanicalOrigin", "species"]
+          .filter((k) => prov[k] !== undefined)
+          .map((k) => [k, str(prov[k], 200)])
+      ),
+    },
+    production: {
+      ...(existing.production || {}),
+      ...(prod.rawHoneyKg !== undefined ? { rawHoneyKg: numOrNull(prod.rawHoneyKg, { min: 0, max: 1e6 }) } : {}),
+      ...(prod.boxesCount !== undefined ? { boxesCount: intOrNull(prod.boxesCount) } : {}),
+      ...(prod.remainingKg !== undefined ? { remainingKg: numOrNull(prod.remainingKg, { min: 0, max: 1e6 }) } : {}),
+    },
+  };
+}
+function createHarvest(store, actor, p) {
+  const y = need(find(store.years, p.yearId), "Année");
+  const number = intOrNull(p.number, { min: 1, max: 99 });
+  if (number === null) throw new GestionError("Numéro de récolte requis (1 à 99).");
+  if (store.harvests.some((h) => h.yearId === y.id && h.number === number)) {
+    throw new GestionError(`La récolte n°${number} existe déjà pour ${y.year}.`, 409);
+  }
+  const h = { id: randomUUID(), yearId: y.id, number, ...harvestFields(p), createdAt: now(), updatedAt: now() };
+  store.harvests.push(h);
+  audit(store, actor, "recolte.creation", `${y.year} R${number}`);
+  return h;
+}
+function updateHarvest(store, actor, p) {
+  const h = need(find(store.harvests, p.id), "Récolte");
+  if (p.number !== undefined) {
+    const number = intOrNull(p.number, { min: 1, max: 99 });
+    if (number !== h.number) {
+      if (store.series.some((s) => s.harvestId === h.id && s.status !== "provisoire")) {
+        throw new GestionError("Des références définitives utilisent ce numéro : il ne peut plus être modifié.", 409);
+      }
+      if (store.harvests.some((x) => x.yearId === h.yearId && x.number === number)) throw new GestionError("Ce numéro existe déjà pour cette année.", 409);
+      h.number = number;
+    }
+  }
+  Object.assign(h, harvestFields(p, h), { updatedAt: now() });
+  const y = find(store.years, h.yearId);
+  audit(store, actor, "recolte.modification", `${y?.year} R${h.number}`);
+  return h;
+}
+function deleteHarvest(store, actor, p) {
+  const h = need(find(store.harvests, p.id), "Récolte");
+  if (store.lines.some((l) => l.harvestId === h.id)) throw new GestionError("Supprimez d'abord les lignes de production de cette récolte.", 409);
+  if (store.documentLinks.some((l) => l.scopeType === "harvest" && l.scopeId === h.id)) throw new GestionError("Des documents sont associés à cette récolte.", 409);
+  if (store.clientCodes.some((c) => c.scopeType === "harvest" && c.scopeId === h.id)) throw new GestionError("Des codes clients visent cette récolte.", 409);
+  store.harvests = store.harvests.filter((x) => x.id !== h.id);
+  audit(store, actor, "recolte.suppression", `R${h.number}`);
+  return { ok: true };
+}
+
+// ── Lignes de production ──────────────────────────────────────────────────
+function upsertLine(store, actor, p) {
+  const h = need(find(store.harvests, p.harvestId), "Récolte");
+  const v = need(find(store.varieties, p.varietyId), "Variété");
+  const quantity = intOrNull(p.quantity, { min: 0, max: 1e6 }) ?? 0;
+  const unitWeightG = numOrNull(p.unitWeightG, { min: 0, max: 1e6 }) ?? 0;
+  const fields = {
+    productType: str(p.productType, 80) || "Pot",
+    vintage: str(p.vintage, 20),
+    quantity,
+    unitWeightG,
+    rawHoneyKg: numOrNull(p.rawHoneyKg, { min: 0, max: 1e6 }),
+  };
+  if (p.id) {
+    const l = need(find(store.lines, p.id), "Ligne");
+    if (l.quantity !== quantity) {
+      l.quantityHistory = [...(l.quantityHistory || []), { at: now(), by: actor, from: l.quantity, to: quantity }];
+    }
+    Object.assign(l, fields, { varietyId: v.id, updatedAt: now() });
+    audit(store, actor, "production.modification", `${v.code} ${fields.productType}`, `quantité ${quantity}, ${unitWeightG} g`);
+    return l;
+  }
+  const l = { id: randomUUID(), harvestId: h.id, varietyId: v.id, ...fields, quantityHistory: [], createdAt: now(), updatedAt: now() };
+  store.lines.push(l);
+  audit(store, actor, "production.creation", `${v.code} ${fields.productType}`, `quantité ${quantity}, ${unitWeightG} g`);
+  return l;
+}
+function deleteLine(store, actor, p) {
+  const l = need(find(store.lines, p.id), "Ligne");
+  if (store.series.some((s) => s.lineId === l.id)) throw new GestionError("Une série existe pour cette ligne : supprimez la série provisoire ou clôturez-la.", 409);
+  store.lines = store.lines.filter((x) => x.id !== l.id);
+  audit(store, actor, "production.suppression", l.id);
+  return { ok: true };
+}
+
+// ── Séries et références ──────────────────────────────────────────────────
+function seriesContext(store, line) {
+  const h = need(find(store.harvests, line.harvestId), "Récolte");
+  const y = need(find(store.years, h.yearId), "Année");
+  const v = need(find(store.varieties, line.varietyId), "Variété");
+  const lines = linesOf(store, h.id);
+  return { h, y, v, ctx: { year: y.year, harvestNumber: h.number, varietyCode: v.code, varietyTotal: varietyTotal(lines, v.id), harvestTotal: harvestTotal(lines) } };
+}
+
+function planSeries(store, p) {
+  const line = need(find(store.lines, p.lineId), "Ligne de production");
+  if (!line.quantity) throw new GestionError("La ligne n'a aucune quantité : rien à numéroter.");
+  const template = p.template ? str(p.template, 120) : store.settings.referenceTemplate;
+  const check = validateTemplate(template);
+  if (!check.ok) throw new GestionError(check.errors.join(" "));
+  const { ctx, v, h, y } = seriesContext(store, line);
+  if (activeSeries(store).some((s) => s.lineId === line.id)) {
+    throw new GestionError("Cette ligne a déjà une série active (supprimez la série provisoire ou utilisez la réédition).", 409);
+  }
+  // Numérotation par variété dans la récolte : 001 pour la première ligne de
+  // la variété, puis à la suite des séries déjà générées pour cette variété.
+  // Numéros réservés : ceux des séries actives, et ceux des produits
+  // DISTRIBUÉS d'une série remplacée (jamais réattribués).
+  const sameVariety = store.series.filter((s) => s.harvestId === h.id && s.varietyId === v.id);
+  const used = new Set(
+    sameVariety.flatMap((s) =>
+      seriesInstances(store, s.id)
+        .filter((i) => s.status !== "remplacee" || i.status === "distribue")
+        .map((i) => i.serial)
+    )
+  );
+  const count = p.count ?? line.quantity;
+  const serials = [];
+  for (let n = 1; serials.length < count && n <= ctx.varietyTotal; n += 1) if (!used.has(n)) serials.push(n);
+  if (serials.length < count) throw new GestionError("Les quantités dépassent le total de la variété.");
+  const references = serials.map((serial) => formatReference(template, { ...ctx, serial }));
+  const existing = store.instances.map((i) => i.commercialReference);
+  const collisions = findCollisions(references, existing);
+  return { line, template, ctx, serials, references, collisions, warnings: check.warnings, variety: v, harvest: h, year: y };
+}
+
+export function previewSeries(dataset, p) {
+  const store = readStore(dataset);
+  const plan = planSeries(store, p);
+  return {
+    template: plan.template,
+    context: plan.ctx,
+    count: plan.references.length,
+    first: plan.references.slice(0, 5),
+    last: plan.references.slice(-3),
+    references: plan.references.slice(0, 2000),
+    collisions: plan.collisions,
+    warnings: plan.warnings,
+    formatValidated: store.settings.referenceFormatValidated,
+  };
+}
+
+function generateSeries(store, actor, p) {
+  const mode = p.mode === "definitive" ? "definitive" : "provisoire";
+  if (mode === "definitive" && !store.settings.referenceFormatValidated) {
+    throw new GestionError("Le format de référence n'est pas encore validé : seules des séries provisoires peuvent être générées.", 409);
+  }
+  const plan = planSeries(store, p);
+  if (plan.collisions.length) throw new GestionError(`Doublons détectés (${plan.collisions.slice(0, 3).join(", ")}…) : génération refusée.`, 409);
+  const s = {
+    id: randomUUID(), lineId: plan.line.id, harvestId: plan.harvest.id, varietyId: plan.variety.id,
+    productId: str(p.productId, 60) || null, productType: plan.line.productType, unitWeightG: plan.line.unitWeightG,
+    status: mode, template: plan.template, templateVersion: store.settings.referenceTemplateVersion,
+    quantity: plan.references.length, snapshot: plan.ctx, createdAt: now(), createdBy: actor,
+    closedAt: null, replaces: str(p.replaces, 60) || null, replacedBy: null,
+  };
+  store.series.push(s);
+  plan.serials.forEach((serial, i) => {
+    store.instances.push({ id: randomUUID(), seriesId: s.id, serial, commercialReference: plan.references[i], status: "disponible", createdAt: now(), updatedAt: now() });
+  });
+  audit(store, actor, `serie.generation.${mode}`, `${plan.variety.code} ${plan.year.year} R${plan.harvest.number}`, `${s.quantity} références : ${plan.references[0]} … ${plan.references.at(-1)}`);
+  return s;
+}
+
+function deleteProvisionalSeries(store, actor, p) {
+  const s = need(find(store.series, p.id), "Série");
+  if (s.status !== "provisoire") throw new GestionError("Seule une série provisoire peut être supprimée. Une série définitive se clôture ou se réédite.", 409);
+  const instIds = new Set(seriesInstances(store, s.id).map((i) => i.id));
+  const codes = store.clientCodes.filter((c) => (c.scopeType === "series" && c.scopeId === s.id) || (c.scopeType === "instance" && instIds.has(c.scopeId)));
+  if (codes.some((c) => c.usageCount > 0)) throw new GestionError("Des codes de cette série ont déjà été utilisés : suppression refusée.", 409);
+  const codeIds = new Set(codes.map((c) => c.id));
+  store.clientCodes = store.clientCodes.filter((c) => !codeIds.has(c.id));
+  store.documentLinks = store.documentLinks.filter((l) => !((l.scopeType === "series" && l.scopeId === s.id) || (l.scopeType === "instance" && instIds.has(l.scopeId))));
+  store.instances = store.instances.filter((i) => i.seriesId !== s.id);
+  store.series = store.series.filter((x) => x.id !== s.id);
+  audit(store, actor, "serie.suppression.provisoire", `${s.snapshot.varietyCode} ${s.snapshot.year} R${s.snapshot.harvestNumber}`, `${instIds.size} références provisoires, ${codes.length} codes`);
+  return { ok: true };
+}
+
+function closeSeries(store, actor, p) {
+  const s = need(find(store.series, p.id), "Série");
+  if (s.status !== "definitive") throw new GestionError("Seule une série définitive peut être clôturée.", 409);
+  s.status = "cloturee";
+  s.closedAt = now();
+  audit(store, actor, "serie.cloture", `${s.snapshot.varietyCode} ${s.snapshot.year} R${s.snapshot.harvestNumber}`);
+  return s;
+}
+
+/**
+ * Réédition après changement de quantités : l'ancienne série est marquée
+ * « remplacée », ses produits DISTRIBUÉS gardent leur référence d'origine,
+ * les autres sont annulés ; une nouvelle série reprend les numéros libres
+ * avec les totaux actuels. Rien n'est renuméroté silencieusement.
+ */
+function reissueSeries(store, actor, p) {
+  const s = need(find(store.series, p.id), "Série");
+  if (!["definitive", "cloturee"].includes(s.status)) throw new GestionError("Seule une série définitive ou clôturée se réédite (une série provisoire se supprime).", 409);
+  if (!seriesDrift(store, s)) throw new GestionError("Aucun écart de quantité avec la production actuelle : réédition inutile.", 409);
+  const inst = seriesInstances(store, s.id);
+  const distributed = inst.filter((i) => i.status === "distribue");
+  s.status = "remplacee";
+  for (const i of inst) if (i.status !== "distribue") { i.status = "annule"; i.updatedAt = now(); }
+  const line = need(find(store.lines, s.lineId), "Ligne");
+  const remaining = line.quantity - distributed.length;
+  if (remaining < 0) throw new GestionError("La nouvelle quantité est inférieure au nombre de produits déjà distribués.", 409);
+  let created = null;
+  if (remaining > 0) {
+    // Les numéros distribués restent réservés ; on génère pour le reste,
+    // avec les totaux ACTUELS de la récolte.
+    created = generateSeries(store, actor, { lineId: line.id, mode: "definitive", productId: s.productId, replaces: s.id, count: remaining });
+    s.replacedBy = created.id;
+  }
+  audit(store, actor, "serie.reedition", `${s.snapshot.varietyCode} ${s.snapshot.year} R${s.snapshot.harvestNumber}`, `${distributed.length} distribués conservés, ${inst.length - distributed.length} annulés`);
+  return { replaced: s.id, created: created?.id || null, keptDistributed: distributed.length };
+}
+
+function setInstanceStatus(store, actor, p) {
+  const i = need(find(store.instances, p.id), "Produit");
+  if (!["disponible", "distribue", "annule"].includes(p.status)) throw new GestionError("Statut inconnu.");
+  if (i.status === "annule" && p.status !== "annule") throw new GestionError("Un produit annulé ne peut pas être réactivé.", 409);
+  i.status = p.status;
+  i.updatedAt = now();
+  audit(store, actor, "produit.statut", i.commercialReference, p.status);
+  return i;
+}
+
+function linkSeriesProduct(store, actor, p) {
+  const s = need(find(store.series, p.id), "Série");
+  s.productId = str(p.productId, 60) || null;
+  audit(store, actor, "serie.fiche-produit", `${s.snapshot.varietyCode} R${s.snapshot.harvestNumber}`, s.productId || "aucune");
+  return s;
+}
+
+// ── Codes clients ─────────────────────────────────────────────────────────
+const SCOPES = ["harvest", "line", "series", "instance"];
+function scopeExists(store, scopeType, scopeId) {
+  const list = { harvest: store.harvests, line: store.lines, series: store.series, instance: store.instances }[scopeType];
+  return Boolean(list && find(list, scopeId));
+}
+function newCode(store, actor, { scopeType, scopeId, label, maxUses, expiresAt }) {
+  let plain;
+  let hash;
+  do {
+    plain = generateClientCode(store.settings.clientCodeFormat);
+    hash = hashClientCode(plain);
+  } while (store.clientCodes.some((c) => c.codeHash === hash));
+  const record = {
+    id: randomUUID(), codeHash: hash, hint: codeHint(plain), scopeType, scopeId, label,
+    status: "active", maxUses, expiresAt, usageCount: 0, firstUsedAt: null, lastUsedAt: null,
+    createdAt: now(), createdBy: actor, revokedAt: null, revokeReason: "",
+  };
+  store.clientCodes.push(record);
+  return { record, plain };
+}
+
+function issueCodes(store, actor, p) {
+  if (!SCOPES.includes(p.scopeType)) throw new GestionError("Périmètre inconnu.");
+  if (!scopeExists(store, p.scopeType, p.scopeId)) throw new GestionError("Périmètre introuvable.", 404);
+  const maxUses = intOrNull(p.maxUses, { min: 1, max: 100000 });
+  const expiresAt = p.expiresAt ? dateOrEmpty(p.expiresAt) : "";
+  if (expiresAt && Date.parse(expiresAt) < Date.now() - 86400000) throw new GestionError("La date d'expiration est déjà passée.");
+  const label = str(p.label, 160);
+  const out = [];
+  if (p.scopeType === "series" && p.perInstance) {
+    const s = find(store.series, p.scopeId);
+    if (s.status === "remplacee") throw new GestionError("Série remplacée : générez les codes sur la nouvelle série.", 409);
+    const inst = seriesInstances(store, s.id).filter((i) => i.status !== "annule").sort((a, b) => a.serial - b.serial);
+    for (const i of inst) {
+      const { record, plain } = newCode(store, actor, { scopeType: "instance", scopeId: i.id, label, maxUses, expiresAt: expiresAt || null });
+      out.push({ id: record.id, code: plain, hint: record.hint, reference: i.commercialReference });
+    }
+  } else {
+    const { record, plain } = newCode(store, actor, { scopeType: p.scopeType, scopeId: p.scopeId, label, maxUses, expiresAt: expiresAt || null });
+    out.push({ id: record.id, code: plain, hint: record.hint, reference: scopeLabel(store, p.scopeType, p.scopeId) });
+  }
+  audit(store, actor, "code.creation", scopeLabel(store, p.scopeType, p.scopeId), `${out.length} code(s)`);
+  return { codes: out, warning: "Ces codes ne seront plus jamais affichés : exportez-les maintenant." };
+}
+
+function codesOfSeries(store, seriesId) {
+  const instIds = new Set(seriesInstances(store, seriesId).map((i) => i.id));
+  return store.clientCodes.filter((c) => (c.scopeType === "series" && c.scopeId === seriesId) || (c.scopeType === "instance" && instIds.has(c.scopeId)));
+}
+
+/**
+ * Réinitialisation des codes SECRETS d'une série : chaque code actif est
+ * révoqué et remplacé par un nouveau code de même périmètre et mêmes règles.
+ * Les références commerciales imprimées ne changent pas.
+ */
+function resetSeriesCodes(store, actor, p) {
+  const s = need(find(store.series, p.seriesId), "Série");
+  const active = codesOfSeries(store, s.id).filter((c) => c.status === "active");
+  const out = [];
+  for (const c of active) {
+    c.status = "revoked";
+    c.revokedAt = now();
+    c.revokeReason = "réinitialisation";
+    const { record, plain } = newCode(store, actor, { scopeType: c.scopeType, scopeId: c.scopeId, label: c.label, maxUses: c.maxUses, expiresAt: c.expiresAt });
+    out.push({ id: record.id, code: plain, hint: record.hint, reference: scopeLabel(store, c.scopeType, c.scopeId), replaces: c.hint });
+  }
+  audit(store, actor, "code.reinitialisation", `${s.snapshot.varietyCode} ${s.snapshot.year} R${s.snapshot.harvestNumber}`, `${out.length} code(s) remplacé(s)`);
+  return { codes: out, warning: "Les anciens codes ne fonctionnent plus. Ces nouveaux codes ne seront plus jamais affichés." };
+}
+
+/**
+ * Suppression protégée des codes d'UNE série (phrase + mot de passe vérifiés
+ * par la route). Codes jamais utilisés : supprimés. Codes utilisés :
+ * révoqués et conservés pour l'historique. Produits, récoltes, PDF et autres
+ * séries ne sont jamais touchés.
+ */
+function deleteSeriesCodes(store, actor, p) {
+  const s = need(find(store.series, p.seriesId), "Série");
+  if (p.confirmation !== "je supprime tout") throw new GestionError("Phrase de confirmation incorrecte.");
+  const codes = codesOfSeries(store, s.id);
+  const used = codes.filter((c) => c.usageCount > 0);
+  const unusedIds = new Set(codes.filter((c) => c.usageCount === 0).map((c) => c.id));
+  for (const c of used) {
+    if (c.status === "active") { c.status = "revoked"; c.revokedAt = now(); c.revokeReason = "suppression protégée (code déjà utilisé : conservé)"; }
+  }
+  store.clientCodes = store.clientCodes.filter((c) => !unusedIds.has(c.id));
+  audit(store, actor, "code.suppression", `${s.snapshot.varietyCode} ${s.snapshot.year} R${s.snapshot.harvestNumber}`, `${unusedIds.size} supprimé(s), ${used.length} révoqué(s)`);
+  return { deleted: unusedIds.size, revoked: used.length };
+}
+
+function revokeCode(store, actor, p) {
+  const c = need(find(store.clientCodes, p.id), "Code");
+  if (c.status !== "active") throw new GestionError("Ce code n'est pas actif.", 409);
+  c.status = "revoked";
+  c.revokedAt = now();
+  c.revokeReason = str(p.reason, 200) || "révocation manuelle";
+  audit(store, actor, "code.revocation", c.hint, c.revokeReason);
+  return { ok: true };
+}
+
+/**
+ * Vérification PUBLIQUE d'un code client. Toute cause de refus renvoie la
+ * même réponse (« not_found ») pour ne pas révéler l'existence d'un code.
+ */
+export async function verifyClientCode(dataset, input) {
+  const normalized = normalizeClientCode(input);
+  if (normalized.length < 8) return { ok: false };
+  const hash = hashClientCode(normalized);
+  return withStore(dataset, (store) => {
+    const c = store.clientCodes.find((x) => sameHash(x.codeHash, hash));
+    if (!c) return { ok: false };
+    const refuse = (reason) => {
+      audit(store, "public", "code.refus", c.hint, reason);
+      return { ok: false };
+    };
+    if (c.status !== "active") return refuse("révoqué");
+    if (c.expiresAt && Date.parse(c.expiresAt) + 86400000 <= Date.now()) return refuse("expiré");
+    if (c.maxUses && c.usageCount >= c.maxUses) return refuse("nombre d'utilisations atteint");
+    c.usageCount += 1;
+    c.firstUsedAt = c.firstUsedAt || now();
+    c.lastUsedAt = now();
+    audit(store, "public", "code.utilisation", c.hint, scopeLabel(store, c.scopeType, c.scopeId));
+    const paths = pathsForScope(store, c.scopeType, c.scopeId);
+    const products = paths.slice(0, 50).map((path) => {
+      const h = find(store.harvests, path.harvestId);
+      const y = h && find(store.years, h.yearId);
+      const v = path.varietyId && find(store.varieties, path.varietyId);
+      const s = path.seriesId && find(store.series, path.seriesId);
+      const i = path.instanceId && find(store.instances, path.instanceId);
+      return {
+        reference: i?.commercialReference || "",
+        variety: v ? v.name : "",
+        scientificName: v ? v.scientificName : "",
+        productType: s?.productType || "",
+        productId: s?.productId || null,
+        year: y?.year || null,
+        harvestNumber: h?.number || null,
+        harvestDate: h?.date || "",
+      };
+    });
+    // Regroupement : une série entière ne doit pas lister 89 lignes identiques.
+    const grouped = [];
+    for (const prod of products) {
+      const key = `${prod.variety}|${prod.year}|${prod.harvestNumber}|${prod.productType}`;
+      const g = grouped.find((x) => x.key === key);
+      if (g) { g.references.push(prod.reference); continue; }
+      grouped.push({ key, ...prod, references: prod.reference ? [prod.reference] : [] });
+    }
+    const docs = documentsForScope(store, c.scopeType, c.scopeId);
+    return {
+      ok: true,
+      products: grouped.map(({ key, reference, ...rest }) => ({
+        ...rest,
+        referenceCount: rest.references.length,
+        references: rest.references.slice(0, 3),
+      })),
+      documents: docs.map((d) => ({
+        id: d.id, title: d.title, docType: d.docType, analysisDate: d.analysisDate,
+        laboratory: d.laboratory, version: d.version, fileName: d.fileName,
+        allowDownload: Boolean(store.settings.allowDownload && d.allowDownload),
+      })),
+    };
+  });
+}
+
+// ── Documents d'analyse ───────────────────────────────────────────────────
+const DOC_TYPES = ["analyse-eurofins", "certificat", "analyse-pollinique", "autre"];
+function docMeta(p, existing = {}) {
+  const pick = (key, fn, fallback) => (p[key] !== undefined ? fn(p[key]) : existing[key] ?? fallback);
+  const title = pick("title", (v) => str(v, 200), "");
+  if (!title) throw new GestionError("Nom du document requis.");
+  return {
+    title,
+    docType: pick("docType", (v) => (DOC_TYPES.includes(v) ? v : "autre"), "analyse-eurofins"),
+    analysisRef: pick("analysisRef", (v) => str(v, 120), ""),
+    analysisDate: pick("analysisDate", dateOrEmpty, ""),
+    laboratory: pick("laboratory", (v) => str(v, 160), "Eurofins"),
+    observations: pick("observations", (v) => str(v, 2000), ""),
+    allowDownload: pick("allowDownload", Boolean, false),
+  };
+}
+function savePdf(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) throw new GestionError("Fichier PDF requis.");
+  if (buffer.length > MAX_PDF_BYTES) throw new GestionError("PDF trop volumineux (25 Mo maximum).");
+  if (buffer.subarray(0, 5).toString("latin1") !== "%PDF-") throw new GestionError("Le fichier n'est pas un PDF valide.");
+  mkdirSync(docsDir(), { recursive: true });
+  const fileName = `${randomUUID()}.pdf`;
+  writeFileSync(join(docsDir(), fileName), buffer);
+  return fileName;
+}
+export function addDocument(dataset, actor, meta, buffer, originalName) {
+  const fileName = savePdf(buffer);
+  return withStore(dataset, (store) => {
+    const d = { id: randomUUID(), ...docMeta(meta), status: "actif", version: 1, fileName, originalName: str(basename(String(originalName || "")), 160), size: buffer.length, history: [], createdAt: now(), updatedAt: now() };
+    store.documents.push(d);
+    audit(store, actor, "document.ajout", d.title, `v1, ${Math.round(buffer.length / 1024)} Ko`);
+    return d;
+  });
+}
+export function replaceDocumentFile(dataset, actor, id, buffer, originalName) {
+  const fileName = savePdf(buffer);
+  return withStore(dataset, (store) => {
+    const d = need(find(store.documents, id), "Document");
+    // L'ancien fichier est CONSERVÉ (historique), jamais écrasé.
+    d.history.push({ version: d.version, fileName: d.fileName, originalName: d.originalName, replacedAt: now(), by: actor });
+    d.version += 1;
+    d.fileName = fileName;
+    d.originalName = str(basename(String(originalName || "")), 160);
+    d.size = buffer.length;
+    d.updatedAt = now();
+    audit(store, actor, "document.remplacement", d.title, `v${d.version}`);
+    return d;
+  });
+}
+function updateDocument(store, actor, p) {
+  const d = need(find(store.documents, p.id), "Document");
+  Object.assign(d, docMeta(p, d), { updatedAt: now() });
+  if (p.status !== undefined) d.status = p.status === "archive" ? "archive" : "actif";
+  audit(store, actor, p.status === "archive" ? "document.archivage" : "document.modification", d.title);
+  return d;
+}
+function linkDocument(store, actor, p) {
+  const d = need(find(store.documents, p.documentId), "Document");
+  if (!SCOPES.includes(p.scopeType)) throw new GestionError("Périmètre inconnu.");
+  if (!scopeExists(store, p.scopeType, p.scopeId)) throw new GestionError("Périmètre introuvable.", 404);
+  const varietyId = p.scopeType === "harvest" && p.varietyId ? need(find(store.varieties, p.varietyId), "Variété").id : null;
+  if (varietyId && !linesOf(store, p.scopeId).some((l) => l.varietyId === varietyId)) {
+    throw new GestionError("Cette variété n'a aucune ligne de production dans cette récolte.", 409);
+  }
+  if (store.documentLinks.some((l) => l.documentId === d.id && l.scopeType === p.scopeType && l.scopeId === p.scopeId && (l.varietyId || null) === varietyId)) {
+    throw new GestionError("Ce document est déjà associé à ce périmètre.", 409);
+  }
+  const link = { id: randomUUID(), documentId: d.id, scopeType: p.scopeType, scopeId: p.scopeId, varietyId, createdAt: now(), createdBy: actor };
+  store.documentLinks.push(link);
+  const vLabel = varietyId ? ` (${find(store.varieties, varietyId).code})` : "";
+  audit(store, actor, "document.association", d.title, `${scopeLabel(store, p.scopeType, p.scopeId)}${vLabel}`);
+  return link;
+}
+function unlinkDocument(store, actor, p) {
+  const link = need(find(store.documentLinks, p.id), "Association");
+  store.documentLinks = store.documentLinks.filter((l) => l.id !== link.id);
+  audit(store, actor, "document.dissociation", find(store.documents, link.documentId)?.title || link.documentId, scopeLabel(store, link.scopeType, link.scopeId));
+  return { ok: true };
+}
+/** Fichier d'un document pour l'administrateur (version courante ou historique). */
+export function readDocumentFile(dataset, id, version) {
+  const store = readStore(dataset);
+  const d = need(find(store.documents, id), "Document");
+  const v = version ? Number(version) : d.version;
+  const fileName = v === d.version ? d.fileName : d.history.find((h) => h.version === v)?.fileName;
+  if (!fileName || fileName !== basename(fileName)) throw new GestionError("Version introuvable.", 404);
+  const path = join(docsDir(), fileName);
+  if (!existsSync(path)) throw new GestionError("Fichier absent du stockage privé.", 404);
+  return { buffer: readFileSync(path), title: d.title };
+}
+
+// ── Paramètres ────────────────────────────────────────────────────────────
+function updateSettings(store, actor, p) {
+  const st = store.settings;
+  if (p.referenceTemplate !== undefined && p.referenceTemplate !== st.referenceTemplate) {
+    const check = validateTemplate(p.referenceTemplate);
+    if (!check.ok) throw new GestionError(check.errors.join(" "));
+    if (st.referenceFormatValidated) throw new GestionError("Le format est validé : dévalidez-le d'abord (les séries définitives existantes gardent leur format).", 409);
+    st.referenceTemplate = p.referenceTemplate;
+    st.referenceTemplateVersion += 1;
+  }
+  if (p.referenceFormatValidated !== undefined) {
+    if (p.referenceFormatValidated && p.confirmation !== "format valide par Abdel") {
+      throw new GestionError("Saisissez « format valide par Abdel » pour confirmer la validation.");
+    }
+    st.referenceFormatValidated = Boolean(p.referenceFormatValidated);
+  }
+  if (p.clientCodeFormat !== undefined) st.clientCodeFormat = sanitizeFormat(p.clientCodeFormat);
+  if (p.allowDownload !== undefined) st.allowDownload = Boolean(p.allowDownload);
+  audit(store, actor, "parametres.modification", "paramètres", JSON.stringify({ template: st.referenceTemplate, valide: st.referenceFormatValidated, format: st.clientCodeFormat, telechargement: st.allowDownload }));
+  return st;
+}
+
+// ── Données de démonstration / données communiquées ──────────────────────
+const COMMUNICATED_TAN_ROUGE = [
+  { number: 1, date: "2026-02-02", startTime: "08:30", endTime: "11:38", weather: "Partiellement nuageux, avec soleil", temperatureC: 28, humidityPct: 61 },
+  { number: 2, date: "2026-10-18", startTime: "07:10", endTime: "12:50", weather: "Ensoleillé", temperatureC: 34, humidityPct: 83 },
+];
+const DEMO_VARIETIES = [
+  { code: "TR", name: "Tan Rouge" },
+  { code: "FJ", name: "Fleur Jaune" },
+  { code: "CB", name: "Cannelle Blanche" },
+  { code: "BR", name: "Baie Rose" },
+];
+
+function ensureYear(store, actor, year) {
+  return store.years.find((y) => y.year === year) || createYear(store, actor, { year });
+}
+function ensureVariety(store, actor, code, name) {
+  return store.varieties.find((v) => v.code === code) || createVariety(store, actor, { code, name });
+}
+
+/**
+ * Jeu de DÉMONSTRATION uniquement (refusé sur les données réelles) :
+ * récoltes Tan Rouge 1 et 2 communiquées + récolte d'exemple n°3 portant le
+ * tableau 345 produits, dont le rattachement réel N'EST PAS confirmé.
+ */
+function seedDemo(store, actor, dataset) {
+  if (dataset !== "demo") throw new GestionError("Le jeu de démonstration ne peut être chargé que dans l'espace démo.", 403);
+  if (store.harvests.length) throw new GestionError("L'espace démo contient déjà des données : réinitialisez-le d'abord.", 409);
+  const y = ensureYear(store, actor, 2026);
+  const vs = DEMO_VARIETIES.map((v) => ensureVariety(store, actor, v.code, v.name));
+  for (const h of COMMUNICATED_TAN_ROUGE) {
+    createHarvest(store, actor, { yearId: y.id, ...h, title: `Tan Rouge — récolte ${h.number}`, status: "realisee", observations: "Données communiquées (Tan Rouge uniquement)." });
+  }
+  const h3 = createHarvest(store, actor, { yearId: y.id, number: 3, title: "EXEMPLE — rattachement des 345 produits non confirmé", status: "conditionnee", observations: "Tableau de production communiqué ; année et numéro de récolte réels à confirmer (décision 3)." });
+  [89, 56, 98, 102].forEach((q, i) => upsertLine(store, actor, { harvestId: h3.id, varietyId: vs[i].id, productType: "Pot", quantity: q, unitWeightG: 50 }));
+  audit(store, actor, "demo.chargement", "jeu de démonstration");
+  return { ok: true };
+}
+function resetDemo(store, actor, dataset) {
+  if (dataset !== "demo") throw new GestionError("Opération réservée à l'espace démo.", 403);
+  const fresh = { ...store, years: [], varieties: [], harvests: [], lines: [], series: [], instances: [], clientCodes: [], documents: [], documentLinks: [] };
+  Object.assign(store, fresh);
+  audit(store, actor, "demo.reinitialisation", "jeu de démonstration");
+  return { ok: true };
+}
+/** Données réelles : import EXPLICITE (bouton) des récoltes Tan Rouge communiquées, sans quantités. */
+function importCommunicatedTanRouge(store, actor) {
+  const y = ensureYear(store, actor, 2026);
+  const v = ensureVariety(store, actor, "TR", "Tan Rouge");
+  const created = [];
+  for (const h of COMMUNICATED_TAN_ROUGE) {
+    if (store.harvests.some((x) => x.yearId === y.id && x.number === h.number)) continue;
+    created.push(createHarvest(store, actor, { yearId: y.id, ...h, title: `${v.name} — récolte ${h.number}`, status: "realisee", observations: "Données communiquées lors des échanges : à vérifier par Abdel. Quantités non renseignées." }));
+  }
+  return { created: created.length };
+}
+
+// ── Aiguillage des actions ────────────────────────────────────────────────
+const ACTIONS = {
+  createYear, updateYear,
+  createVariety, updateVariety,
+  createHarvest, updateHarvest, deleteHarvest,
+  upsertLine, deleteLine,
+  // count/replaces sont réservés à la réédition interne : jamais pris de l'API.
+  generateSeries: (store, actor, p) => generateSeries(store, actor, { ...p, count: undefined, replaces: undefined }),
+  deleteProvisionalSeries, closeSeries, reissueSeries, setInstanceStatus, linkSeriesProduct,
+  issueCodes, resetSeriesCodes, deleteSeriesCodes, revokeCode,
+  updateDocument, linkDocument, unlinkDocument,
+  updateSettings,
+  seedDemo, resetDemo, importCommunicatedTanRouge,
+};
+export const ACTION_NAMES = Object.keys(ACTIONS);
+/** Actions qui exigent en plus la vérification du mot de passe administrateur. */
+export const PASSWORD_ACTIONS = new Set(["deleteSeriesCodes", "resetDemo"]);
+
+export function runAction(dataset, actor, action, payload) {
+  const fn = ACTIONS[action];
+  if (!fn) return Promise.reject(new GestionError("Action inconnue.", 400));
+  return withStore(dataset, (store) => fn(store, actor, payload || {}, dataset));
+}
