@@ -1,6 +1,6 @@
 # Module /gestion — récoltes, références et codes clients
 
-État au 05/12/2026 — branche `gestion-recoltes-codes-2026-12-04` (non fusionnée, non déployée).
+État au 05/12/2026 — branche `gestion-recoltes-codes-2026-12-04` (contient aussi la finalisation). **DÉPLOYÉ en production le 05/12/2026** (build o2switch 138/138, sauvegarde préalable `~/backups/maya-front-next_AVANT_GESTION_*`). `main` non fusionnée.
 
 ## Décisions
 | # | Sujet | État |
@@ -21,7 +21,13 @@
 - `service.mjs` : années, variétés, récoltes (météo, horaires, provenance), lignes de production, séries provisoires/définitives, réédition sans renumérotation des produits distribués, codes clients (émission, réinitialisation, suppression protégée « je supprime tout » + mot de passe, révocation), documents PDF privés versionnés et liés explicitement à récolte/variété/série/produit, vérification publique du code, historique.
 - Unicité des références : par récolte (conséquence de la décision 1).
 
-## Reste à faire
+## Réalisé ensuite (05/12)
+- API admin `/api/admin/gestion` (+ documents, file, export CSV), garde session + origine, mot de passe pour les actions destructives.
+- Interface : tableau de bord, années > récoltes > codes, variétés, modale des codes, analyses, historique, paramètres, onglet Produits existant.
+- Parcours public par code client sur `/acces-analyses-eurofins` (6 langues), limitation des tentatives, retour vers /admin/gestion après connexion.
+- Tests : `npm run test:gestion` (10/10) ; E2E local OK.
+
+## Reste à faire (ancienne liste)
 1. Tests `node --test tests/gestion/` (30 cas du cahier des charges).
 2. Routes API `src/app/api/admin/gestion/*` (auth `verifySession`, contrôle d'origine, mot de passe pour les actions destructives) et `/api/eurofins/verify` : essai du code client avant le parcours ficheCode/documentCode existant, limitation de tentatives (`src/lib/rateLimit.js`).
 3. Interface `/admin/gestion` : onglets Tableau de bord (anneau + barre segmentée, palette validée `#338ced #e76624 #00a888 #d28e05`), Années/Récoltes (tableau groupé validé), Variétés, Production, Séries + modale des codes, Analyses, Historique, Paramètres ; l'onglet Produits reprend `ProduitsGestion` tel quel.
