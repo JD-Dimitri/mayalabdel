@@ -21,8 +21,14 @@
 // PROPOSITION NON VALIDÉE (décision 1 à confirmer avec Abdel) :
 //   2026-R03-TR001-089/345
 
-export const DEFAULT_TEMPLATE = "{ANNEE}-R{RECOLTE:2}-{VARIETE}{NUM:3}-{TOTAL_VARIETE:3}/{TOTAL_RECOLTE:3}";
-export const LEGACY_TEMPLATE = "{VARIETE}{NUM:3}-{TOTAL_VARIETE:3}/{TOTAL_RECOLTE:3}";
+// DÉCISION ABDEL (05/12/2026) : la référence imprimée reste courte
+// (TR001-089/345) ; l'année et le numéro de récolte sont tenus dans le
+// back-office (en-têtes du tableau /gestion : année > récolte > codes), pas
+// dans le code. L'unicité est donc garantie PAR RÉCOLTE (voir service.mjs).
+export const DEFAULT_TEMPLATE = "{VARIETE}{NUM:3}-{TOTAL_VARIETE:3}/{TOTAL_RECOLTE:3}";
+export const LEGACY_TEMPLATE = DEFAULT_TEMPLATE;
+// Variante longue proposée puis écartée (conservée comme option de réglage).
+export const LONG_TEMPLATE = "{ANNEE}-R{RECOLTE:2}-{VARIETE}{NUM:3}-{TOTAL_VARIETE:3}/{TOTAL_RECOLTE:3}";
 
 const TOKEN_RE = /\{(ANNEE|RECOLTE|VARIETE|NUM|TOTAL_VARIETE|TOTAL_RECOLTE)(?::(\d{1,2}))?\}/g;
 const KNOWN = new Set(["ANNEE", "RECOLTE", "VARIETE", "NUM", "TOTAL_VARIETE", "TOTAL_RECOLTE"]);
@@ -46,8 +52,8 @@ export function validateTemplate(template) {
   for (const t of tokens) if (!KNOWN.has(t)) errors.push(`Jeton inconnu : {${t}}.`);
   if (!tokens.includes("NUM")) errors.push("Le jeton {NUM} (numéro individuel) est obligatoire.");
   if (!tokens.includes("VARIETE")) errors.push("Le jeton {VARIETE} est obligatoire.");
-  if (!tokens.includes("ANNEE")) warnings.push("Sans {ANNEE}, deux années peuvent produire la même référence (doublons refusés).");
-  if (!tokens.includes("RECOLTE")) warnings.push("Sans {RECOLTE}, deux récoltes de la même année peuvent produire la même référence (doublons refusés).");
+  if (!tokens.includes("ANNEE")) warnings.push("Sans {ANNEE}, la même référence peut exister dans deux années : elle est distinguée par l'année et la récolte du back-office.");
+  if (!tokens.includes("RECOLTE")) warnings.push("Sans {RECOLTE}, la même référence peut exister dans deux récoltes : elle est distinguée par la récolte du back-office.");
   if (/[<>"'`\\]/.test(template.replace(TOKEN_RE, ""))) errors.push("Caractères interdits dans le gabarit.");
   return { ok: errors.length === 0, errors, warnings };
 }

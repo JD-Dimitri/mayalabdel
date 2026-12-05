@@ -1,0 +1,30 @@
+# Module /gestion — récoltes, références et codes clients
+
+État au 05/12/2026 — branche `gestion-recoltes-codes-2026-12-04` (non fusionnée, non déployée).
+
+## Décisions
+| # | Sujet | État |
+|---|---|---|
+| 1 | Syntaxe de la référence | **VALIDÉE (Abdel, 05/12)** : référence courte `TR001-089/345` (`{VARIETE}{NUM:3}-{TOTAL_VARIETE:3}/{TOTAL_RECOLTE:3}`). Année et numéro de récolte tenus dans le back-office, pas dans le code. |
+| 1b | Présentation /gestion | **VALIDÉE** : tableau groupé `Année` > `N° de récolte (ordre)` > liste des codes de la récolte en dessous. |
+| 2 | Numéro de récolte commun ou par variété | En attente |
+| 3 | Rattachement des 345 produits (année / récolte) | En attente |
+| 4-7 | Format, périmètre, usage, parcours du code client | En attente (architecture configurable prête) |
+| 8 | Téléchargement des PDF | En attente (consultation seule par défaut) |
+| 9-10 | Références imprimées / politique de révocation | Règles de sécurité posées (jamais de renumérotation silencieuse) |
+
+## Réalisé (code dans `frontend/maya-front-next/src/lib/gestion/`)
+- `calc.mjs` : durées (08:30→11:38 = 3 h 08), statistiques de production, % en nombre et en masse, aucune division par zéro.
+- `referenceFormat.mjs` : générateur centralisé paramétrable, largeur auto (> 999 sans troncature), détection de doublons.
+- `clientCodes.mjs` : codes secrets (crypto.randomInt, 60 bits par défaut), stockés en empreinte HMAC-SHA256, indice de 4 caractères.
+- `store.mjs` : JSON atomique (tmp + rename), file d'attente, `.bak` + instantané quotidien, jeux « réel » et « démo » séparés.
+- `service.mjs` : années, variétés, récoltes (météo, horaires, provenance), lignes de production, séries provisoires/définitives, réédition sans renumérotation des produits distribués, codes clients (émission, réinitialisation, suppression protégée « je supprime tout » + mot de passe, révocation), documents PDF privés versionnés et liés explicitement à récolte/variété/série/produit, vérification publique du code, historique.
+- Unicité des références : par récolte (conséquence de la décision 1).
+
+## Reste à faire
+1. Tests `node --test tests/gestion/` (30 cas du cahier des charges).
+2. Routes API `src/app/api/admin/gestion/*` (auth `verifySession`, contrôle d'origine, mot de passe pour les actions destructives) et `/api/eurofins/verify` : essai du code client avant le parcours ficheCode/documentCode existant, limitation de tentatives (`src/lib/rateLimit.js`).
+3. Interface `/admin/gestion` : onglets Tableau de bord (anneau + barre segmentée, palette validée `#338ced #e76624 #00a888 #d28e05`), Années/Récoltes (tableau groupé validé), Variétés, Production, Séries + modale des codes, Analyses, Historique, Paramètres ; l'onglet Produits reprend `ProduitsGestion` tel quel.
+4. Après connexion, retour vers `/admin/gestion` lorsque l'on vient de `/gestion`.
+5. Page publique `/acces-analyses-eurofins` : affichage du résultat code client (6 langues).
+6. `.gitignore` : `data/gestion-*.json`, `data/sauvegardes-gestion/`.

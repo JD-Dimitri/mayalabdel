@@ -484,7 +484,10 @@ function planSeries(store, p) {
   for (let n = 1; serials.length < count && n <= ctx.varietyTotal; n += 1) if (!used.has(n)) serials.push(n);
   if (serials.length < count) throw new GestionError("Les quantités dépassent le total de la variété.");
   const references = serials.map((serial) => formatReference(template, { ...ctx, serial }));
-  const existing = store.instances.map((i) => i.commercialReference);
+  // Unicité PAR RÉCOLTE (décision du 05/12/2026 : année et récolte hors du
+  // code imprimé) — deux récoltes peuvent porter la même référence courte.
+  const harvestSeriesIds = new Set(store.series.filter((x) => x.harvestId === h.id).map((x) => x.id));
+  const existing = store.instances.filter((i) => harvestSeriesIds.has(i.seriesId)).map((i) => i.commercialReference);
   const collisions = findCollisions(references, existing);
   return { line, template, ctx, serials, references, collisions, warnings: check.warnings, variety: v, harvest: h, year: y };
 }
