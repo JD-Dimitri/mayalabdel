@@ -226,6 +226,7 @@ export function snapshot(dataset) {
       drift: s.status !== "remplacee" && seriesDrift(store, s),
       instanceCount: inst.length,
       distributedCount: inst.filter((i) => i.status === "distribue").length,
+      references: inst.filter((i) => i.status !== "annule").sort((a, b) => a.serial - b.serial).map((i) => i.commercialReference),
       codeCount: codes.length,
       activeCodeCount: codes.filter((c) => c.status === "active").length,
       documentCount: documentsForScope(store, "series", s.id).length,
@@ -599,6 +600,34 @@ function linkSeriesProduct(store, actor, p) {
   return s;
 }
 
+/**
+ * Génération d'une RÉCOLTE ENTIÈRE depuis le tableau /gestion : l'utilisateur
+ * saisit le nombre de produits de chaque variété puis clique « Générer ».
+ * Tout est généré d'un coup pour que le total de la récolte (/345) soit juste
+ * dans chaque code. Les séries PROVISOIRES existantes de la récolte sont
+ * remplacées ; une série définitive bloque la régénération (jamais de
+ * renumérotation silencieuse).
+ */
+function generateHarvest(store, actor, p) {
+  const h = need(find(store.harvests, p.harvestId), "Récolte");
+  const items = (Array.isArray(p.items) ? p.items : []).filter((it) => it && it.varietyId && Number(it.quantity) > 0);
+  if (!items.length) throw new GestionError("Saisissez au moins un nombre de produits.");
+  const locked = store.series.filter((s) => s.harvestId === h.id && ["definitive", "cloturee"].includes(s.status));
+  if (locked.length) throw new GestionError("Cette récolte a déjà des codes définitifs : utilisez la réédition depuis « Gérer les codes ».", 409);
+  for (const s of store.series.filter((x) => x.harvestId === h.id && x.status === "provisoire")) {
+    deleteProvisionalSeries(store, actor, { id: s.id });
+  }
+  // Remplace la production de la récolte par la saisie du tableau.
+  store.lines = store.lines.filter((l) => l.harvestId !== h.id || items.some((it) => it.varietyId === l.varietyId));
+  for (const it of items) {
+    const existing = store.lines.find((l) => l.harvestId === h.id && l.varietyId === it.varietyId);
+    upsertLine(store, actor, { id: existing?.id, harvestId: h.id, varietyId: it.varietyId, productType: it.productType || existing?.productType || "Pot", quantity: it.quantity, unitWeightG: it.unitWeightG ?? existing?.unitWeightG ?? 0 });
+  }
+  const mode = store.settings.referenceFormatValidated ? "definitive" : "provisoire";
+  const created = linesOf(store, h.id).map((l) => generateSeries(store, actor, { lineId: l.id, mode }));
+  return { mode, series: created.map((s) => ({ id: s.id, varietyCode: s.snapshot.varietyCode, quantity: s.quantity })) };
+}
+
 // ── Codes clients ─────────────────────────────────────────────────────────
 const SCOPES = ["harvest", "line", "series", "instance"];
 function scopeExists(store, scopeType, scopeId) {
@@ -943,6 +972,7 @@ const ACTIONS = {
   // count/replaces sont réservés à la réédition interne : jamais pris de l'API.
   generateSeries: (store, actor, p) => generateSeries(store, actor, { ...p, count: undefined, replaces: undefined }),
   deleteProvisionalSeries, closeSeries, reissueSeries, setInstanceStatus, linkSeriesProduct,
+  generateHarvest,
   issueCodes, resetSeriesCodes, deleteSeriesCodes, revokeCode,
   updateDocument, linkDocument, unlinkDocument,
   updateSettings,

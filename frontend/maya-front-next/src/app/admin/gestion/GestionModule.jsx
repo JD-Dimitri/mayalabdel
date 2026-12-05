@@ -262,6 +262,79 @@ function CodesModal({ dataset, seriesId, onClose, onChanged }) {
   );
 }
 
+// ── Générateur d'une récolte : nombre de produits par variété -> GÉNÉRER ──
+function HarvestGenerator({ harvest, snap, run, onCodes }) {
+  const varieties = snap.varieties.filter((v) => v.status === "active");
+  const lineOf = (vid) => snap.lines.find((l) => l.harvestId === harvest.id && l.varietyId === vid);
+  const [qty, setQty] = useState(() => Object.fromEntries(varieties.map((v) => [v.id, lineOf(v.id)?.quantity || ""])));
+  const [weight, setWeight] = useState(() => Object.fromEntries(varieties.map((v) => [v.id, lineOf(v.id)?.unitWeightG || 50])));
+  const [openList, setOpenList] = useState(true);
+  const series = snap.series.filter((s) => s.harvestId === harvest.id && s.status !== "remplacee");
+  const locked = series.some((s) => s.status !== "provisoire");
+  const total = varieties.reduce((n, v) => n + (Number(qty[v.id]) || 0), 0);
+  const y = snap.years.find((x) => x.id === harvest.yearId)?.year;
+  const [declared, setDeclared] = useState(() => (total ? String(total) : ""));
+  const declaredN = Number(declared) || 0;
+  const mismatch = declaredN > 0 && declaredN !== total;
+  const firstFilled = varieties.find((v) => Number(qty[v.id]) > 0);
+  const pad3 = (n) => String(n).padStart(3, "0");
+  if (!varieties.length) return <p className="pcms-hint">Ajoutez d&apos;abord des variétés (onglet Variétés).</p>;
+  return (
+    <div style={{ margin: "6px 0 18px" }}>
+      <div className="gm-harvest-form" style={{ border: "1px solid rgba(212,175,55,.35)", borderRadius: 8, padding: "10px 14px", marginBottom: 10, maxWidth: 560 }}>
+        <p style={{ margin: "0 0 6px", fontWeight: 700, letterSpacing: ".04em" }}>RÉCOLTE — {y} · {ordinalFr(harvest.number)} récolte (N° {harvest.number})</p>
+        <p className="pcms-hint" style={{ margin: "0 0 8px" }}>
+          {harvest.date ? new Date(harvest.date).toLocaleDateString("fr-FR") : "date non renseignée"}
+          {harvest.startTime ? ` · ${harvest.startTime}–${harvest.endTime || "?"}` : ""}
+          {harvest.durationMinutes !== null && harvest.durationMinutes !== undefined ? ` · ${formatDuration(harvest.durationMinutes)}` : ""}
+          {harvest.weather ? ` · ${harvest.weather}` : ""}
+          {harvest.temperatureC !== null && harvest.temperatureC !== undefined ? ` · ${harvest.temperatureC} °C` : ""}
+          {harvest.humidityPct !== null && harvest.humidityPct !== undefined ? ` · ${harvest.humidityPct} % HR` : ""}
+        </p>
+        <label style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <span style={{ fontWeight: 700 }}>NOMBRE DE PRODUITS RÉCOLTÉS (/xxx)</span>
+          <input className="pcms-input" inputMode="numeric" disabled={locked} value={declared} placeholder="ex. 345"
+            onChange={(e) => setDeclared(e.target.value.replace(/\D/g, ""))} style={{ maxWidth: 120 }} />
+        </label>
+        {mismatch && <p className="pcms-error" style={{ margin: "6px 0 0" }}>La somme des variétés ({total}) ne correspond pas au nombre de produits récoltés ({declaredN}).</p>}
+        {firstFilled && !mismatch && <p className="pcms-hint" style={{ margin: "6px 0 0" }}>Exemple de code : {firstFilled.code.toUpperCase()}001-{pad3(Number(qty[firstFilled.id]))}/{pad3(total)}</p>}
+      </div>
+      <table className="gm-table" style={{ maxWidth: 560 }}>
+        <thead><tr><th>Variété</th><th>Nombre de produits</th><th>Poids unitaire (g)</th></tr></thead>
+        <tbody>
+          {varieties.map((v) => (
+            <tr key={v.id}>
+              <td><span className="gm-sw" style={{ background: v.color }} />{v.code} — {v.name}</td>
+              <td><input className="pcms-input" inputMode="numeric" disabled={locked} value={qty[v.id]} onChange={(e) => setQty({ ...qty, [v.id]: e.target.value.replace(/\D/g, "") })} style={{ maxWidth: 120 }} /></td>
+              <td><input className="pcms-input" inputMode="decimal" disabled={locked} value={weight[v.id]} onChange={(e) => setWeight({ ...weight, [v.id]: e.target.value })} style={{ maxWidth: 100 }} /></td>
+            </tr>
+          ))}
+          <tr><td><b>Total récolte (/xxx)</b></td><td><b>{total}</b></td><td /></tr>
+        </tbody>
+      </table>
+      {!locked ? (
+        <button type="button" className="pcms-btn pcms-btn-primary" disabled={!total || mismatch}
+          onClick={() => run("generateHarvest", { harvestId: harvest.id, items: varieties.map((v) => ({ varietyId: v.id, quantity: Number(qty[v.id]) || 0, unitWeightG: Number(String(weight[v.id]).replace(",", ".")) || 0 })) }, `Codes générés pour ${y} · ${ordinalFr(harvest.number)} récolte.`)}>
+          GÉNÉRER LES CODES — {y} · {ordinalFr(harvest.number)} récolte
+        </button>
+      ) : <p className="pcms-hint">Codes définitifs : pour modifier une quantité, utilisez « Gérer les codes » puis la réédition.</p>}
+      {series.length > 0 && (
+        <div style={{ marginTop: 12 }}>
+          <button type="button" className="pcms-btn" onClick={() => setOpenList(!openList)}>{openList ? "Masquer" : "Afficher"} les {series.reduce((n, s) => n + s.references.length, 0)} codes de cette récolte</button>
+          {openList && series.map((s) => (
+            <div key={s.id} style={{ marginTop: 10 }}>
+              <p className="pcms-hint">{s.snapshot.varietyCode} — {s.references.length} codes · {s.status === "provisoire" ? "provisoires (format non validé)" : "définitifs"} <button type="button" className="pcms-btn" style={{ fontSize: 13, padding: "3px 10px" }} onClick={() => onCodes(s.id)}>Gérer les codes</button></p>
+              <div className="gm-codes" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: "2px 12px", margin: "4px 0" }}>
+                {s.references.map((r) => <span key={r}>{r}</span>)}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Écran principal ───────────────────────────────────────────────────────
 export default function GestionModule() {
   const [tab, setTab] = useState("recoltes");
@@ -388,31 +461,11 @@ export default function GestionModule() {
                             <td>{[h.weather, h.temperatureC !== null ? `${h.temperatureC} °C` : "", h.humidityPct !== null ? `${h.humidityPct} % HR` : ""].filter(Boolean).join(" · ") || "non renseignée"}</td>
                             <td>{hst?.totalCount || 0} produits · {formatKg(hst?.totalMassG || 0)}</td>
                           </tr>,
-                          ...hl.map((l) => {
-                            const v = varOf(l.varietyId);
-                            const ss = snap.series.filter((s) => s.lineId === l.id && s.status !== "remplacee");
-                            return (
-                              <tr key={l.id}>
-                                <td /><td><span className="gm-sw" style={{ background: v?.color }} />{v?.code} — {v?.name}</td>
-                                <td colSpan={2}>
-                                  {ss.length === 0 && <span className="pcms-hint">Aucune série · </span>}
-                                  {ss.map((s) => (
-                                    <div key={s.id}>
-                                      <span className="gm-pill">Codes : {s.snapshot.varietyCode}{String(1).padStart(3, "0")} … ({s.quantity})</span> · série {s.status}{s.drift ? " · ÉCART" : ""} · {s.activeCodeCount} code(s) client actif(s)
-                                      <button type="button" className="pcms-btn" style={{ marginLeft: 8 }} onClick={() => setCodesFor(s.id)}>Gérer les codes</button>
-                                      {s.status === "provisoire" && <button type="button" className="pcms-btn pcms-btn-danger" onClick={() => run("deleteProvisionalSeries", { id: s.id }, "Série provisoire supprimée.")}>Supprimer</button>}
-                                      {s.status === "definitive" && <button type="button" className="pcms-btn" onClick={() => run("closeSeries", { id: s.id }, "Série clôturée.")}>Clôturer</button>}
-                                      {s.drift && s.status !== "provisoire" && <button type="button" className="pcms-btn" onClick={() => run("reissueSeries", { id: s.id }, "Série rééditée : produits distribués conservés.")}>Rééditer</button>}
-                                    </div>
-                                  ))}
-                                  {ss.length === 0 && (
-                                    <button type="button" className="pcms-btn" onClick={async () => { setError(""); try { setPreview({ lineId: l.id, ...(await api(dataset, "previewSeries", { lineId: l.id })) }); } catch (e) { setError(e.message); } }}>Prévisualiser les références</button>
-                                  )}
-                                </td>
-                                <td>{l.quantity} × {l.productType} {l.unitWeightG} g</td>
-                              </tr>
-                            );
-                          }),
+                          <tr key={`${h.id}-gen`}>
+                            <td colSpan={5} style={{ paddingLeft: 24 }}>
+                              <HarvestGenerator harvest={h} snap={snap} run={run} onCodes={setCodesFor} />
+                            </td>
+                          </tr>,
                         ];
                       }),
                     ];

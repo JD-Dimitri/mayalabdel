@@ -128,3 +128,19 @@ test("démo isolée du réel", async () => {
   assert.equal(d.harvests.length, 3);
   assert.equal(d.harvestStats.find((x) => x.totalCount === 345).totalCount, 345);
 });
+
+test("tableau /gestion : génération d'une récolte entière", async () => {
+  await run("updateSettings", { referenceFormatValidated: false });
+  const y27 = await run("createYear", { year: 2027 });
+  const h = await run("createHarvest", { yearId: y27.id, number: 1 });
+  const r = await run("generateHarvest", { harvestId: h.id, items: [{ varietyId: vs[0].id, quantity: 89, unitWeightG: 50 }, { varietyId: vs[1].id, quantity: 56, unitWeightG: 50 }] });
+  assert.equal(r.series.length, 2);
+  const d = svc.seriesDetail("real", r.series[1].id);
+  assert.equal(d.instances[0].commercialReference, "FJ001-056/145");
+  const r2 = await run("generateHarvest", { harvestId: h.id, items: [{ varietyId: vs[0].id, quantity: 90, unitWeightG: 50 }] });
+  assert.equal(svc.seriesDetail("real", r2.series[0].id).instances.at(-1).commercialReference, "TR090-090/090");
+  await run("updateSettings", { referenceFormatValidated: true, confirmation: "format valide par Abdel" });
+  const h2 = await run("createHarvest", { yearId: y27.id, number: 2 });
+  await run("generateHarvest", { harvestId: h2.id, items: [{ varietyId: vs[2].id, quantity: 5, unitWeightG: 50 }] });
+  await assert.rejects(run("generateHarvest", { harvestId: h2.id, items: [{ varietyId: vs[2].id, quantity: 6 }] }), /définitifs/);
+});

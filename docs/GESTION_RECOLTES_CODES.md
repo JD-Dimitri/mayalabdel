@@ -27,6 +27,16 @@
 - Parcours public par code client sur `/acces-analyses-eurofins` (6 langues), limitation des tentatives, retour vers /admin/gestion après connexion.
 - Tests : `npm run test:gestion` (10/10) ; E2E local OK.
 
+## Formulaire de récolte (demande d'Abdel, 05/12)
+- Sous chaque récolte du tableau (Année > N° de récolte) : un formulaire « RÉCOLTE — 2026 · 1re récolte (N° 1) » avec le détail de la récolte (date, horaires, durée, météo), le champ **NOMBRE DE PRODUITS RÉCOLTÉS (/xxx)**, puis le nombre de produits de chaque variété.
+- Si la somme des variétés ne correspond pas au nombre récolté, la génération est bloquée.
+- Bouton **GÉNÉRER LES CODES** : génère les codes de cette année et de cette récolte uniquement (action `generateHarvest`). La liste complète des codes s'affiche sous le formulaire, par variété.
+- Codes provisoires tant que le format n'est pas validé ; une fois les codes définitifs, les quantités ne sont plus modifiables depuis le formulaire (réédition via « Gérer les codes »).
+- Tests : 11/11.
+
+### Harvest form (EN)
+Under each harvest row: harvest details, the "number of products harvested (/xxx)" field, per-variety quantities and a GENERATE button that creates the codes for that year and harvest only. A mismatch between the declared total and the per-variety sum blocks generation.
+
 ## Reste à faire (ancienne liste)
 1. Tests `node --test tests/gestion/` (30 cas du cahier des charges).
 2. Routes API `src/app/api/admin/gestion/*` (auth `verifySession`, contrôle d'origine, mot de passe pour les actions destructives) et `/api/eurofins/verify` : essai du code client avant le parcours ficheCode/documentCode existant, limitation de tentatives (`src/lib/rateLimit.js`).
