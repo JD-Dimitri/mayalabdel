@@ -74,7 +74,10 @@ export default function AdminLoginPage() {
       });
 
       if (res.ok) {
-        router.push("/admin");
+        // Retour vers la page demandée (ex. /gestion -> /admin/gestion),
+        // limité aux chemins internes /admin pour éviter toute redirection ouverte.
+        const next = new URLSearchParams(window.location.search).get("next") || "";
+        router.push(/^\/admin(\/[a-z-]*)*$/.test(next) ? next : "/admin");
       } else {
         const data = await res.json();
         setError(data.error || "Identifiants incorrects");

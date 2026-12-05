@@ -11,6 +11,7 @@ const REASON_KEY = {
   already_used: "alreadyUsed",
   no_document: "noDocument",
   inactive: "notFound",
+  too_many: "tooMany",
 };
 
 // Parcours en 2 étapes (voir src/cms/services/accessCodeService.ts) :
@@ -29,6 +30,8 @@ export default function AccesAnalysesEurofinsPage() {
   const [status, setStatus] = useState("idle"); // idle | loading | fiche | refused | error
   const [reason, setReason] = useState(null);
   const [fiche, setFiche] = useState(null);
+  // Parcours « code client » (module /gestion) : produits + analyses autorisés.
+  const [client, setClient] = useState(null);
 
   const [documentCode, setDocumentCode] = useState("");
   const [docStatus, setDocStatus] = useState("idle"); // idle | form | loading | found | refused | error
@@ -47,6 +50,11 @@ export default function AccesAnalysesEurofinsPage() {
         body: JSON.stringify({ code }),
       });
 
+      if (res.status === 429) {
+        setStatus("refused");
+        setReason("too_many");
+        return;
+      }
       if (!res.ok && res.status !== 200) {
         setStatus("error");
         return;
@@ -59,6 +67,11 @@ export default function AccesAnalysesEurofinsPage() {
         return;
       }
 
+      if (data.kind === "client") {
+        setClient({ products: data.products || [], documents: data.documents || [] });
+        setStatus("client");
+        return;
+      }
       setFiche(data.fiche);
       setStatus("fiche");
     } catch {
@@ -341,7 +354,43 @@ export default function AccesAnalysesEurofinsPage() {
           ))}
         </p>
 
-        {status !== "fiche" && (
+        {status === "client" && client && (
+          <div className="ae-fiche">
+            {client.products.map((p, i) => (
+              <div key={i} style={{ marginBottom: "24px" }}>
+                <p className="ae-fiche-name">{p.variety}</p>
+                {p.scientificName && <p className="ae-fiche-scientific">{p.scientificName}</p>}
+                {(p.year || p.harvestNumber) && (
+                  <div className="ae-fiche-row">
+                    <strong>{t.clientHarvest}</strong>
+                    {[p.year, p.harvestNumber ? `n° ${p.harvestNumber}` : "", p.harvestDate].filter(Boolean).join(" · ")}
+                  </div>
+                )}
+                {p.references.length > 0 && (
+                  <div className="ae-fiche-row" dir="ltr">
+                    <strong>{t.clientReferences}</strong>
+                    {p.references.join(", ")}{p.referenceCount > p.references.length ? ` … (${p.referenceCount})` : ""}
+                  </div>
+                )}
+              </div>
+            ))}
+            <div className="ae-results" style={{ marginTop: "16px" }}>
+              <p className="ae-results-title">{t.resultsTitle}</p>
+              {client.documents.length === 0 && <p className="ae-message">{t.noDocument}</p>}
+              {client.documents.map((doc, i) => (
+                <div className="ae-doc" key={i}>
+                  <span>{doc.label}</span>
+                  <span style={{ display: "flex", gap: "12px" }}>
+                    <a className="ae-doc-link" href={doc.url} target="_blank" rel="noopener noreferrer">{t.viewDoc}</a>
+                    {doc.downloadUrl && <a className="ae-doc-link" href={doc.downloadUrl}>{t.downloadDoc}</a>}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {status !== "fiche" && status !== "client" && (
           <form className="ae-form" onSubmit={handleSubmit}>
             <label className="ae-label" htmlFor="fiche-code">
               {t.codeLabel}

@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { validateFicheCode } from "@/cms/services/accessCodeService";
+import { verifyClientCode } from "@/lib/gestion/service.mjs";
+import { makeDocToken } from "@/lib/eurofinsDocs";
+import { hit, clientIp } from "@/lib/rateLimit";
 
 function sanitizeCode(value) {
   if (typeof value !== "string") return "";
@@ -18,9 +21,33 @@ export async function POST(request) {
     return NextResponse.json({ error: "Requête invalide" }, { status: 400 });
   }
 
+  const limit = hit(`eurofins-verify:${clientIp(request)}`, { limit: 10, windowMs: 10 * 60 * 1000 });
+  if (!limit.allowed) {
+    return NextResponse.json({ ok: false, reason: "too_many" }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } });
+  }
+
   const code = sanitizeCode(body.code);
   if (!code) {
     return NextResponse.json({ ok: false, reason: "not_found" }, { status: 422 });
+  }
+
+  // Parcours cible : CODE CLIENT unique (module /gestion), vérifié en premier.
+  // S'il ne correspond à aucun code client, le parcours historique
+  // (code fiche puis code document) reste appliqué tel quel.
+  const client = await verifyClientCode("real", code);
+  if (client.ok) {
+    return NextResponse.json({
+      ok: true,
+      kind: "client",
+      products: client.products,
+      documents: client.documents.map((d) => ({
+        label: d.title,
+        date: d.analysisDate,
+        laboratory: d.laboratory,
+        url: `/api/eurofins/pdf?k=${makeDocToken(d.fileName, d.title)}`,
+        downloadUrl: d.allowDownload ? `/api/eurofins/pdf?k=${makeDocToken(d.fileName, "dl")}&dl=1` : null,
+      })),
+    });
   }
 
   const result = await validateFicheCode(code);

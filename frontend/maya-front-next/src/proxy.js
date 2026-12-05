@@ -172,7 +172,11 @@ async function handleExcludedFromLocale(request, pathname) {
 
   if (isProtected && !isAdminPublic) {
     if (!adminCookieValue) {
-      return NextResponse.redirect(new URL("/admin/login", request.url));
+      // Conserve la destination (ex. /gestion -> /admin/gestion) pour y
+      // revenir après connexion — chemins /admin uniquement (voir login).
+      const login = new URL("/admin/login", request.url);
+      if (pathname.startsWith("/admin/")) login.searchParams.set("next", pathname);
+      return NextResponse.redirect(login);
     }
     const { valid } = await verifyAndRefresh(adminCookieValue);
     if (!valid) {

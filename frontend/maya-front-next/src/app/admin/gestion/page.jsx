@@ -1,13 +1,13 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { verifySession } from "@/lib/admin-auth";
-import ProduitsGestion from "./ProduitsGestion";
+import GestionModule from "./GestionModule";
 
 const serif = { fontFamily: "var(--font-cormorant), Georgia, serif" };
 
 export default async function GestionPage() {
   const cookieStore = await cookies();
-  if (!verifySession(cookieStore.get("maya-admin")?.value)) redirect("/admin/login");
+  if (!verifySession(cookieStore.get("maya-admin")?.value)) redirect("/admin/login?next=/admin/gestion");
 
   return (
     <div style={{ minHeight: "100vh", background: "#0a0a0a", padding: "64px 16px" }}>
@@ -25,7 +25,7 @@ export default async function GestionPage() {
         </div>
       </div>
 
-      <ProduitsGestion />
+      <GestionModule />
 
       <div style={{ textAlign: "center", marginTop: "48px" }}>
         <a

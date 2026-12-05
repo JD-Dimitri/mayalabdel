@@ -24,7 +24,8 @@ export async function GET(request) {
     status: 200,
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": "inline; filename=\"analyse-eurofins.pdf\"",
+      // Téléchargement seulement si le jeton a été émis pour cela (label "dl").
+      "Content-Disposition": `${verification.label === "dl" && searchParams.get("dl") === "1" ? "attachment" : "inline"}; filename="analyse-eurofins.pdf"`,
       "Cache-Control": "no-store",
     },
   });
