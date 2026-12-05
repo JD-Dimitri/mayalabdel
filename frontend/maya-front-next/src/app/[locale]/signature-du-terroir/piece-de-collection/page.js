@@ -359,8 +359,7 @@ export default function PieceDeCollectionPage() {
             <div className="pc-text-body">
               <p className="pc-body">{t.bloc1}</p>
               <p className="pc-body">{t.bloc2}</p>
-              {/* pre-line : retours à la ligne du français portés par des 
-
+              {/* pre-line : retours à la ligne du français portés par des \n
                   dans translations.js ; les autres langues n'en ont pas. */}
               <p className="pc-body" style={{ whiteSpace: "pre-line" }}>
                 {t.bloc3pre}{" "}

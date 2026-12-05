@@ -804,3 +804,23 @@ select,
 .maya-editorial-section {
   padding-bottom: 72px;
 }
+
+/* ===== Réactivité des boutons (vidéo, menu) =====
+   touch-action: manipulation supprime l'attente du double-tap (zoom) sur
+   mobile : le tap déclenche l'action immédiatement. Retour visuel sans
+   transition à l'appui, pour que le geste soit perçu instantanément. */
+button,
+[role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+[class*="video-btn"]:active,
+button[data-video-btn]:active {
+  transition: none !important;
+  color: #fff !important;
+  border-color: #d9a35f !important;
+  transform: scale(0.96);
+}
+@keyframes mayaVideoSpin {
+  to { transform: rotate(360deg); }
+}
