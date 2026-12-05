@@ -56,3 +56,8 @@ frontend/maya-front-next/public/images/videos/reunion-island-landscapes-v3-sound
 frontend/maya-front-next/public/images/videos/reunion-island-landscapes-v3-sound-on.mp4
 frontend/maya-front-next/public/images/videos/video-ruches-troncs.mp4
 frontend/maya-front-next/public/images/videos/video-ruches-tronc.mp4
+
+# Module /gestion : donnees de production (jamais publiees)
+frontend/maya-front-next/data/gestion-*.json
+frontend/maya-front-next/data/gestion-*.json.bak
+frontend/maya-front-next/data/sauvegardes-gestion/

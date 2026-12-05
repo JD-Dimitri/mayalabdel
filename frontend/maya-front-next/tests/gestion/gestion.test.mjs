@@ -1,0 +1,130 @@
+// Tests métier du module /gestion — `node --test tests/gestion/`
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const tmp = mkdtempSync(join(tmpdir(), "gestion-"));
+process.env.GESTION_DATA_DIR = join(tmp, "data");
+process.env.GESTION_DOCS_DIR = join(tmp, "docs");
+process.env.GESTION_CODE_SECRET = "test-secret";
+
+const calc = await import("../../src/lib/gestion/calc.mjs");
+const ref = await import("../../src/lib/gestion/referenceFormat.mjs");
+const svc = await import("../../src/lib/gestion/service.mjs");
+const run = (a, p) => svc.runAction("real", "test", a, p);
+
+let y, h3, h4, vs, lines;
+
+test("01-03 année, récoltes, variétés", async () => {
+  y = await run("createYear", { year: 2026 });
+  await assert.rejects(run("createYear", { year: 2026 }), /existe déjà/);
+  h3 = await run("createHarvest", { yearId: y.id, number: 3, date: "2026-02-02", startTime: "08:30", endTime: "11:38" });
+  h4 = await run("createHarvest", { yearId: y.id, number: 4 });
+  await assert.rejects(run("createHarvest", { yearId: y.id, number: 3 }), /existe déjà/);
+  vs = [];
+  for (const [code, name] of [["TR", "Tan Rouge"], ["FJ", "Fleur Jaune"], ["CB", "Cannelle Blanche"], ["BR", "Baie Rose"]]) vs.push(await run("createVariety", { code, name }));
+  assert.equal(vs.length, 4);
+});
+
+test("04-06 production 345, pourcentages, 17,25 kg", async () => {
+  lines = [];
+  for (const [i, q] of [89, 56, 98, 102].entries()) lines.push(await run("upsertLine", { harvestId: h3.id, varietyId: vs[i].id, quantity: q, unitWeightG: 50 }));
+  const st = calc.productionStats(lines, vs);
+  assert.equal(st.totalCount, 345);
+  assert.deepEqual(st.rows.map((r) => calc.formatPercent(r.pctCount)), ["25,8 %", "16,2 %", "28,4 %", "29,6 %"]);
+  assert.equal(calc.formatKg(st.totalMassG), "17,25 kg");
+});
+
+test("07 durées", () => {
+  assert.equal(calc.formatDuration(calc.durationMinutes("08:30", "11:38")), "3 h 08");
+  assert.equal(calc.formatDuration(calc.durationMinutes("07:10", "12:50")), "5 h 40");
+  assert.equal(calc.durationMinutes("12:00", "08:00"), null);
+  assert.equal(h3.durationMinutes, 188);
+});
+
+test("08-10 références, numérotation par variété, pas de doublon", async () => {
+  const p = svc.previewSeries("real", { lineId: lines[0].id });
+  assert.equal(p.first[0], "TR001-089/345");
+  assert.equal(p.last.at(-1), "TR089-089/345");
+  assert.equal(p.collisions.length, 0);
+  const pb = svc.previewSeries("real", { lineId: lines[3].id });
+  assert.equal(pb.first[0], "BR001-102/345");
+  assert.equal(ref.formatReference(ref.LONG_TEMPLATE, { year: 2026, harvestNumber: 3, varietyCode: "TR", serial: 1, varietyTotal: 89, harvestTotal: 345 }), "2026-R03-TR001-089/345");
+  assert.deepEqual(ref.findCollisions(["A", "A", "B"], ["B"]).sort(), ["A", "B"]);
+  assert.equal(ref.formatReference(ref.DEFAULT_TEMPLATE, { varietyCode: "TR", serial: 7, varietyTotal: 1200, harvestTotal: 3000 }), "TR0007-1200/3000");
+});
+
+test("12-13 provisoire seulement tant que non validé ; pas de renumérotation", async () => {
+  await assert.rejects(run("generateSeries", { lineId: lines[0].id, mode: "definitive" }), /pas encore validé/);
+  await run("updateSettings", { referenceFormatValidated: true, confirmation: "format valide par Abdel" });
+  const s = await run("generateSeries", { lineId: lines[0].id, mode: "definitive" });
+  await assert.rejects(run("generateSeries", { lineId: lines[0].id }), /déjà une série active/);
+  const d = svc.seriesDetail("real", s.id);
+  await run("setInstanceStatus", { id: d.instances[0].id, status: "distribue" });
+  await run("upsertLine", { id: lines[0].id, harvestId: h3.id, varietyId: vs[0].id, quantity: 90, unitWeightG: 50 });
+  const r = await run("reissueSeries", { id: s.id });
+  assert.equal(r.keptDistributed, 1);
+  const nd = svc.seriesDetail("real", r.created);
+  assert.equal(nd.instances[0].commercialReference, "TR002-090/346");
+  assert.equal(svc.seriesDetail("real", s.id).instances[0].commercialReference, "TR001-089/345");
+  globalThis.__series = r.created;
+});
+
+test("11 autre récolte : même référence courte autorisée (unicité par récolte)", async () => {
+  const l = await run("upsertLine", { harvestId: h4.id, varietyId: vs[0].id, quantity: 89, unitWeightG: 50 });
+  const p = svc.previewSeries("real", { lineId: l.id });
+  assert.equal(p.collisions.length, 0);
+});
+
+test("14-20 PDF, code client, refus, expiration, révocation", async () => {
+  const pdf = Buffer.from("%PDF-1.4 test");
+  await assert.rejects(svc.addDocument("real", "test", { title: "x" }, Buffer.from("pas un pdf"), "x.pdf"), /PDF valide/);
+  const doc = await svc.addDocument("real", "test", { title: "Analyse TR" }, pdf, "a.pdf");
+  const other = await svc.addDocument("real", "test", { title: "Analyse BR" }, pdf, "b.pdf");
+  await run("linkDocument", { documentId: doc.id, scopeType: "series", scopeId: globalThis.__series });
+  await run("linkDocument", { documentId: other.id, scopeType: "harvest", scopeId: h3.id, varietyId: vs[3].id });
+  const { codes } = await run("issueCodes", { scopeType: "series", scopeId: globalThis.__series, perInstance: true });
+  assert.equal(codes.length, 89);
+  const ok = await svc.verifyClientCode("real", codes[0].code.toLowerCase());
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.documents.map((d) => d.title), ["Analyse TR"]);
+  assert.equal((await svc.verifyClientCode("real", "MLC-AAAA-AAAA-AAAA")).ok, false);
+  await run("revokeCode", { id: codes[1].id });
+  assert.equal((await svc.verifyClientCode("real", codes[1].code)).ok, false);
+  const one = await run("issueCodes", { scopeType: "series", scopeId: globalThis.__series, maxUses: 1 });
+  assert.equal((await svc.verifyClientCode("real", one.codes[0].code)).ok, true);
+  assert.equal((await svc.verifyClientCode("real", one.codes[0].code)).ok, false);
+  const snap = svc.snapshot("real");
+  assert.ok(snap.clientCodes.every((c) => !("codeHash" in c)));
+  assert.ok(!JSON.stringify(snap).includes(codes[0].code));
+});
+
+test("25-26 réinitialiser / tout supprimer : codes utilisés conservés", async () => {
+  const r = await run("resetSeriesCodes", { seriesId: globalThis.__series });
+  assert.ok(r.codes.length > 0);
+  await assert.rejects(run("deleteSeriesCodes", { seriesId: globalThis.__series, confirmation: "oui" }), /confirmation/);
+  const d = await run("deleteSeriesCodes", { seriesId: globalThis.__series, confirmation: "je supprime tout" });
+  assert.ok(d.revoked >= 1);
+  const snap = svc.snapshot("real");
+  assert.ok(snap.clientCodes.every((c) => c.usageCount > 0));
+  assert.ok(snap.series.length >= 2);
+});
+
+test("29-30 production vide, poids différents", () => {
+  const e = calc.productionStats([], []);
+  assert.equal(e.empty, true);
+  assert.equal(calc.formatPercent(e.rows[0]?.pctCount), "0,0 %");
+  const st = calc.productionStats([{ varietyId: "a", quantity: 10, unitWeightG: 50 }, { varietyId: "b", quantity: 10, unitWeightG: 250 }], [{ id: "a", code: "A", name: "A" }, { id: "b", code: "B", name: "B" }]);
+  assert.equal(calc.formatPercent(st.rows[0].pctCount), "50,0 %");
+  assert.equal(calc.formatPercent(st.rows[0].pctMass), "16,7 %");
+});
+
+test("démo isolée du réel", async () => {
+  await assert.rejects(svc.runAction("real", "t", "seedDemo", {}), /espace démo/);
+  await svc.runAction("demo", "t", "seedDemo", {});
+  const d = svc.snapshot("demo");
+  assert.equal(d.harvests.length, 3);
+  assert.equal(d.harvestStats.find((x) => x.totalCount === 345).totalCount, 345);
+});

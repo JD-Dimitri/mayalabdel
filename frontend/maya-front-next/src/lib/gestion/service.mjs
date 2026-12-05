@@ -790,7 +790,7 @@ function savePdf(buffer) {
   writeFileSync(join(docsDir(), fileName), buffer);
   return fileName;
 }
-export function addDocument(dataset, actor, meta, buffer, originalName) {
+export async function addDocument(dataset, actor, meta, buffer, originalName) {
   const fileName = savePdf(buffer);
   return withStore(dataset, (store) => {
     const d = { id: randomUUID(), ...docMeta(meta), status: "actif", version: 1, fileName, originalName: str(basename(String(originalName || "")), 160), size: buffer.length, history: [], createdAt: now(), updatedAt: now() };
@@ -799,7 +799,7 @@ export function addDocument(dataset, actor, meta, buffer, originalName) {
     return d;
   });
 }
-export function replaceDocumentFile(dataset, actor, id, buffer, originalName) {
+export async function replaceDocumentFile(dataset, actor, id, buffer, originalName) {
   const fileName = savePdf(buffer);
   return withStore(dataset, (store) => {
     const d = need(find(store.documents, id), "Document");
@@ -902,7 +902,7 @@ function ensureVariety(store, actor, code, name) {
  * récoltes Tan Rouge 1 et 2 communiquées + récolte d'exemple n°3 portant le
  * tableau 345 produits, dont le rattachement réel N'EST PAS confirmé.
  */
-function seedDemo(store, actor, dataset) {
+function seedDemo(store, actor, _p, dataset) {
   if (dataset !== "demo") throw new GestionError("Le jeu de démonstration ne peut être chargé que dans l'espace démo.", 403);
   if (store.harvests.length) throw new GestionError("L'espace démo contient déjà des données : réinitialisez-le d'abord.", 409);
   const y = ensureYear(store, actor, 2026);
@@ -915,7 +915,7 @@ function seedDemo(store, actor, dataset) {
   audit(store, actor, "demo.chargement", "jeu de démonstration");
   return { ok: true };
 }
-function resetDemo(store, actor, dataset) {
+function resetDemo(store, actor, _p, dataset) {
   if (dataset !== "demo") throw new GestionError("Opération réservée à l'espace démo.", 403);
   const fresh = { ...store, years: [], varieties: [], harvests: [], lines: [], series: [], instances: [], clientCodes: [], documents: [], documentLinks: [] };
   Object.assign(store, fresh);
