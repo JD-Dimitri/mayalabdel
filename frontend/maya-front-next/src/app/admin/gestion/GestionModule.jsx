@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { serif, pcmsStyleSheet } from "@/cms/components/ProductForm/formStyles";
 import ProduitsGestion from "./ProduitsGestion";
+import PointCapture, { reliefText, climateText } from "./PointCapture";
 import { suggestColor, autoVarietyCode, normalizeName } from "@/lib/gestion/varietyColors.mjs";
 import { CLIENT_LANGS, TRANSLATED_LANGS, emailText } from "@/lib/gestion/i18n.mjs";
 import FlagLanguagePicker from "@/components/ui/FlagLanguagePicker";
@@ -70,6 +71,22 @@ const css = `
   .gm-yearsum td, .gm-yearsum th { cursor:pointer; }
   .gm-weather-help { color:rgba(255,255,255,.8); line-height:1.6; margin:0 0 12px; }
   .gm-weather-row { display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; margin:0 0 12px; }
+  .gm-capture-tools { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0; }
+  .gm-capture-tools .is-on { background:rgba(217,163,95,.22); border-color:#d9a35f; color:#f4c77c; }
+  .gm-capture-zoom { display:inline-flex; gap:6px; align-items:center; }
+  .gm-capture-results { list-style:none; padding:0; margin:0 0 10px; border:1px solid rgba(217,163,95,.3); border-radius:8px; }
+  .gm-capture-results button { all:unset; display:block; cursor:pointer; padding:10px 12px; width:100%; box-sizing:border-box; border-bottom:1px solid rgba(217,163,95,.15); }
+  .gm-capture-results button:hover, .gm-capture-results button:focus-visible { background:rgba(217,163,95,.12); }
+  .gm-capmaps { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width: 860px) { .gm-capmaps { grid-template-columns:1fr; } }
+  .gm-capmap-title { font-size:14px; color:#d9a35f; margin:0 0 4px; }
+  .gm-capmap-box { position:relative; overflow:hidden; height:min(55vh, 420px); min-height:280px; border:1px solid rgba(217,163,95,.35); border-radius:10px; background:#0b0b0b; }
+  .gm-capmap-box iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+  .gm-capmap-layer { position:absolute; inset:0; pointer-events:none; }
+  .gm-capmap-layer.is-on { pointer-events:auto; cursor:crosshair; touch-action:none; }
+  .gm-capmap-pin { position:absolute; transform:translate(-50%,-50%); width:22px; height:22px; border-radius:50%; background:rgba(0,0,0,.75); border:2px solid #d9a35f; color:#f4c77c; font-size:11px; line-height:18px; text-align:center; pointer-events:none; }
+  .gm-capmap-pin.is-active { background:#d9a35f; color:#000; box-shadow:0 0 0 4px rgba(217,163,95,.35); }
+  .gm-weather-table tr.is-active td { background:rgba(217,163,95,.08); }
   .gm-weather-btn { display:block; width:100%; max-width:520px; padding:18px 20px; font-size:18px; letter-spacing:.08em; text-transform:uppercase; background:#d9a35f; color:#0a0a0a; border:0; cursor:pointer; font-family:inherit; touch-action:manipulation; }
   .gm-weather-btn:active { transform:scale(.98); } .gm-weather-btn:disabled { opacity:.6; cursor:wait; }
   .gm-imgs { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
@@ -749,35 +766,12 @@ function usedLabel(firstUsedAt) {
   if (!u) return "Utilisé";
   return u.getTime() > Date.now() ? `Utilisé · valable jusqu'au ${u.toLocaleDateString("fr-FR")}` : `Expiré le ${u.toLocaleDateString("fr-FR")}`;
 }
-/** Carte Windy (vent, pluie, nuages) centrée sur le point GPS du lieu de récolte. */
-function windyUrl(lat, lon) {
-  const q = new URLSearchParams({ type: "map", location: "coordinates", metricRain: "mm", metricTemp: "°C", metricWind: "km/h", zoom: "11", overlay: "wind", product: "ecmwf", level: "surface", lat: String(lat), lon: String(lon), detailLat: String(lat), detailLon: String(lon), marker: "true", message: "true" });
-  return `https://embed.windy.com/embed.html?${q.toString()}`;
-}
 function reunionNow() {
   // « YYYY-MM-DDTHH:MM » à l'heure de La Réunion (UTC+4), quel que soit le fuseau de l'appareil (admin à Paris).
   return new Date(Date.now() + 4 * 3600000).toISOString().slice(0, 16);
 }
 function readingSummary(r) {
   return `${fmtReading(r)} — ${r.weather}, ${r.temperatureC} °C, ${r.humidityPct ?? "?"} % HR${r.place ? ` — ${r.place}` : ""}`;
-}
-function WindyMap({ snap, siteId }) {
-  const [open, setOpen] = useState(true);
-  const site = (snap.harvestSites || []).find((x) => x.id === siteId);
-  const lat = site?.lat ?? snap.settings.weatherLat ?? -21.057;
-  const lon = site?.lon ?? snap.settings.weatherLon ?? 55.542;
-  return (
-    <div className="gm-windy">
-      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", margin: "14px 0 8px" }}>
-        <b>Météo en direct sur la carte (Windy){site ? ` — ${site.name}` : ""}</b>
-        <button type="button" className="pcms-btn gm-mini" onClick={() => setOpen((v) => !v)}>{open ? "Masquer la carte" : "Afficher la carte"}</button>
-        <a className="pcms-btn gm-mini" href={`https://www.windy.com/?${lat},${lon},11`} target="_blank" rel="noopener noreferrer">Ouvrir Windy</a>
-        <a className="pcms-btn gm-mini" href="https://meteofrance.re/fr" target="_blank" rel="noopener noreferrer">Météo-France La Réunion</a>
-      </div>
-      {open && <iframe title="Carte météo Windy du lieu de récolte" src={windyUrl(lat, lon)} loading="lazy" style={{ width: "100%", height: "min(60vh, 450px)", border: "1px solid rgba(217,163,95,.35)", borderRadius: 10, background: "#0b0b0b" }} />}
-      <p className="pcms-hint">Carte de consultation (vent, pluie, nuages, modèle ECMWF), centrée sur le point GPS du lieu de récolte. Les valeurs enregistrées sur la fiche viennent d&apos;Open-Meteo, au même point GPS.</p>
-    </div>
-  );
 }
 function WeatherCapture({ snap, dataset, run, onChanged }) {
   const sites = snap.harvestSites || [];
@@ -788,14 +782,26 @@ function WeatherCapture({ snap, dataset, run, onChanged }) {
   const [moment, setMoment] = useState("");   // vide = maintenant (sur place)
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
+  const [captured, setCaptured] = useState(null);   // dernier point capté sur les cartes
+  const [useCaptured, setUseCaptured] = useState(false);
+  const onActive = useCallback((pt) => { setCaptured(pt); setUseCaptured(Boolean(pt && !pt.savedSiteId)); }, []);
+  const site = sites.find((x) => x.id === siteId);
+  const cLat = site?.lat ?? snap.settings.weatherLat ?? -21.057;
+  const cLon = site?.lon ?? snap.settings.weatherLon ?? 55.542;
+  const terrainPost = async (body) => {
+    const res = await fetch("/api/admin/gestion/terrain", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dataset, mode: "save", ...body }) });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || "Analyse du point impossible.");
+    return d.site;
+  };
   const readings = snap.weatherReadings || [];
   const harvestName = (id) => {
     const h = snap.harvests.find((x) => x.id === id);
     const y = h && snap.years.find((x) => x.id === h.yearId);
     return h ? `${y?.year} | ${ordinalFr(h.number)} récolte` : "";
   };
-  const send = async (coords) => {
-    const res = await fetch("/api/admin/gestion/weather", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dataset, place, harvestId, at: moment, ...(coords ? coords : siteId ? { siteId } : {}) }) });
+  const send = async (coords, sid = siteId) => {
+    const res = await fetch("/api/admin/gestion/weather", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dataset, place, harvestId, at: moment, ...(coords ? coords : sid ? { siteId: sid } : {}) }) });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(d.error || "Relevé impossible.");
     return d.reading;
@@ -805,7 +811,17 @@ function WeatherCapture({ snap, dataset, run, onChanged }) {
     try {
       let coords = null;
       let gpsNote = "";
-      if (useGps && typeof navigator !== "undefined" && navigator.geolocation) {
+      let sid = siteId;
+      // Point capté sur les cartes : enregistré comme lieu (relief + climat), puis météo à ce point.
+      if (useCaptured && captured && !captured.error && Number.isFinite(captured.lat)) {
+        const s2 = captured.savedSiteId ? { id: captured.savedSiteId } : await terrainPost({ lat: captured.lat, lon: captured.lon, name: place || "", address: captured.address || captured.label || "" });
+        sid = s2.id; setSiteId(s2.id); setUseGps(false); setUseCaptured(false);
+        gpsNote = " (point capté sur la carte, enregistré comme lieu de récolte avec son relief et son climat)";
+      } else if (!useGps && site && !site.terrain) {
+        // Lieu sans analyse : relief et climat ajoutés au passage (sans bloquer la météo).
+        await terrainPost({ siteId: site.id, lat: site.lat, lon: site.lon }).catch(() => null);
+      }
+      if (!useCaptured && useGps && typeof navigator !== "undefined" && navigator.geolocation) {
         coords = await new Promise((resolve) => {
           navigator.geolocation.getCurrentPosition(
             (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
@@ -815,7 +831,7 @@ function WeatherCapture({ snap, dataset, run, onChanged }) {
         });
         if (!coords) gpsNote = " (position du téléphone indisponible : lieu de récolte choisi utilisé)";
       }
-      const r = await send(coords);
+      const r = await send(coords, sid);
       setMsg({ ok: true, text: `Météo enregistrée${gpsNote}${harvestId ? " et rattachée à la récolte" : ""} : ${readingSummary(r)}.` });
       onChanged();
     } catch (e) {
@@ -825,13 +841,17 @@ function WeatherCapture({ snap, dataset, run, onChanged }) {
   };
   return (
     <section className="pcms-panel gm-weather" style={serif}>
-      <p className="pcms-panel-title">1. Météo au moment de la récolte</p>
+      <p className="pcms-panel-title">1. Météo et terrain au moment de la récolte</p>
       <p className="gm-weather-help">Le jour de la récolte, <b>sur place et au moment même de la récolte</b>, cliquez (ou touchez sur le téléphone) le bouton <b>« Enregistrer les informations météo »</b>. La météo est relevée en direct (service Open-Meteo) au point GPS du lieu de récolte, puis <b>consignée avec la date et l&apos;heure</b>. Si la récolte a eu lieu plus tôt, indiquez son <b>moment (date et heure, heure de La Réunion)</b> : la météo enregistrée est alors celle de <b>ce moment même</b> (valeurs horaires interpolées à la minute), pas celle du moment du clic. Choisissez la récolte concernée pour y rattacher directement le relevé.</p>
       <div className="gm-weather-row">
         <Field label="Lieu de récolte (point GPS exact)"><select className="pcms-select" value={siteId} disabled={useGps} onChange={(e) => setSiteId(e.target.value)}><option value="">— position par défaut —</option>{sites.map((x) => <option key={x.id} value={x.id}>{x.name}{x.altitudeM !== null && x.altitudeM !== undefined ? ` · ${x.altitudeM} m` : ""}</option>)}</select></Field>
         <label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={useGps} onChange={(e) => setUseGps(e.target.checked)} /> Utiliser plutôt la position du téléphone</label>
         <input className="pcms-input" style={{ maxWidth: 260 }} value={place} placeholder="Lieu (facultatif), ex. Rucher des Hauts" onChange={(e) => setPlace(e.target.value)} />
       </div>
+      {!useGps && site?.terrain && <p className="pcms-hint"><b>Relief :</b> {reliefText(site.terrain.relief)}<br /><b>Climat :</b> {climateText(site.terrain.climate)}</p>}
+      {captured && !captured.savedSiteId && !captured.error && Number.isFinite(captured.lat) && (
+        <label style={{ display: "flex", gap: 8, alignItems: "center", margin: "0 0 10px" }}><input type="checkbox" checked={useCaptured} onChange={(e) => setUseCaptured(e.target.checked)} /> Utiliser le point capté sur la carte ({captured.lat}, {captured.lon}) : il sera enregistré comme lieu de récolte</label>
+      )}
       <div className="gm-weather-row">
         <Field label="Récolte concernée (facultatif)">
           <select className="pcms-select" value={harvestId} onChange={(e) => {
@@ -853,9 +873,9 @@ function WeatherCapture({ snap, dataset, run, onChanged }) {
         </Field>
       </div>
       <p className="pcms-hint">{moment ? `Météo du ${moment.slice(8, 10)}/${moment.slice(5, 7)}/${moment.slice(0, 4)} à ${moment.slice(11, 16)} (heure de La Réunion).` : "Moment : maintenant — à utiliser sur place, pendant la récolte."}</p>
-      <button type="button" className="gm-weather-btn" disabled={busy} onClick={record}>{busy ? "Relevé en cours…" : "Enregistrer les informations météo"}</button>
+      <button type="button" className="gm-weather-btn" disabled={busy} onClick={record}>{busy ? "Relevé en cours…" : "Enregistrer les informations météo et géologiques"}</button>
       {msg && <p className={msg.ok ? "pcms-notice" : "pcms-error"}>{msg.text}</p>}
-      <WindyMap snap={snap} siteId={useGps ? "" : siteId} />
+      <PointCapture dataset={dataset} initialLat={Number(cLat)} initialLon={Number(cLon)} onActive={onActive} onSaved={(st) => { setSiteId(st.id); setUseGps(false); onChanged(); }} />
       {!useGps && !siteId && snap.settings.weatherLat === null && <p className="pcms-hint">Ajoutez d&apos;abord le lieu de récolte (adresse et point GPS) dans Paramètres → Lieux de récolte.</p>}
       {readings.length > 0 && (
         <div className="gm-scroll" style={{ marginTop: 14 }}>

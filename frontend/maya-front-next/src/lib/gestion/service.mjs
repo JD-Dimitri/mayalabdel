@@ -22,6 +22,7 @@ import { withStore, readStore, dataDir } from "./store.mjs";
 import { durationMinutes, productionStats, harvestTotal, varietyTotal } from "./calc.mjs";
 import { validateTemplate, formatReference, findCollisions } from "./referenceFormat.mjs";
 import { suggestColor, colorByKey, autoVarietyCode, normalizeName, COLORS } from "./varietyColors.mjs";
+import { analysePoint, checkPoint } from "./terrain.mjs";
 import { generateClientCode, hashClientCode, codeHint, sameHash, sanitizeFormat, normalizeClientCode } from "./clientCodes.mjs";
 
 export class GestionError extends Error {
@@ -426,10 +427,53 @@ function saveHarvestSite(store, actor, p) {
   if (lat === null || lon === null) throw new GestionError("Point GPS requis : latitude et longitude (ex. -21.1234, 55.5678).");
   const fields = { name, address: str(p.address, 300), lat: round6(lat), lon: round6(lon), altitudeM: intOrNull(p.altitudeM, { min: -100, max: 4000 }), note: str(p.note, 300), updatedAt: now() };
   let site = p.id ? need(store.harvestSites.find((x) => x.id === p.id), "Lieu de récolte") : null;
-  if (site) Object.assign(site, fields);
-  else { site = { id: randomUUID(), ...fields, createdAt: now() }; store.harvestSites.push(site); }
+  // Relief et climat (analyse du point) : conservés tant que le point GPS ne change pas.
+  if (p.terrain && typeof p.terrain === "object") fields.terrain = cleanTerrain(p.terrain);
+  if (site) {
+    if (!fields.terrain && site.terrain && (site.lat !== fields.lat || site.lon !== fields.lon)) site.terrain = null;
+    if (fields.altitudeM === null && site.altitudeM !== null && site.lat === fields.lat && site.lon === fields.lon) fields.altitudeM = site.altitudeM;
+    Object.assign(site, fields);
+  } else { site = { id: randomUUID(), ...fields, createdAt: now() }; store.harvestSites.push(site); }
   audit(store, actor, p.id ? "lieu.modification" : "lieu.creation", name);
   return site;
+}
+const numKeys = (o, keys) => Object.fromEntries(keys.map((k) => [k, Number.isFinite(Number(o?.[k])) && o?.[k] !== null && o?.[k] !== "" ? Number(o[k]) : null]));
+/** Analyse du terrain réduite aux champs attendus (relief 1 km, climat 12 mois). */
+function cleanTerrain(t) {
+  const r = t.relief || {}, c = t.climate || null;
+  return {
+    relief: t.relief ? {
+      ...numKeys(r, ["altitudeM", "minM", "maxM", "meanM", "dropM", "slopePct", "slopeDeg", "radiusM", "points"]),
+      exposure: ["N", "NE", "E", "SE", "S", "SO", "O", "NO"].includes(r.exposure) ? r.exposure : null,
+      kind: ["plat", "vallonne", "pentu", "escarpe"].includes(r.kind) ? r.kind : null,
+      profile: Array.isArray(r.profile) ? r.profile.slice(0, 8).map((x) => ({ dir: str(x.dir, 3), h: (Array.isArray(x.h) ? x.h : []).slice(0, 4).map((v) => (Number.isFinite(Number(v)) && v !== null ? Math.round(Number(v)) : null)) })) : [],
+    } : null,
+    climate: c ? {
+      ...numKeys(c, ["annualMeanC", "coolestMonth", "coolestC", "warmestMonth", "warmestC", "annualRainMm", "wettestMonth", "wettestMm", "driestMonth", "driestMm"]),
+      from: str(c.from, 10), to: str(c.to, 10),
+      months: Array.isArray(c.months) ? c.months.slice(0, 12).map((m) => ({ ...numKeys(m, ["month", "meanC", "maxC", "minC", "rainMm"]), label: str(m.label, 8) })) : [],
+    } : null,
+    address: str(t.address, 300),
+    analysedAt: str(t.analysedAt, 30) || now(),
+  };
+}
+/**
+ * « Enregistrer le point » : analyse du point GPS (relief 1 km, climat,
+ * adresse approximative) puis création ou mise à jour du lieu de récolte.
+ * Les récoltes rattachées à ce lieu affichent ensuite relief et climat dans
+ * l'espace client (jamais le point GPS exact ni l'adresse).
+ */
+export async function saveTerrainPoint(dataset, actor, p = {}) {
+  const pt = checkPoint(p.lat, p.lon);
+  const a = await analysePoint(pt.lat, pt.lon);
+  return withStore(dataset, (store) => {
+    const existing = p.siteId ? need((store.harvestSites || []).find((x) => x.id === p.siteId), "Lieu de récolte") : null;
+    const name = str(p.name, 120) || existing?.name || (a.address ? a.address.split(",").slice(0, 2).join(",").trim() : "") || `Point GPS ${pt.lat}, ${pt.lon}`;
+    return saveHarvestSite(store, actor, {
+      id: existing?.id, name, address: str(p.address, 300) || a.address || existing?.address || "", lat: pt.lat, lon: pt.lon,
+      altitudeM: a.relief?.altitudeM ?? null, note: existing?.note || "", terrain: a,
+    });
+  });
 }
 function deleteHarvestSite(store, actor, p) {
   const site = need((store.harvestSites || []).find((x) => x.id === p.id), "Lieu de récolte");
@@ -1018,6 +1062,16 @@ function cleanTranslations(t) {
   return out;
 }
 
+const siteOf = (store, h) => (h?.siteId && (store.harvestSites || []).find((x) => x.id === h.siteId)) || null;
+/** Relief et climat du lieu, sans point GPS ni adresse (protection des ruchers). */
+function publicTerrain(site) {
+  const t = site?.terrain; if (!t || (!t.relief && !t.climate)) return null;
+  const r = t.relief, c = t.climate;
+  return {
+    relief: r ? { altitudeM: r.altitudeM, minM: r.minM, maxM: r.maxM, dropM: r.dropM, slopePct: r.slopePct, slopeDeg: r.slopeDeg, exposure: r.exposure, kind: r.kind, radiusM: r.radiusM } : null,
+    climate: c ? { annualMeanC: c.annualMeanC, coolestMonth: c.coolestMonth, coolestC: c.coolestC, warmestMonth: c.warmestMonth, warmestC: c.warmestC, annualRainMm: c.annualRainMm, wettestMonth: c.wettestMonth, driestMonth: c.driestMonth } : null,
+  };
+}
 /** Informations visibles par le client pour un périmètre (miel, année, récolte, codes, images, analyses). */
 function clientPayload(store, scopeType, scopeId) {
   const paths = pathsForScope(store, scopeType, scopeId);
@@ -1040,7 +1094,8 @@ function clientPayload(store, scopeType, scopeId) {
         startTime: h.startTime || "", endTime: h.endTime || "", durationMinutes: h.durationMinutes ?? null,
         weather: h.weather || "", temperatureC: h.temperatureC ?? null, humidityPct: h.humidityPct ?? null,
         place: [h.provenance?.place, h.provenance?.commune, h.provenance?.region].filter(Boolean).join(", "),
-        altitude: h.provenance?.altitude || "",
+        altitude: h.provenance?.altitude || (Number.isFinite(siteOf(store, h)?.altitudeM) ? `${siteOf(store, h).altitudeM} m` : ""),
+        terrain: publicTerrain(siteOf(store, h)),
       } : null,
       productType: s?.productType || "",
       productId: s?.productId || null,
@@ -1508,6 +1563,8 @@ function attachWeather(store, actor, p) {
   const h = need(find(store.harvests, p.harvestId), "Récolte");
   for (const x of store.weatherReadings) if (x.harvestId === h.id && x.id !== r.id) x.harvestId = null;
   r.harvestId = h.id;
+  // La récolte prend le lieu du relevé : relief et climat du point passent dans l'espace client.
+  if (r.siteId && (store.harvestSites || []).some((x) => x.id === r.siteId)) h.siteId = r.siteId;
   Object.assign(h, {
     weather: r.weather, temperatureC: r.temperatureC, humidityPct: r.humidityPct,
     weatherReadingId: r.id,

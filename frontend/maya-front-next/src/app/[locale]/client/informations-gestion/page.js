@@ -31,6 +31,27 @@ function harvestLabel(t, lang, n) {
 
 const KEEP = "maya-client-code";
 
+// Relief (rayon de 1 km) et climat (12 derniers mois) du lieu de récolte,
+// sans point GPS ni adresse (protection des ruchers).
+const TERRAIN = {
+  fr: { relief: "Relief (rayon de 1 km)", climate: "Climat (12 derniers mois)", drop: "dénivelé", slope: "pente", facing: "versant", year: "an", rain: "de pluie", kinds: { plat: "terrain plat", vallonne: "terrain vallonné", pentu: "terrain pentu", escarpe: "terrain escarpé" }, dirs: { N: "nord", NE: "nord-est", E: "est", SE: "sud-est", S: "sud", SO: "sud-ouest", O: "ouest", NO: "nord-ouest" } },
+  en: { relief: "Terrain (1 km radius)", climate: "Climate (last 12 months)", drop: "elevation range", slope: "slope", facing: "facing", year: "year", rain: "of rain", kinds: { plat: "flat terrain", vallonne: "rolling terrain", pentu: "steep terrain", escarpe: "very steep terrain" }, dirs: { N: "north", NE: "north-east", E: "east", SE: "south-east", S: "south", SO: "south-west", O: "west", NO: "north-west" } },
+  ar: { relief: "التضاريس (نطاق 1 كم)", climate: "المناخ (آخر 12 شهرًا)", drop: "فارق الارتفاع", slope: "الانحدار", facing: "السفح المتجه نحو", year: "السنة", rain: "من الأمطار", kinds: { plat: "أرض منبسطة", vallonne: "أرض متموجة", pentu: "أرض منحدرة", escarpe: "أرض شديدة الانحدار" }, dirs: { N: "الشمال", NE: "الشمال الشرقي", E: "الشرق", SE: "الجنوب الشرقي", S: "الجنوب", SO: "الجنوب الغربي", O: "الغرب", NO: "الشمال الغربي" } },
+  zh: { relief: "地形（半径 1 公里）", climate: "气候（近 12 个月）", drop: "高差", slope: "坡度", facing: "坡向", year: "年", rain: "降雨", kinds: { plat: "平坦地形", vallonne: "丘陵地形", pentu: "陡坡地形", escarpe: "险峻地形" }, dirs: { N: "北", NE: "东北", E: "东", SE: "东南", S: "南", SO: "西南", O: "西", NO: "西北" } },
+  ja: { relief: "地形（半径1km）", climate: "気候（過去12か月）", drop: "標高差", slope: "傾斜", facing: "斜面の向き", year: "年", rain: "の降水量", kinds: { plat: "平坦な地形", vallonne: "起伏のある地形", pentu: "急傾斜の地形", escarpe: "険しい地形" }, dirs: { N: "北", NE: "北東", E: "東", SE: "南東", S: "南", SO: "南西", O: "西", NO: "北西" } },
+  ko: { relief: "지형 (반경 1km)", climate: "기후 (최근 12개월)", drop: "고도차", slope: "경사", facing: "사면 방향", year: "년", rain: "강수량", kinds: { plat: "평탄한 지형", vallonne: "구릉 지형", pentu: "가파른 지형", escarpe: "험준한 지형" }, dirs: { N: "북", NE: "북동", E: "동", SE: "남동", S: "남", SO: "남서", O: "서", NO: "북서" } },
+};
+const monthName = (m, lang) => { try { return new Intl.DateTimeFormat(lang, { month: "long" }).format(new Date(2026, m - 1, 15)); } catch { return String(m); } };
+function reliefLine(r, lang) {
+  const T = TERRAIN[lang] || TERRAIN.fr;
+  return [`${r.altitudeM} m`, `${r.minM}–${r.maxM} m`, `${T.drop} ${r.dropM} m`, `${T.slope} ${r.slopePct} %`, T.kinds[r.kind], r.exposure ? `${T.facing} ${T.dirs[r.exposure]}` : ""].filter(Boolean).join(" · ");
+}
+function climateLine(c, lang) {
+  const T = TERRAIN[lang] || TERRAIN.fr;
+  const range = c.coolestMonth && c.warmestMonth ? ` (${monthName(c.coolestMonth, lang)} ${c.coolestC} °C – ${monthName(c.warmestMonth, lang)} ${c.warmestC} °C)` : "";
+  return `${c.annualMeanC} °C${range}${c.annualRainMm !== null && c.annualRainMm !== undefined ? ` · ${c.annualRainMm} mm ${T.rain} / ${T.year}` : ""}`;
+}
+
 export default function ClientInformationsPage() {
   const { currentLang } = useLanguage();
   const lang = T[currentLang] ? currentLang : "fr";
@@ -185,6 +206,8 @@ export default function ClientInformationsPage() {
                     {p.harvest?.humidityPct !== null && p.harvest?.humidityPct !== undefined && <div className="ci-row"><b>{t.humidity}</b><span dir="ltr">{p.harvest.humidityPct} %</span></div>}
                     {p.harvest?.place && <div className="ci-row"><b>{t.place}</b><span>{p.harvest.place}</span></div>}
                     {p.harvest?.altitude && <div className="ci-row"><b>{t.altitude}</b><span>{p.harvest.altitude}</span></div>}
+                    {p.harvest?.terrain?.relief && <div className="ci-row"><b>{TERRAIN[lang]?.relief || TERRAIN.fr.relief}</b><span>{reliefLine(p.harvest.terrain.relief, lang)}</span></div>}
+                    {p.harvest?.terrain?.climate && <div className="ci-row"><b>{TERRAIN[lang]?.climate || TERRAIN.fr.climate}</b><span>{climateLine(p.harvest.terrain.climate, lang)}</span></div>}
                     {p.references?.length > 0 && <div className="ci-row"><b>{t.references}</b><span className="ci-refs">{p.references.join(", ")}{p.referenceCount > p.references.length ? ` … (${p.referenceCount})` : ""}</span></div>}
                   </div>
                 ))}

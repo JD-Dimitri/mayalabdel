@@ -453,3 +453,62 @@ test("Météo du moment même de la récolte (heure de La Réunion, interpolée 
     globalThis.fetch = real;
   }
 });
+
+test("point de récolte capté : relief 1 km, climat, lieu, récolte et espace client (sans GPS exact)", async () => {
+  const terrain = await import("../../src/lib/gestion/terrain.mjs");
+  // Grille : centre + 4 anneaux × 8 directions = 33 points, dont le plus éloigné à 1 km.
+  const grid = terrain.reliefGrid(-21, 55.5);
+  assert.equal(grid.length, 33);
+  const far = grid.find((p) => p.ring === 1000 && p.dir === "N");
+  assert.ok(Math.abs((far.lat + 21) * 111195 - 1000) < 5, "anneau extérieur à 1 km au nord");
+  // Pente : le terrain descend vers l'est (exposition E).
+  const elev = grid.map((p) => 500 - (p.lon - 55.5) * 100000 * 0.2);
+  const sum = terrain.summarizeRelief(grid, elev);
+  assert.equal(sum.altitudeM, 500);
+  assert.equal(sum.exposure, "E");
+  assert.ok(sum.dropM > 350 && sum.dropM < 450, `dénivelé ${sum.dropM}`);
+  const days = Array.from({ length: 365 }, (_, i) => new Date(Date.UTC(2025, 11, 1) + i * 86400000).toISOString().slice(0, 10));
+  const clim = terrain.summarizeClimate({ time: days, temperature_2m_mean: days.map((d) => (d.slice(5, 7) === "07" ? 15 : 22)), temperature_2m_max: days.map(() => 26), temperature_2m_min: days.map(() => 14), precipitation_sum: days.map((d) => (d.slice(5, 7) === "02" ? 10 : 1)) });
+  assert.equal(clim.coolestMonth, 7);
+  assert.equal(clim.wettestMonth, 2);
+  assert.deepEqual(await terrain.searchPlace("-21,1234 ; 55,5678"), [{ lat: -21.1234, lon: 55.5678, label: "Point GPS -21.1234, 55.5678", gps: true }]);
+
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    const u = String(url); calls.push(u);
+    if (u.includes("/v1/elevation")) {
+      const n = new URL(u).searchParams.get("latitude").split(",").length;
+      return { ok: true, json: async () => ({ elevation: Array.from({ length: n }, (_, i) => 800 + (i % 8) * 10) }) };
+    }
+    if (u.includes("nominatim")) return { ok: true, json: async () => ({ display_name: "Chemin des Ruches, Plaine des Palmistes, La Réunion" }) };
+    if (u.includes("archive-api")) return { ok: true, json: async () => ({ daily: { time: days, temperature_2m_mean: days.map(() => 17), temperature_2m_max: days.map(() => 22), temperature_2m_min: days.map(() => 12), precipitation_sum: days.map(() => 8) } }) };
+    return { ok: true, json: async () => ({ timezone: "Indian/Reunion", current: { time: "2026-12-06T09:00", temperature_2m: 19, relative_humidity_2m: 80, weather_code: 2 } }) };
+  };
+  try {
+    const site = await svc.saveTerrainPoint("real", "test", { lat: -21.13, lon: 55.63, name: "Rucher des Palmistes" });
+    assert.equal(site.altitudeM, 800);
+    assert.equal(site.address, "Chemin des Ruches, Plaine des Palmistes, La Réunion");
+    assert.equal(site.terrain.relief.radiusM, 1000);
+    assert.equal(site.terrain.climate.annualRainMm, 8 * 365);
+    // Relevé météo à ce lieu, rattaché à une récolte : la récolte prend le lieu.
+    const res = await run("createHarvestWithCodes", { year: 2032, number: 1, total: 1, varieties: [{ name: "Tan Rouge", quantity: 1 }] });
+    await svc.recordWeather("real", "test", { siteId: site.id, harvestId: res.harvestId });
+    assert.equal(svc.snapshot("real").harvests.find((h) => h.id === res.harvestId).siteId, site.id);
+    const d = svc.seriesDetail("real", res.series[0].id);
+    await run("grantClientAccess", { instanceIds: [d.instances[0].id] });
+    const r = await svc.verifyProductCode("real", d.instances[0].commercialReference);
+    assert.equal(r.ok, true);
+    const t = r.products[0].harvest.terrain;
+    assert.equal(t.relief.altitudeM, 800);
+    assert.equal(t.climate.annualMeanC, 17);
+    assert.equal(r.products[0].harvest.altitude, "800 m");
+    const json = JSON.stringify(r);
+    assert.equal(json.includes("-21.13") || json.includes("55.63") || json.includes("Chemin des Ruches"), false, "ni GPS exact ni adresse côté client");
+    // Changer le point GPS du lieu efface l'analyse devenue fausse.
+    await run("saveHarvestSite", { id: site.id, name: site.name, lat: -21.2, lon: 55.6 });
+    assert.equal(svc.snapshot("real").harvestSites.find((x) => x.id === site.id).terrain, null);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

@@ -158,6 +158,21 @@ A code stays usable for 6 months after its first use, then shows "Code expired!"
 - The client area keeps the verified code in the browser tab, so switching languages does not require typing it again.
 - Narrative text on every page uses the Quintessence reference size and line height. The documentation page fonts are reduced.
 
+## Point de récolte : captage GPS sur Windy et Google Maps, relief 1 km, climat (06/12)
+- Onglet **Années & récoltes**, panneau « 1. Météo et terrain », section **« 2. Point de récolte : GPS, relief, climat »**.
+- Champ **« Adresse approximative ou point GPS du point de récolte »** : une adresse (recherche OpenStreetMap) ou un point « -21.1234, 55.5678 ». « Ma position » utilise le GPS du téléphone.
+- **Deux cartes synchronisées côte à côte** (l'une sous l'autre sur téléphone) : Windy (météo) et Google Maps (satellite, relief ou plan). Mode **captage GPS** : un clic ou un toucher sur l'une des deux cartes capte le point ; glisser déplace les deux cartes ; molette ou − / + pour zoomer. Les cartes intégrées ne transmettent pas leurs clics : une couche transparente convertit la position du clic en GPS (projection Web Mercator, vérifiée au pixel près). La carte Windy intégrée ne dépasse pas le zoom 11 ; sa conversion utilise son propre zoom. Le « mode navigation libre » rend la main aux cartes.
+- Chaque point s'ajoute au **tableau** : point GPS, adresse approximative, **relief dans un rayon de 1 km** (altitude, minimum, maximum, dénivelé, pente, type de terrain, versant ; 33 altitudes Open-Meteo), **climat des 12 derniers mois** (température moyenne, mois le plus frais et le plus chaud, pluie annuelle, mois le plus arrosé et le plus sec) et **itinéraire à pied** (Google Maps).
+- **« Enregistrer ce point »** le range dans les lieux de récolte, avec son relief et son climat. **« Enregistrer les informations météo et géologiques »** fait de même avec le point capté (case cochée), puis relève la météo à ce point et la rattache à la récolte choisie. La récolte prend alors ce lieu.
+- **Espace client** : chaque récolte faite à ce lieu affiche « Relief (rayon de 1 km) » et « Climat (12 derniers mois) » en 6 langues. Le point GPS exact et l'adresse ne sont **jamais** transmis au client (protection des ruchers).
+- Si le point GPS d'un lieu est modifié à la main, l'ancienne analyse est effacée. Elle est recalculée au prochain relevé.
+- Test : grille de 1 km, exposition, climat, enregistrement du lieu, rattachement à la récolte, absence du GPS exact côté client (21/21).
+
+### Harvest point: GPS capture on Windy and Google Maps, 1 km relief, climate (EN)
+- An address or GPS field, plus two synchronised maps (Windy and Google Maps). A click or tap on either map captures the GPS point through a transparent capture layer (Web Mercator).
+- Each point gives the terrain within a 1 km radius, the climate of the last 12 months, the approximate address and a walking route.
+- Saved points become harvest places. Their relief and climate appear in the client area for every harvest made there, in 6 languages, never with the exact GPS position or the address.
+
 ## Reste à faire (ancienne liste)
 1. Tests `node --test tests/gestion/` (30 cas du cahier des charges).
 2. Routes API `src/app/api/admin/gestion/*` (auth `verifySession`, contrôle d'origine, mot de passe pour les actions destructives) et `/api/eurofins/verify` : essai du code client avant le parcours ficheCode/documentCode existant, limitation de tentatives (`src/lib/rateLimit.js`).
