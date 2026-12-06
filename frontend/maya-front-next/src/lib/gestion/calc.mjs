@@ -100,6 +100,8 @@ export function productionStats(lines, varieties) {
     return {
       varietyId: id,
       code: v.code,
+      scientificName: v.scientificName || "",
+      colorCode: v.colorCode || "",
       name: v.name,
       color: v.color || "#9c9c9c",
       count,

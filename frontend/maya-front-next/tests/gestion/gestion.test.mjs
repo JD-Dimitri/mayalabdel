@@ -144,3 +144,37 @@ test("tableau /gestion : génération d'une récolte entière", async () => {
   await run("generateHarvest", { harvestId: h2.id, items: [{ varietyId: vs[2].id, quantity: 5, unitWeightG: 50 }] });
   await assert.rejects(run("generateHarvest", { harvestId: h2.id, items: [{ varietyId: vs[2].id, quantity: 6 }] }), /définitifs/);
 });
+
+test("assistant récolte : couleurs parlantes et uniques", async () => {
+    const { suggestColor, autoVarietyCode } = await import("../../src/lib/gestion/varietyColors.mjs");
+    assert.equal(suggestColor("Tan Rouge").code, "RG");
+    assert.equal(suggestColor("Cannelle Blanche").code, "BN");
+    assert.equal(suggestColor("Fleur Jaune").code, "JN");
+    assert.equal(suggestColor("Baie Rose").code, "RS");
+    assert.equal(suggestColor("Miel de montagne").code, "MR");
+    assert.equal(suggestColor("Fleur verte", ["rouge", "blanc", "jaune", "rose", "marron"]).code, "VT");
+    const fr = suggestColor("Fleur rouge", ["rouge", "blanc", "jaune", "rose", "marron"]);
+    assert.notEqual(fr.key, "rouge");
+    assert.ok(!["RS", "RG", "BN", "JN", "MR"].includes(fr.code));
+    assert.ok(!["RS", "RG", "BN", "JN", "MR"].includes(suggestColor("Miel du lagon", ["rouge", "blanc", "jaune", "rose", "marron"]).code));
+    assert.equal(autoVarietyCode("Fleur rouge", ["FJ", "TR"]), "FR");
+    assert.notEqual(autoVarietyCode("Fleur jaune bis", ["FJ"]), "FJ");
+  });
+test("assistant récolte : année | n° | nombre -> variétés -> codes (sans année ni récolte dans le code)", async () => {
+    const res = await svc.runAction("demo", "test", "createHarvestWithCodes", {
+      year: 2027, number: 2, total: 100,
+      varieties: [{ name: "Fleur jaune", quantity: 40 }, { name: "Fleur rouge", quantity: 35 }, { name: "Fleur verte", quantity: 25 }],
+    });
+    assert.equal(res.series.length, 3);
+    assert.equal(res.createdVarieties.length, 2);
+    const snap = svc.snapshot("demo");
+    const y = snap.years.find((x) => x.year === 2027);
+    const h = snap.harvests.find((x) => x.yearId === y.id && x.number === 2);
+    const refs = snap.series.filter((s) => s.harvestId === h.id).flatMap((s) => s.references);
+    assert.equal(refs.length, 100);
+    assert.ok(refs.includes("FR001-035/100"));
+    assert.ok(refs.every((r) => !r.includes("2027")));
+    const colors = snap.varieties.filter((v) => v.status === "active").map((v) => v.colorCode);
+    assert.equal(new Set(colors).size, colors.length);
+    await assert.rejects(svc.runAction("demo", "test", "createHarvestWithCodes", { year: 2027, number: 3, total: 10, varieties: [{ name: "Fleur jaune", quantity: 9 }] }), /ne correspond pas/);
+  });

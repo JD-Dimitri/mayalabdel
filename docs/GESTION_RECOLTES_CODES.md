@@ -36,8 +36,15 @@
 
 - 06/12 : bouton « Modifier la récolte » (date, horaires, météo, température, humidité, intitulé ; numéro figé dès qu'il existe des codes définitifs), bouton « Remplacer le PDF » dans Analyses Eurofins (nouvelle version, l'ancienne est conservée), tableau des récoltes lisible sur mobile (blocs empilés, sans défilement horizontal).
 
+## Assistant de saisie et demandes d'Abdel (06/12)
+- **Assistant pas à pas** en haut de l'onglet Récoltes : `Année (liste) | N° de récolte | nombre de produits récoltés | poids` → Valider → nombre de variétés → pour chaque variété : nom (+ nombre de produits, + nom scientifique facultatif) → Valider → « Fin ? o/n » → **codes générés** sous « 2026 | 2e récolte ». Le code reste `TR001-089/345` : l'année et le N° de récolte ne figurent que dans le tableau. Action serveur `createHarvestWithCodes` (une seule transaction : année, récolte, variétés nouvelles et codes).
+- **Variétés nouvelles** : code abrégé automatique (Fleur rouge → FR) et **couleur parlante** automatique (`src/lib/gestion/varietyColors.mjs`) : Tan Rouge = rouge RG, Cannelle Blanche = blanc BN, Fleur Jaune = jaune JN, Baie Rose = rose RS ; « miel de montagne » → terre → marron MR ; un nom sans couleur est « décrit » par thème (forêt → vert, lagon → bleu…). Une couleur déjà prise n'est jamais réattribuée (Fleur rouge → bordeaux BX). La couleur se change dans l'onglet Variétés.
+- **Nom scientifique** affiché sous chaque miel (tableaux, légende, assistant). Démo : Weinmannia tinctoria (Tan Rouge), Hypericum lanceolatum (Fleur Jaune), Schinus terebinthifolius (Baie Rose) ; Cannelle Blanche et données réelles : à renseigner par Abdel.
+- **Récapitulatif par année** (Année 2023 — 3 récoltes…) et **archives** : une année archivée reste consultable (sélecteur « Afficher dans le tableau » ou clic sur la ligne).
+- Tests : 13/13.
+
 ### Harvest form (EN)
-Under each harvest row: harvest details, the "number of products harvested (/xxx)" field, per-variety quantities and a GENERATE button that creates the codes for that year and harvest only. A mismatch between the declared total and the per-variety sum blocks generation. Since 06/12: "Edit harvest" button, "Replace PDF" button (new version, previous kept), mobile-friendly harvest table.
+Under each harvest row: harvest details, the "number of products harvested (/xxx)" field, per-variety quantities and a GENERATE button that creates the codes for that year and harvest only. A mismatch between the declared total and the per-variety sum blocks generation. Since 06/12: "Edit harvest" button, "Replace PDF" button (new version, previous kept), mobile-friendly harvest table. Since 06/12 (pm): step-by-step wizard (year | harvest no. | harvested count → number of varieties → each variety → "Done? y/n" → codes), automatic variety codes and meaningful colours (red RG, white BN, yellow JN, pink RS, brown MR…, never reused), scientific name under each honey, per-year summary and archived years still viewable.
 
 ## Reste à faire (ancienne liste)
 1. Tests `node --test tests/gestion/` (30 cas du cahier des charges).

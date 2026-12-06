@@ -21,6 +21,7 @@ import { join, basename } from "node:path";
 import { withStore, readStore } from "./store.mjs";
 import { durationMinutes, productionStats, harvestTotal, varietyTotal } from "./calc.mjs";
 import { validateTemplate, formatReference, findCollisions } from "./referenceFormat.mjs";
+import { suggestColor, colorByKey, autoVarietyCode, normalizeName, COLORS } from "./varietyColors.mjs";
 import { generateClientCode, hashClientCode, codeHint, sameHash, sanitizeFormat, normalizeClientCode } from "./clientCodes.mjs";
 
 export class GestionError extends Error {
@@ -30,7 +31,6 @@ export class GestionError extends Error {
   }
 }
 
-const DEFAULT_COLORS = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23"];
 const MAX_AUDIT = 5000;
 const MAX_PDF_BYTES = 25 * 1024 * 1024;
 const now = () => new Date().toISOString();
@@ -67,10 +67,6 @@ function timeOrEmpty(value) {
   if (!s) return "";
   if (!/^\d{2}:\d{2}$/.test(s)) throw new GestionError("Horaire attendu au format HH:MM.");
   return s;
-}
-function color(value, fallback) {
-  const s = str(value, 7);
-  return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toLowerCase() : fallback;
 }
 function need(entity, label) {
   if (!entity) throw new GestionError(`${label} introuvable.`, 404);
@@ -187,6 +183,7 @@ function seriesDrift(store, s) {
  */
 export function snapshot(dataset) {
   const store = readStore(dataset);
+  normalizeVarietyColors(store);
   const yearStats = store.years.map((y) => {
     const hs = store.harvests.filter((h) => h.yearId === y.id);
     const hIds = new Set(hs.map((h) => h.id));
@@ -244,6 +241,7 @@ export function snapshot(dataset) {
     clientCodes: store.clientCodes.map(({ codeHash, ...rest }) => ({ ...rest, scopeLabel: scopeLabel(store, rest.scopeType, rest.scopeId) })),
     audit: store.audit.slice(-500).reverse(),
     yearStats,
+    colorPalette: COLORS,
     harvestStats,
   };
 }
@@ -290,22 +288,49 @@ function updateYear(store, actor, p) {
 }
 
 // ── Variétés ──────────────────────────────────────────────────────────────
+/**
+ * Attribue une couleur parlante (rouge RG, blanc BN…) aux variétés qui n'en
+ * ont pas encore, sans doublon. Les miels aux couleurs fixées par Abdel
+ * (Tan Rouge, Cannelle Blanche, Fleur Jaune, Baie Rose) passent en premier.
+ */
+function normalizeVarietyColors(store) {
+  const missing = store.varieties.filter((v) => !colorByKey(v.colorKey));
+  if (!missing.length) return;
+  const presetFirst = [...missing].sort((a, b) => Number(!/^(tan rouge|cannelle blanche|fleur jaune|baie rose)$/.test(normalizeName(a.name))) - Number(!/^(tan rouge|cannelle blanche|fleur jaune|baie rose)$/.test(normalizeName(b.name))));
+  for (const v of presetFirst) applyColor(v, suggestColor(v.name, takenColors(store, v.id)));
+}
+function takenColors(store, exceptId) {
+  return store.varieties.filter((x) => x.id !== exceptId && x.status !== "archived" && colorByKey(x.colorKey)).map((x) => x.colorKey);
+}
+function applyColor(v, c) {
+  v.colorKey = c.key;
+  v.colorCode = c.code;
+  v.color = c.hex;
+}
+function pickColor(store, v, key) {
+  const c = colorByKey(key);
+  if (!c) throw new GestionError("Couleur inconnue.");
+  if (takenColors(store, v?.id).includes(key)) throw new GestionError(`La couleur ${c.label} (${c.code}) est déjà utilisée par une autre variété.`, 409);
+  return c;
+}
 function createVariety(store, actor, p) {
-  const code = str(p.code, 6).toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (code.length < 1) throw new GestionError("Code abrégé requis (lettres/chiffres).");
-  if (store.varieties.some((v) => v.code === code)) throw new GestionError(`Le code ${code} est déjà utilisé.`, 409);
   const name = str(p.name, 120);
   if (!name) throw new GestionError("Nom commercial requis.");
+  if (store.varieties.some((v) => normalizeName(v.name) === normalizeName(name))) throw new GestionError(`La variété « ${name} » existe déjà.`, 409);
+  // Code abrégé : saisi, sinon déduit du nom (Fleur Rouge -> FR).
+  const code = str(p.code, 6).toUpperCase().replace(/[^A-Z0-9]/g, "") || autoVarietyCode(name, store.varieties.map((v) => v.code)) || "";
+  if (code.length < 1) throw new GestionError("Code abrégé requis (lettres/chiffres).");
+  if (store.varieties.some((v) => v.code === code)) throw new GestionError(`Le code ${code} est déjà utilisé.`, 409);
   const v = {
     id: randomUUID(), code, name,
     scientificName: str(p.scientificName, 160), botanicalOrigin: str(p.botanicalOrigin, 200),
     description: str(p.description, 3000), terroir: str(p.terroir, 300),
-    color: color(p.color, DEFAULT_COLORS[store.varieties.length % DEFAULT_COLORS.length]),
     photoUrl: str(p.photoUrl, 300).startsWith("/") ? str(p.photoUrl, 300) : "",
     status: "active", nameHistory: [], createdAt: now(), updatedAt: now(),
   };
+  applyColor(v, p.colorKey ? pickColor(store, null, p.colorKey) : suggestColor(name, takenColors(store, null)));
   store.varieties.push(v);
-  audit(store, actor, "variete.creation", `${code} — ${name}`);
+  audit(store, actor, "variete.creation", `${code} — ${name} (couleur ${v.colorCode})`);
   return v;
 }
 function updateVariety(store, actor, p) {
@@ -330,7 +355,7 @@ function updateVariety(store, actor, p) {
   for (const [k, max] of [["scientificName", 160], ["botanicalOrigin", 200], ["description", 3000], ["terroir", 300]]) {
     if (p[k] !== undefined) v[k] = str(p[k], max);
   }
-  if (p.color !== undefined) v.color = color(p.color, v.color);
+  if (p.colorKey && p.colorKey !== v.colorKey) applyColor(v, pickColor(store, v, p.colorKey));
   if (p.photoUrl !== undefined) v.photoUrl = str(p.photoUrl, 300).startsWith("/") ? str(p.photoUrl, 300) : "";
   if (p.status !== undefined) v.status = p.status === "archived" ? "archived" : "active";
   v.updatedAt = now();
@@ -913,17 +938,18 @@ const COMMUNICATED_TAN_ROUGE = [
   { number: 2, date: "2026-10-18", startTime: "07:10", endTime: "12:50", weather: "Ensoleillé", temperatureC: 34, humidityPct: 83 },
 ];
 const DEMO_VARIETIES = [
-  { code: "TR", name: "Tan Rouge" },
-  { code: "FJ", name: "Fleur Jaune" },
-  { code: "CB", name: "Cannelle Blanche" },
-  { code: "BR", name: "Baie Rose" },
+  // Noms scientifiques de démonstration (Cannelle Blanche : à fournir par Abdel).
+  { code: "TR", name: "Tan Rouge", scientificName: "Weinmannia tinctoria" },
+  { code: "FJ", name: "Fleur Jaune", scientificName: "Hypericum lanceolatum" },
+  { code: "CB", name: "Cannelle Blanche", scientificName: "" },
+  { code: "BR", name: "Baie Rose", scientificName: "Schinus terebinthifolius" },
 ];
 
 function ensureYear(store, actor, year) {
   return store.years.find((y) => y.year === year) || createYear(store, actor, { year });
 }
-function ensureVariety(store, actor, code, name) {
-  return store.varieties.find((v) => v.code === code) || createVariety(store, actor, { code, name });
+function ensureVariety(store, actor, code, name, scientificName = "") {
+  return store.varieties.find((v) => v.code === code) || createVariety(store, actor, { code, name, scientificName });
 }
 
 /**
@@ -935,7 +961,7 @@ function seedDemo(store, actor, _p, dataset) {
   if (dataset !== "demo") throw new GestionError("Le jeu de démonstration ne peut être chargé que dans l'espace démo.", 403);
   if (store.harvests.length) throw new GestionError("L'espace démo contient déjà des données : réinitialisez-le d'abord.", 409);
   const y = ensureYear(store, actor, 2026);
-  const vs = DEMO_VARIETIES.map((v) => ensureVariety(store, actor, v.code, v.name));
+  const vs = DEMO_VARIETIES.map((v) => ensureVariety(store, actor, v.code, v.name, v.scientificName));
   for (const h of COMMUNICATED_TAN_ROUGE) {
     createHarvest(store, actor, { yearId: y.id, ...h, title: `Tan Rouge — récolte ${h.number}`, status: "realisee", observations: "Données communiquées (Tan Rouge uniquement)." });
   }
@@ -963,6 +989,58 @@ function importCommunicatedTanRouge(store, actor) {
   return { created: created.length };
 }
 
+/**
+ * Assistant « Année | N° de récolte | nombre de produits récoltés », puis les
+ * variétés une à une (nom + nombre), puis GÉNÉRER : tout est fait en une
+ * seule transaction (année et récolte créées si besoin, variétés nouvelles
+ * créées avec code et couleur automatiques, codes générés pour CETTE récolte).
+ */
+function createHarvestWithCodes(store, actor, p) {
+  const yearN = intOrNull(p.year, { min: 2000, max: 2100 });
+  if (yearN === null) throw new GestionError("Année requise.");
+  const number = intOrNull(p.number, { min: 1, max: 99 });
+  if (number === null) throw new GestionError("Numéro de récolte requis (1 à 99).");
+  const total = intOrNull(p.total, { min: 1, max: 100000 });
+  if (total === null) throw new GestionError("Nombre de produits récoltés requis.");
+  const unitWeightG = numOrNull(p.unitWeightG ?? 50, { min: 0, max: 100000 }) ?? 50;
+  const list = Array.isArray(p.varieties) ? p.varieties : [];
+  if (!list.length) throw new GestionError("Ajoutez au moins une variété.");
+  if (list.length > 30) throw new GestionError("30 variétés au maximum par récolte.");
+  const seen = new Set();
+  const rows = list.map((r, i) => {
+    const name = str(r.name, 120);
+    if (!name) throw new GestionError(`Variété ${i + 1} : nom requis.`);
+    const key = normalizeName(name);
+    if (seen.has(key)) throw new GestionError(`La variété « ${name} » est saisie deux fois.`);
+    seen.add(key);
+    const quantity = intOrNull(r.quantity, { min: 1, max: 100000 });
+    if (quantity === null) throw new GestionError(`Variété « ${name} » : nombre de produits requis.`);
+    return { name, key, quantity, scientificName: str(r.scientificName, 160) };
+  });
+  const sum = rows.reduce((n, r) => n + r.quantity, 0);
+  if (sum !== total) throw new GestionError(`La somme des variétés (${sum}) ne correspond pas au nombre de produits récoltés (${total}).`);
+  const y = ensureYear(store, actor, yearN);
+  let h = store.harvests.find((x) => x.yearId === y.id && x.number === number);
+  if (h && store.series.some((s) => s.harvestId === h.id && s.status !== "provisoire" && s.status !== "remplacee")) {
+    throw new GestionError(`La ${number === 1 ? "1re" : `${number}e`} récolte ${yearN} a déjà des codes définitifs : utilisez « Gérer les codes » pour une réédition.`, 409);
+  }
+  if (!h) h = createHarvest(store, actor, { yearId: y.id, number });
+  const created = [];
+  const items = rows.map((r) => {
+    let v = store.varieties.find((x) => normalizeName(x.name) === r.key || x.code === r.name.toUpperCase());
+    if (!v) {
+      v = createVariety(store, actor, { name: r.name, scientificName: r.scientificName });
+      created.push({ code: v.code, name: v.name, colorCode: v.colorCode });
+    } else {
+      if (v.status === "archived") v.status = "active";
+      if (r.scientificName && !v.scientificName) v.scientificName = r.scientificName;
+    }
+    return { varietyId: v.id, quantity: r.quantity, unitWeightG };
+  });
+  const res = generateHarvest(store, actor, { harvestId: h.id, items });
+  return { ...res, harvestId: h.id, year: yearN, number, total, createdVarieties: created };
+}
+
 // ── Aiguillage des actions ────────────────────────────────────────────────
 const ACTIONS = {
   createYear, updateYear,
@@ -972,7 +1050,7 @@ const ACTIONS = {
   // count/replaces sont réservés à la réédition interne : jamais pris de l'API.
   generateSeries: (store, actor, p) => generateSeries(store, actor, { ...p, count: undefined, replaces: undefined }),
   deleteProvisionalSeries, closeSeries, reissueSeries, setInstanceStatus, linkSeriesProduct,
-  generateHarvest,
+  generateHarvest, createHarvestWithCodes,
   issueCodes, resetSeriesCodes, deleteSeriesCodes, revokeCode,
   updateDocument, linkDocument, unlinkDocument,
   updateSettings,
@@ -985,5 +1063,8 @@ export const PASSWORD_ACTIONS = new Set(["deleteSeriesCodes", "resetDemo"]);
 export function runAction(dataset, actor, action, payload) {
   const fn = ACTIONS[action];
   if (!fn) return Promise.reject(new GestionError("Action inconnue.", 400));
-  return withStore(dataset, (store) => fn(store, actor, payload || {}, dataset));
+  return withStore(dataset, (store) => {
+    normalizeVarietyColors(store);
+    return fn(store, actor, payload || {}, dataset);
+  });
 }
