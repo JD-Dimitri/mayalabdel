@@ -9,16 +9,21 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { serif, pcmsStyleSheet } from "@/cms/components/ProductForm/formStyles";
 import ProduitsGestion from "./ProduitsGestion";
 import PointCapture, { reliefText, climateText } from "./PointCapture";
+import ClientSpaceAdmin from "./ClientSpaceAdmin";
 import { suggestColor, autoVarietyCode, normalizeName } from "@/lib/gestion/varietyColors.mjs";
 import { CLIENT_LANGS, TRANSLATED_LANGS, emailText } from "@/lib/gestion/i18n.mjs";
 import FlagLanguagePicker from "@/components/ui/FlagLanguagePicker";
 import { productionStats, formatPercent, formatKg, formatDuration, ordinalFr, durationMinutes } from "@/lib/gestion/calc.mjs";
 
 const TABS = [
+  // Ordre de travail (06/12) : 1 données terrestres du jour, 2 description de la
+  // récolte (lien automatique avec la météo de l'année), 3 variétés, 4 analyses.
   ["dashboard", "Tableau de bord"],
-  ["recoltes", "Années & récoltes"],
-  ["varietes", "Variétés"],
-  ["analyses", "Analyses Eurofins"],
+  ["terrain", "1. Données terrestres"],
+  ["recoltes", "2. Descriptions des récoltes"],
+  ["varietes", "3. Variétés de miels"],
+  ["analyses", "4. Analyses Eurofins"],
+  ["espace", "Espace client"],
   // Espace prêt pour la première vraie récolte (06/12) : l'ancien onglet « Produits »
   // (codes fiche, remplacés par le code produit) et l'« Espace démo » sont masqués.
   // Pour les réafficher : remettre ["produits", "Produits"] ici / SHOW_DEMO = true.
@@ -71,6 +76,19 @@ const css = `
   .gm-yearsum td, .gm-yearsum th { cursor:pointer; }
   .gm-weather-help { color:rgba(255,255,255,.8); line-height:1.6; margin:0 0 12px; }
   .gm-weather-row { display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; margin:0 0 12px; }
+  .gm-validate { margin:22px 0 6px; padding-top:16px; border-top:1px solid rgba(217,163,95,.3); }
+  .gm-box { border:1px solid rgba(217,163,95,.28); border-radius:10px; padding:14px; margin:14px 0; }
+  .gm-langtext { margin:10px 0; }
+  .gm-langtext-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin:0 0 6px; }
+  .gm-langtext-tabs { display:flex; flex-wrap:wrap; gap:6px; }
+  .gm-langtext .is-on, .gm-codepick .is-on { background:rgba(217,163,95,.18); border-color:#d9a35f; color:#f4c77c; }
+  .gm-codepick-list { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:6px; max-height:46vh; overflow:auto; }
+  .gm-codepick-list label { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:8px 10px; border:1px solid rgba(217,163,95,.2); border-radius:8px; cursor:pointer; min-height:44px; }
+  .gm-codepick-list small { opacity:.65; width:100%; padding-left:26px; }
+  .gm-space-images { display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:10px; }
+  .gm-space-images figure { margin:0; display:flex; flex-direction:column; gap:6px; }
+  .gm-space-images img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:8px; border:1px solid rgba(217,163,95,.3); }
+  .gm-space-block { border-top:1px solid rgba(217,163,95,.18); padding-top:10px; margin-top:10px; }
   .gm-capture-tools { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0; }
   .gm-capture-tools .is-on { background:rgba(217,163,95,.22); border-color:#d9a35f; color:#f4c77c; }
   .gm-capture-zoom { display:inline-flex; gap:6px; align-items:center; }
@@ -643,6 +661,8 @@ function MailModal({ dataset, items, variety, harvest, documents, onClose, onSen
     setMessage(emailText(l).message(name, items.length > 1, harvest));
   };
   const [markDistributed, setMarkDistributed] = useState(true);
+  const [perRecipient, setPerRecipient] = useState(false);
+  const recipients = to.split(/[\s,;]+/).filter(Boolean);
   const [docIds, setDocIds] = useState(() => new Set());
   const [files, setFiles] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -652,13 +672,17 @@ function MailModal({ dataset, items, variety, harvest, documents, onClose, onSen
     setBusy(true); setError("");
     const fd = new FormData();
     fd.append("dataset", dataset);
-    fd.append("payload", JSON.stringify({ instanceIds: items.map((i) => i.id), to, subject, message, lang, newAccessCode: false, markDistributed, documentIds: [...docIds] }));
+    fd.append("payload", JSON.stringify({ instanceIds: items.map((i) => i.id), to, perRecipient, subject, message, lang, newAccessCode: false, markDistributed, documentIds: [...docIds] }));
     for (const f of files) fd.append("files", f);
     try {
       const res = await fetch("/api/admin/gestion/mail", { method: "POST", body: fd });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) setError(data.error || "Envoi impossible.");
-      else onSent(`E-mail envoyé à ${data.to} (${data.sent} code${data.sent > 1 ? "s" : ""}${data.withAccessCode ? ", accès client ouvert" : ""}${data.lang && data.lang !== "fr" ? `, en ${CLIENT_LANGS.find((l) => l.code === data.lang)?.label}` : ""}).`);
+      else {
+        const ok = (data.results || []).filter((r) => r.ok);
+        const ko = (data.results || []).filter((r) => !r.ok);
+        onSent(`Espace client envoyé à ${ok.length} client${ok.length > 1 ? "s" : ""} : ${ok.map((r) => `${r.to} (${r.codes.join(", ")})`).join(" ; ")}${ko.length ? ` — ÉCHEC pour ${ko.map((r) => r.to).join(", ")}` : ""}${data.lang && data.lang !== "fr" ? `, en ${CLIENT_LANGS.find((l) => l.code === data.lang)?.label}` : ""}. Accès client ouvert.`);
+      }
     } catch { setError("Envoi impossible (réseau)."); }
     setBusy(false);
   };
@@ -677,7 +701,11 @@ function MailModal({ dataset, items, variety, harvest, documents, onClose, onSen
           </div>
           <p className="pcms-hint" style={{ margin: "0 0 12px" }}>{CLIENT_LANGS.find((l) => l.code === lang)?.label} — objet, message, gabarit et lien de l&apos;espace client traduits.</p>
           <div className="pcms-form-grid">
-            <Field label="E-mail du client"><input className="pcms-input" type="email" autoFocus value={to} placeholder="client@exemple.com" onChange={(e) => setTo(e.target.value)} /></Field>
+            <Field label="E-mail du client ou des clients (séparés par une virgule ou un retour à la ligne)"><textarea className="pcms-input" rows={2} autoFocus value={to} placeholder="client@exemple.com, autre.client@exemple.com" onChange={(e) => setTo(e.target.value)} /></Field>
+            {recipients.length > 1 && (
+              <label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={perRecipient} onChange={(e) => setPerRecipient(e.target.checked)} />
+                {perRecipient ? `Un code différent par client, dans l'ordre (${recipients.length} clients, ${items.length} codes choisis)` : `Chacun des ${recipients.length} clients reçoit les ${items.length} code(s) choisi(s)`}</label>
+            )}
             <Field label="Objet"><input className="pcms-input" value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
           </div>
           <Field label="Message"><textarea className="pcms-input" rows={6} dir={lang === "ar" ? "rtl" : "ltr"} value={message} onChange={(e) => setMessage(e.target.value)} /></Field>
@@ -770,6 +798,10 @@ function reunionNow() {
   // « YYYY-MM-DDTHH:MM » à l'heure de La Réunion (UTC+4), quel que soit le fuseau de l'appareil (admin à Paris).
   return new Date(Date.now() + 4 * 3600000).toISOString().slice(0, 16);
 }
+function readingYear(r) {
+  const d = String(r.observedAt || r.takenAt || "");
+  return /^\d{4}/.test(d) ? Number(d.slice(0, 4)) : null;
+}
 function readingSummary(r) {
   return `${fmtReading(r)} — ${r.weather}, ${r.temperatureC} °C, ${r.humidityPct ?? "?"} % HR${r.place ? ` — ${r.place}` : ""}`;
 }
@@ -832,7 +864,7 @@ function WeatherCapture({ snap, dataset, run, onChanged }) {
         if (!coords) gpsNote = " (position du téléphone indisponible : lieu de récolte choisi utilisé)";
       }
       const r = await send(coords, sid);
-      setMsg({ ok: true, text: `Météo enregistrée${gpsNote}${harvestId ? " et rattachée à la récolte" : ""} : ${readingSummary(r)}.` });
+      setMsg({ ok: true, text: `Données météo et géologiques enregistrées (visibles dans le Tableau de bord)${gpsNote}${harvestId ? " et rattachée à la récolte" : ""} : ${readingSummary(r)}.` });
       onChanged();
     } catch (e) {
       setMsg({ ok: false, text: e.message });
@@ -841,7 +873,8 @@ function WeatherCapture({ snap, dataset, run, onChanged }) {
   };
   return (
     <section className="pcms-panel gm-weather" style={serif}>
-      <p className="pcms-panel-title">1. Météo et terrain au moment de la récolte</p>
+      <p className="pcms-panel-title">1. Données terrestres du jour de la récolte</p>
+      <p className="pcms-section-title">A. Données météo</p>
       <p className="gm-weather-help">Le jour de la récolte, <b>sur place et au moment même de la récolte</b>, cliquez (ou touchez sur le téléphone) le bouton <b>« Enregistrer les informations météo »</b>. La météo est relevée en direct (service Open-Meteo) au point GPS du lieu de récolte, puis <b>consignée avec la date et l&apos;heure</b>. Si la récolte a eu lieu plus tôt, indiquez son <b>moment (date et heure, heure de La Réunion)</b> : la météo enregistrée est alors celle de <b>ce moment même</b> (valeurs horaires interpolées à la minute), pas celle du moment du clic. Choisissez la récolte concernée pour y rattacher directement le relevé.</p>
       <div className="gm-weather-row">
         <Field label="Lieu de récolte (point GPS exact)"><select className="pcms-select" value={siteId} disabled={useGps} onChange={(e) => setSiteId(e.target.value)}><option value="">— position par défaut —</option>{sites.map((x) => <option key={x.id} value={x.id}>{x.name}{x.altitudeM !== null && x.altitudeM !== undefined ? ` · ${x.altitudeM} m` : ""}</option>)}</select></Field>
@@ -873,10 +906,15 @@ function WeatherCapture({ snap, dataset, run, onChanged }) {
         </Field>
       </div>
       <p className="pcms-hint">{moment ? `Météo du ${moment.slice(8, 10)}/${moment.slice(5, 7)}/${moment.slice(0, 4)} à ${moment.slice(11, 16)} (heure de La Réunion).` : "Moment : maintenant — à utiliser sur place, pendant la récolte."}</p>
-      <button type="button" className="gm-weather-btn" disabled={busy} onClick={record}>{busy ? "Relevé en cours…" : "Enregistrer les informations météo et géologiques"}</button>
-      {msg && <p className={msg.ok ? "pcms-notice" : "pcms-error"}>{msg.text}</p>}
+      <p className="pcms-section-title" style={{ marginTop: 22 }}>B. Données géologiques des récoltes</p>
       <PointCapture dataset={dataset} initialLat={Number(cLat)} initialLon={Number(cLon)} onActive={onActive} onSaved={(st) => { setSiteId(st.id); setUseGps(false); onChanged(); }} />
-      {!useGps && !siteId && snap.settings.weatherLat === null && <p className="pcms-hint">Ajoutez d&apos;abord le lieu de récolte (adresse et point GPS) dans Paramètres → Lieux de récolte.</p>}
+      <HarvestSites sites={sites} harvests={snap.harvests} run={run} />
+      <ApiarySettings st={snap.settings} run={run} />
+      <div className="gm-validate">
+        <button type="button" className="gm-weather-btn" disabled={busy} onClick={record}>{busy ? "Enregistrement en cours…" : "Valider — enregistrer les données météo et géologiques"}</button>
+        <p className="pcms-hint">Les données validées sont enregistrées et apparaissent dans le <b>Tableau de bord</b> (Données terrestres du jour de la récolte), puis dans l&apos;onglet 2 pour la récolte de l&apos;année concernée.</p>
+        {msg && <p className={msg.ok ? "pcms-notice" : "pcms-error"}>{msg.text}</p>}
+      </div>
       {readings.length > 0 && (
         <div className="gm-scroll" style={{ marginTop: 14 }}>
           <table className="gm-table gm-weather-table">
@@ -916,8 +954,11 @@ function HarvestWizard({ snap, run }) {
   const yearOptions = [];
   for (let y = thisYear + 1; y >= minYear; y -= 1) yearOptions.push(y);
   const [head, setHead] = useState({ year: String(thisYear), number: "", total: "", unitWeightG: "50", siteId: (snap.harvestSites || [])[0]?.id || "" });
-  const [readingId, setReadingId] = useState("");
+  const [readingId, setReadingId] = useState("");   // "" = lien automatique, "none" = sans météo
   const freeReadings = (snap.weatherReadings || []).filter((r) => !r.harvestId);
+  // Lien automatique : le dernier relevé (météo + lieu) de l'année concernée, pas encore rattaché.
+  const autoReading = freeReadings.find((r) => readingYear(r) === Number(head.year)) || null;
+  const linkedId = readingId === "none" ? "" : readingId || autoReading?.id || "";
   const [rows, setRows] = useState([emptyRow()]);
   const [msg, setMsg] = useState("");
   const [done, setDone] = useState(null);
@@ -964,7 +1005,7 @@ function HarvestWizard({ snap, run }) {
     if (declared && declared !== sum) { setMsg(`La somme des variétés (${sum}) ne correspond pas au nombre de bocaux récoltés (${declared}).`); return; }
     if (existingLocked) { setMsg(`La ${label} a déjà des codes définitifs : passez par « Gérer les codes » dans le tableau.`); return; }
     setMsg("");
-    const r = await run("createHarvestWithCodes", { ...head, siteId: head.siteId || undefined, total: sum, weatherReadingId: readingId || undefined, varieties: rows.map((x) => ({ ...x, name: x.name.trim() })) }, `Codes générés : ${label}.`);
+    const r = await run("createHarvestWithCodes", { ...head, siteId: head.siteId || undefined, total: sum, weatherReadingId: linkedId || undefined, varieties: rows.map((x) => ({ ...x, name: x.name.trim() })) }, `Codes générés : ${label}.`);
     if (r) {
       setDone({ ...r, label });
       setHead({ ...head, number: String(Number(head.number) + 1), total: "" });
@@ -975,17 +1016,18 @@ function HarvestWizard({ snap, run }) {
 
   return (
     <section className="pcms-panel gm-wizard" style={serif}>
-      <p className="pcms-panel-title">2. Nouvelle récolte : saisir puis générer les codes</p>
-      <Field label="Météo de la récolte (relevé enregistré sur place)">
+      <p className="pcms-panel-title">2. Description de la récolte : année, ordre, variétés, puis codes</p>
+      <Field label="Données terrestres du jour de la récolte (météo et lieu)">
         <select className="pcms-select" value={readingId} onChange={(e) => setReadingId(e.target.value)}>
-          <option value="">{freeReadings.length ? "— Choisir le relevé pris au moment de la récolte —" : "Aucun relevé disponible : enregistrez d'abord la météo ci-dessus"}</option>
+          <option value="">{autoReading ? `Lien automatique (année ${head.year}) : ${readingSummary(autoReading)}` : `Lien automatique : aucune donnée enregistrée pour ${head.year}`}</option>
           {freeReadings.map((r) => <option key={r.id} value={r.id}>{readingSummary(r)}</option>)}
+          <option value="none">Ne pas rattacher de données terrestres</option>
         </select>
       </Field>
-      {!readingId && freeReadings.length > 0 && <p className="pcms-hint">Recommandé : sans relevé, la météo de cette récolte restera « non renseignée ».</p>}
+      {!linkedId && <p className="pcms-hint">Enregistrez d&apos;abord les données du jour de la récolte dans l&apos;onglet « 1. Données terrestres » : elles se rattachent automatiquement à la récolte de la même année.</p>}
       <div className="pcms-form-grid">
         <Field label="Année"><select className="pcms-select" value={head.year} onChange={(e) => setHead({ ...head, year: e.target.value })}>{yearOptions.map((y) => <option key={y} value={y}>{y}{snap.years.find((x) => x.year === y)?.archived ? " (archivée)" : ""}</option>)}</select></Field>
-        <Field label="Ordre de récolte (N°)"><input className="pcms-input" inputMode="numeric" value={head.number} placeholder="ex. 2" onChange={(e) => setHead({ ...head, number: e.target.value.replace(/\D/g, "") })} /></Field>
+        <Field label={`Ordre de la récolte dans l'année${head.number ? ` : ${ordinalFr(Number(head.number))} récolte` : " (1re, 2e, 3e…)"}`}><input className="pcms-input" inputMode="numeric" value={head.number} placeholder="ex. 2 pour la 2e récolte" onChange={(e) => setHead({ ...head, number: e.target.value.replace(/\D/g, "") })} /></Field>
         <Field label="Nombre de variétés"><input className="pcms-input" type="number" min={1} max={30} value={rows.length} onChange={(e) => setCount(e.target.value)} /></Field>
         <Field label="Nombre total de bocaux récoltés (contrôle, facultatif)"><input className="pcms-input" inputMode="numeric" value={head.total} placeholder={sum ? String(sum) : "ex. 100"} onChange={(e) => setHead({ ...head, total: e.target.value.replace(/\D/g, "") })} /></Field>
         <Field label="Poids unitaire (g)"><input className="pcms-input" inputMode="decimal" value={head.unitWeightG} onChange={(e) => setHead({ ...head, unitWeightG: e.target.value })} /></Field>
@@ -1021,9 +1063,69 @@ function HarvestWizard({ snap, run }) {
   );
 }
 
+// ── Tableau de bord : données terrestres validées (onglet 1) ──
+function TerrestrialData({ snap }) {
+  const readings = snap.weatherReadings || [];
+  const sites = snap.harvestSites || [];
+  const hName = (id) => {
+    const h = snap.harvests.find((x) => x.id === id);
+    const y = h && snap.years.find((x) => x.id === h.yearId);
+    return h ? `${y?.year} · ${ordinalFr(h.number)} récolte` : "";
+  };
+  return (
+    <div style={{ marginTop: 26 }}>
+      <p className="pcms-section-title">Données terrestres du jour de la récolte</p>
+      {!readings.length && !sites.length && <p className="pcms-hint">Aucune donnée validée : onglet « 1. Données terrestres », bouton « Valider ».</p>}
+      {readings.length > 0 && (
+        <>
+          <p className="pcms-hint"><b>Données météo</b></p>
+          <div className="gm-scroll"><table className="gm-table gm-weather-table">
+            <thead><tr><th>Relevé du</th><th>Lieu</th><th>Ciel</th><th>Temp.</th><th>Humidité</th><th>Vent</th><th>Pluie</th><th>Récolte</th></tr></thead>
+            <tbody>{readings.slice(0, 30).map((r) => (
+              <tr key={r.id}>
+                <td data-label="Relevé du">{fmtReading(r)}</td>
+                <td data-label="Lieu">{r.place || "—"}{r.altitudeM !== null && r.altitudeM !== undefined ? ` · ${r.altitudeM} m` : ""}</td>
+                <td data-label="Ciel">{r.weather}</td>
+                <td data-label="Temp.">{r.temperatureC} °C</td>
+                <td data-label="Humidité">{r.humidityPct ?? "—"} %</td>
+                <td data-label="Vent">{r.windKmh ?? "—"} km/h</td>
+                <td data-label="Pluie">{r.precipitationMm ?? "—"} mm</td>
+                <td data-label="Récolte">{r.harvestId ? hName(r.harvestId) : "non rattaché"}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        </>
+      )}
+      {sites.length > 0 && (
+        <>
+          <p className="pcms-hint" style={{ marginTop: 14 }}><b>Données géologiques des lieux de récolte</b></p>
+          <div className="gm-scroll"><table className="gm-table gm-weather-table">
+            <thead><tr><th>Lieu</th><th>Point GPS</th><th>Relief (rayon 1 km)</th><th>Climat (12 mois)</th><th>Récoltes</th></tr></thead>
+            <tbody>{sites.map((x) => (
+              <tr key={x.id}>
+                <td data-label="Lieu">{x.name}{x.address ? <div className="pcms-hint">{x.address}</div> : null}</td>
+                <td data-label="Point GPS" dir="ltr">{x.lat}, {x.lon}{x.altitudeM !== null && x.altitudeM !== undefined ? ` · ${x.altitudeM} m` : ""}</td>
+                <td data-label="Relief (rayon 1 km)">{reliefText(x.terrain?.relief)}</td>
+                <td data-label="Climat (12 mois)">{climateText(x.terrain?.climate)}</td>
+                <td data-label="Récoltes">{snap.harvests.filter((h) => h.siteId === x.id).map((h) => hName(h.id)).join(", ") || "—"}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        </>
+      )}
+    </div>
+  );
+}
+
 // ── Écran principal ───────────────────────────────────────────────────────
 export default function GestionModule() {
-  const [tab, setTab] = useState("recoltes");
+  // « ?onglet=espace » ouvre directement un onglet (lien « Modifier l'espace » de l'espace client).
+  const [tab, setTab] = useState(() => {
+    if (typeof window === "undefined") return "terrain";
+    const t = new URLSearchParams(window.location.search).get("onglet");
+    return TABS.some(([id]) => id === t) ? t : "terrain";
+  });
+  const [spaceMail, setSpaceMail] = useState(null);
   const [dataset, setDataset] = useState("real");
   const [snap, setSnap] = useState(null);
   const [error, setError] = useState("");
@@ -1057,6 +1159,32 @@ export default function GestionModule() {
   const [hF, setHF, bindH] = useForm({ yearId: "", number: "", date: "", startTime: "", endTime: "", weather: "", temperatureC: "", humidityPct: "", title: "" });
   const [lF, , bindL] = useForm({ harvestId: "", varietyId: "", productType: "Bocal", quantity: "", unitWeightG: "50" });
   const [vF, setVF, bindV] = useForm({ code: "", name: "", scientificName: "", colorKey: "", description: "", terroir: "" });
+  const [vBusy, setVBusy] = useState(false);
+  // Fiche enregistrée en français, puis traduite automatiquement (5 langues).
+  // Une traduction n'est refaite que si le texte français a changé ou manque.
+  async function saveVariety() {
+    setVBusy(true);
+    const prev = vF.id ? snap.varieties.find((x) => x.id === vF.id) : null;
+    const tr = JSON.parse(JSON.stringify(prev?.translations || {}));
+    let failed = 0;
+    for (const field of ["description", "terroir"]) {
+      const fr = String(vF[field] || "").trim();
+      const changed = !prev || String(prev[field] || "").trim() !== fr;
+      for (const l of TRANSLATED_LANGS) {
+        tr[l] = tr[l] || {};
+        if (!fr) { tr[l][field] = ""; continue; }
+        if (!changed && tr[l][field]) continue;
+        try {
+          const res = await fetch("/api/admin/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: fr, targetLang: l }) });
+          const d = await res.json().catch(() => ({}));
+          if (res.ok && d.translatedText) tr[l][field] = d.translatedText; else { tr[l][field] = ""; failed++; }
+        } catch { tr[l][field] = ""; failed++; }
+      }
+    }
+    const r = await run(vF.id ? "updateVariety" : "createVariety", { ...vF, translations: tr }, failed ? `Variété enregistrée. ${failed} traduction(s) indisponible(s) pour le moment : le français est affiché à la place ; réenregistrez plus tard pour compléter.` : "Variété enregistrée et traduite automatiquement en 5 langues.");
+    if (r) setVF({ code: "", name: "", scientificName: "", colorKey: "", description: "", terroir: "", translations: {} });
+    setVBusy(false);
+  }
   const [dF, , bindD] = useForm({ title: "", analysisRef: "", analysisDate: "", laboratory: "Eurofins" });
   const [linkF, , bindLink] = useForm({ documentId: "", target: "" });
 
@@ -1119,12 +1247,13 @@ export default function GestionModule() {
             <a className="pcms-btn" href={`/api/admin/gestion/export?dataset=${dataset}&type=recoltes`}>Exporter les récoltes (CSV)</a>
           </div>
           <p className="pcms-hint">Quantité conditionnée = bocaux × poids unitaire ; elle se distingue de la quantité brute récoltée (fiche récolte).</p>
+          <TerrestrialData snap={snap} />
         </section>
       )}
 
+      {tab === "terrain" && <WeatherCapture snap={snap} dataset={dataset} run={run} onChanged={reload} />}
       {tab === "recoltes" && (
         <>
-          <WeatherCapture snap={snap} dataset={dataset} run={run} onChanged={reload} />
           <HarvestWizard snap={snap} run={run} />
           <section className="pcms-panel" style={serif}>
             <p className="pcms-panel-title">Récapitulatif par année</p>
@@ -1246,7 +1375,7 @@ export default function GestionModule() {
 
       {tab === "varietes" && (
         <section className="pcms-panel" style={serif}>
-          <p className="pcms-panel-title">Variétés</p>
+          <p className="pcms-panel-title">3. Variétés de miels</p>
           <div className="gm-scroll"><table className="gm-table"><thead><tr><th>Code</th><th>Nom</th><th>Nom scientifique</th><th>Images</th><th>Statut</th><th /></tr></thead><tbody>
             {snap.varieties.map((v) => (
               <tr key={v.id}><td><span className="gm-sw" style={{ background: v.color }} />{v.code}{v.colorCode && <span className="gm-cc">{v.colorCode}</span>}{v.used && <span className="pcms-hint"> (figé)</span>}</td><td>{v.name}{v.nameHistory?.length > 0 && <div className="pcms-hint">anciens noms : {v.nameHistory.map((n) => n.name).join(", ")}</div>}</td><td><i>{v.scientificName}</i></td><td><VarietyImages dataset={dataset} v={v} run={run} onChanged={reload} setError={setError} /></td><td>{v.status === "active" ? "active" : "archivée"}</td>
@@ -1263,30 +1392,18 @@ export default function GestionModule() {
             <Field label="Description (affichée au client)"><input {...bindV("description")} /></Field>
             <Field label="Couleur (vide = automatique selon le nom)"><select {...bindV("colorKey")} className="pcms-select"><option value="">Automatique</option>{(snap.colorPalette || []).map((c) => { const owner = snap.varieties.find((x) => x.colorKey === c.key && x.id !== vF.id && x.status !== "archived"); return <option key={c.key} value={c.key} disabled={!!owner}>{c.label} ({c.code}){owner ? ` — prise par ${owner.name}` : ""}</option>; })}</select></Field>
           </div>
-          <details className="gm-tr">
-            <summary>Traductions pour le client (espace client et e-mails) — {TRANSLATED_LANGS.filter((l) => vF.translations?.[l]?.description || vF.translations?.[l]?.terroir).length}/5 langue(s)</summary>
-            <p className="pcms-hint">Le français ci-dessus reste la référence ; une langue laissée vide affiche le texte français. Le nom du miel et le nom scientifique ne se traduisent pas.</p>
-            {TRANSLATED_LANGS.map((l) => {
-              const info = CLIENT_LANGS.find((x) => x.code === l);
-              const cur = vF.translations?.[l] || {};
-              const setTr = (field, value) => setVF((o) => ({ ...o, translations: { ...(o.translations || {}), [l]: { ...((o.translations || {})[l] || {}), [field]: value } } }));
-              return (
-                <div key={l} className="gm-tr-row" dir={info.dir}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <span className="gm-flag is-on" style={{ cursor: "default" }}><img src={info.flag} alt={info.label} /></span>
-                  <Field label={`Terroir — ${info.label}`}><input className="pcms-input" value={cur.terroir || ""} onChange={(e) => setTr("terroir", e.target.value)} /></Field>
-                  <Field label={`Description — ${info.label}`}><textarea className="pcms-input" rows={2} value={cur.description || ""} onChange={(e) => setTr("description", e.target.value)} /></Field>
-                </div>
-              );
-            })}
-          </details>
-          <button type="button" className="pcms-btn pcms-btn-primary" onClick={() => run(vF.id ? "updateVariety" : "createVariety", vF, "Variété enregistrée.").then((r) => r && setVF({ code: "", name: "", scientificName: "", colorKey: "", description: "", terroir: "", translations: {} }))}>Enregistrer</button>
+          <p className="pcms-hint">Saisissez la fiche en français : à l&apos;enregistrement, elle est traduite automatiquement dans les 5 autres langues de l&apos;espace client et des e-mails (anglais, arabe, chinois, japonais, coréen). Le nom du miel et le nom scientifique ne se traduisent pas.</p>
+          <button type="button" className="pcms-btn pcms-btn-primary" disabled={vBusy} onClick={saveVariety}>{vBusy ? "Enregistrement et traduction…" : "Enregistrer"}</button>
         </section>
       )}
 
+      {tab === "espace" && (
+        <ClientSpaceAdmin snap={snap} dataset={dataset} run={run} openMail={(items, detail) => setSpaceMail({ items, detail })} />
+      )}
+      {spaceMail && <MailModal dataset={dataset} items={spaceMail.items} variety={spaceMail.detail?.variety} harvest={spaceMail.detail?.harvest} documents={snap.documents} onClose={() => setSpaceMail(null)} onSent={async (m) => { setSpaceMail(null); setNotice(m); await reload(); }} />}
       {tab === "analyses" && (
         <section className="pcms-panel" style={serif}>
-          <p className="pcms-panel-title">Analyses Eurofins (stockage privé)</p>
+          <p className="pcms-panel-title">4. Analyses Eurofins (PDF, stockage privé)</p>
           <div className="pcms-form-grid">
             <Field label="Nom du document"><input {...bindD("title")} /></Field>
             <Field label="Référence d'analyse"><input {...bindD("analysisRef")} /></Field>
@@ -1432,8 +1549,7 @@ function Settings({ snap, run, dataset }) {
       <button type="button" className="pcms-btn" onClick={() => run("updateSettings", { clientCodeFormat: fmt }, "Format du code client enregistré.")}>Enregistrer</button>
       <p className="pcms-section-title" style={{ marginTop: 24 }}>PDF côté client (décision 8)</p>
       <label className="pcms-checkbox-label"><input type="checkbox" checked={st.allowDownload} onChange={(e) => run("updateSettings", { allowDownload: e.target.checked })} /> Autoriser le téléchargement (sinon consultation seule)</label>
-      <HarvestSites sites={snap.harvestSites || []} harvests={snap.harvests} run={run} />
-      <ApiarySettings st={st} run={run} />
+      <p className="pcms-hint" style={{ marginTop: 16 }}>Lieux de récolte et position par défaut : onglet « 1. Données terrestres », partie B. Données géologiques des récoltes.</p>
       {dataset === "demo" && <p className="pcms-hint" style={{ marginTop: 16 }}>Espace démo : réinitialisation possible via « Historique » après validation du mot de passe (action protégée).</p>}
     </section>
   );

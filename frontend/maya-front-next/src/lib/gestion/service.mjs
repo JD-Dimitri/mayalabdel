@@ -245,6 +245,7 @@ export function snapshot(dataset) {
     colorPalette: COLORS,
     weatherReadings: (store.weatherReadings || []).slice(0, 200),
     harvestSites: store.harvestSites || [],
+    clientSpace: spaceOf(store),
     harvestStats,
   };
 }
@@ -1062,6 +1063,63 @@ function cleanTranslations(t) {
   return out;
 }
 
+// ── Espace client modifiable (06/12) ──────────────────────────────────────
+// « Modifier l'espace » : message d'accueil (6 langues), images et blocs
+// d'informations supplémentaires (pour tous les clients ou pour une récolte).
+// Toute modification passe l'espace à « À envoyer » ; l'envoi aux clients
+// (codes + lien) le passe à « Envoyé ».
+export const SPACE_IMAGE_TARGET = "espace-client";
+const SPACE_LANGS = ["fr", "en", "ar", "zh", "ja", "ko"];
+function spaceOf(store, create = false) {
+  const empty = { status: "brouillon", welcome: {}, images: [], blocks: [], updatedAt: null, sentAt: null, sentCount: 0 };
+  if (!store.clientSpace || typeof store.clientSpace !== "object") { if (!create) return empty; store.clientSpace = empty; }
+  const sp = store.clientSpace;
+  sp.welcome = sp.welcome && typeof sp.welcome === "object" ? sp.welcome : {};
+  sp.images = Array.isArray(sp.images) ? sp.images : [];
+  sp.blocks = Array.isArray(sp.blocks) ? sp.blocks : [];
+  return sp;
+}
+function markSpaceToSend(sp) { sp.status = "a-envoyer"; sp.updatedAt = now(); }
+const langText = (o, max) => Object.fromEntries(SPACE_LANGS.map((l) => [l, str(o?.[l], max)]).filter(([, v]) => v));
+function saveClientSpace(store, actor, p) {
+  const sp = spaceOf(store, true);
+  if (p.welcome !== undefined) sp.welcome = langText(p.welcome, 3000);
+  if (p.blocks !== undefined) {
+    const list = Array.isArray(p.blocks) ? p.blocks.slice(0, 30) : [];
+    sp.blocks = list.map((b) => ({
+      id: typeof b.id === "string" && /^[0-9a-f-]{36}$/.test(b.id) ? b.id : randomUUID(),
+      harvestId: b.harvestId && find(store.harvests, b.harvestId) ? b.harvestId : null,
+      title: langText(b.title, 160), text: langText(b.text, 4000),
+    })).filter((b) => b.title.fr || b.text.fr);
+  }
+  if (p.imageAlts && typeof p.imageAlts === "object") for (const img of sp.images) if (p.imageAlts[img.id] !== undefined) img.alt = str(p.imageAlts[img.id], 160) || img.alt;
+  markSpaceToSend(sp);
+  audit(store, actor, "espace-client.modification", `${sp.blocks.length} bloc(s), ${sp.images.length} image(s)`);
+  return sp;
+}
+function removeSpaceImage(store, actor, p) {
+  const sp = spaceOf(store, true);
+  const img = sp.images.find((x) => x.id === p.imageId);
+  if (!img) throw new GestionError("Image introuvable.", 404);
+  sp.images = sp.images.filter((x) => x.id !== img.id);
+  try { unlinkSync(join(imagesDir(), img.file)); } catch { /* déjà absent */ }
+  markSpaceToSend(sp);
+  audit(store, actor, "espace-client.image-suppression", img.alt);
+  return { ok: true };
+}
+function markClientSpaceSent(store, actor, p) {
+  const sp = spaceOf(store, true);
+  sp.status = "envoye"; sp.sentAt = now(); sp.sentCount = (sp.sentCount || 0) + (Number(p.count) || 0);
+  audit(store, actor, "espace-client.envoi", `${Number(p.count) || 0} destinataire(s)`);
+  return sp;
+}
+/** Contenu de l'espace visible par un client : accueil, images, blocs « tous » et ceux de SES récoltes. */
+function publicSpace(store, harvestIds) {
+  const sp = spaceOf(store);
+  const blocks = sp.blocks.filter((b) => !b.harvestId || harvestIds.has(b.harvestId)).map(({ title, text }) => ({ title, text }));
+  if (!Object.keys(sp.welcome).length && !sp.images.length && !blocks.length) return null;
+  return { welcome: sp.welcome, images: sp.images.map((x) => ({ file: x.file, alt: x.alt })), blocks };
+}
 const siteOf = (store, h) => (h?.siteId && (store.harvestSites || []).find((x) => x.id === h.siteId)) || null;
 /** Relief et climat du lieu, sans point GPS ni adresse (protection des ruchers). */
 function publicTerrain(site) {
@@ -1115,6 +1173,7 @@ function clientPayload(store, scopeType, scopeId) {
   const docs = documentsForScope(store, scopeType, scopeId);
   return {
     ok: true,
+    space: publicSpace(store, new Set(paths.map((x) => x.harvestId).filter(Boolean))),
     products: grouped.map(({ key, reference, ...rest }) => ({
       ...rest,
       referenceCount: rest.references.length,
@@ -1220,6 +1279,15 @@ export async function addVarietyImage(dataset, actor, varietyId, buffer, alt = "
   writeFileSync(join(imagesDir(), file), buffer);
   try {
     return await withStore(dataset, (store) => {
+      if (varietyId === SPACE_IMAGE_TARGET) {
+        const sp = spaceOf(store, true);
+        if (sp.images.length >= 12) throw new GestionError("12 images maximum dans l'espace client.");
+        const img = { id: randomUUID(), file, alt: str(alt, 160) || "Maya l'abdel", createdAt: now() };
+        sp.images.push(img);
+        markSpaceToSend(sp);
+        audit(store, actor, "espace-client.image-ajout", img.alt);
+        return img;
+      }
       const v = need(find(store.varieties, varietyId), "Variété");
       v.images = Array.isArray(v.images) ? v.images : [];
       if (v.images.length >= 12) throw new GestionError("12 images maximum par miel.");
@@ -1246,7 +1314,7 @@ function removeVarietyImage(store, actor, p) {
 export function readVarietyImage(dataset, file) {
   if (!IMAGE_RE.test(String(file))) throw new GestionError("Image introuvable.", 404);
   const store = readStore(dataset);
-  if (!store.varieties.some((v) => (v.images || []).some((x) => x.file === file))) throw new GestionError("Image introuvable.", 404);
+  if (!store.varieties.some((v) => (v.images || []).some((x) => x.file === file)) && !(store.clientSpace?.images || []).some((x) => x.file === file)) throw new GestionError("Image introuvable.", 404);
   const path = join(imagesDir(), file);
   if (!existsSync(path)) throw new GestionError("Image introuvable.", 404);
   return { buffer: readFileSync(path), type: IMAGE_MIME[file.split(".").pop()] };
@@ -1712,6 +1780,7 @@ const ACTIONS = {
   deleteProvisionalSeries, closeSeries, reissueSeries, setInstanceStatus, linkSeriesProduct,
   generateHarvest, createHarvestWithCodes,
   updateInstance, deleteInstances, mailPrepare, mailFinalize, removeVarietyImage, grantClientAccess, reactivateCodes, saveHarvestSite, deleteHarvestSite, attachWeather, deleteWeatherReading,
+  saveClientSpace, removeSpaceImage, markClientSpaceSent,
   issueCodes, resetSeriesCodes, deleteSeriesCodes, revokeCode,
   updateDocument, linkDocument, unlinkDocument,
   updateSettings,
@@ -1721,7 +1790,7 @@ export const ACTION_NAMES = Object.keys(ACTIONS);
 /** Actions qui exigent en plus la vérification du mot de passe administrateur. */
 export const PASSWORD_ACTIONS = new Set(["deleteSeriesCodes", "resetDemo"]);
 /** Actions réservées à la route d'envoi d'e-mails (refusées par la route générique). */
-export const INTERNAL_ACTIONS = new Set(["mailPrepare", "mailFinalize"]);
+export const INTERNAL_ACTIONS = new Set(["mailPrepare", "mailFinalize", "markClientSpaceSent"]);
 
 export function runAction(dataset, actor, action, payload) {
   const fn = ACTIONS[action];

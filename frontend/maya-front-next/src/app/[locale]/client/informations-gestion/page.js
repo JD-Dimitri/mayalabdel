@@ -7,6 +7,7 @@
 // effacé de la barre d'adresse dès la lecture.
 
 import { useCallback, useEffect, useState } from "react";
+import NextLink from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
 import UsedCodeNotice from "@/components/UsedCodeNotice";
 import LanguageSwitcher from "@/components/layout/LanguageSwitcher";
@@ -63,6 +64,14 @@ export default function ClientInformationsPage() {
   const [data, setData] = useState(null);
 
   const [choices, setChoices] = useState(null); // { code, list } si le code existe dans plusieurs récoltes
+  // Administrateur connecté : bouton « Modifier l'espace » vers /admin/gestion (onglet Espace client).
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetch("/api/admin/gestion/session", { cache: "no-store" }).then((r) => r.json()).then((d) => { if (live && d?.admin) setAdmin(true); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+  const tr = (o) => (o && (o[lang] || o.fr)) || "";
 
   const check = useCallback(async (value, choice = null) => {
     if (!value.trim()) return;
@@ -137,6 +146,11 @@ export default function ClientInformationsPage() {
         .ci-btn:disabled { opacity:.5; cursor:default; }
         .ci-msg { text-align:center; margin-top:18px; color:rgba(217,130,95,.9); }
         .ci-honey { border:1px solid rgba(217,163,95,.25); padding:22px; margin:0 0 26px; }
+        .ci-welcome { text-align:center; font-style:italic; }
+        .ci-block { margin:14px 0 0; }
+        .ci-block-title { color:#d9a35f; font-weight:400; letter-spacing:.12em; text-transform:uppercase; font-size:clamp(13px, 3vw, 15px); margin:0 0 6px; }
+        .ci-admin-edit { display:table; margin:0 auto 22px; border:1px solid #d9a35f; border-radius:999px; padding:10px 16px; background:rgba(0,0,0,.85); color:#f4c77c; font-style:italic; text-decoration:none; min-height:44px; line-height:24px; }
+        .ci-space .ci-gallery img { aspect-ratio:auto; object-fit:contain; max-height:60vh; background:#000; }
         .ci-gallery { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; margin:0 0 16px; }
         .ci-gallery img { width:100%; aspect-ratio:1/1; object-fit:cover; border:1px solid rgba(217,163,95,.3); display:block; }
         .ci-name { font-size:26px; margin:0; display:flex; align-items:center; gap:10px; }
@@ -182,8 +196,26 @@ export default function ClientInformationsPage() {
           </>
         )}
 
+        {admin && <NextLink className="ci-admin-edit" href="/admin/gestion?onglet=espace">Modifier l&apos;espace (administration)</NextLink>}
         {status === "ok" && data && (
           <>
+            {data.space && (tr(data.space.welcome) || data.space.images?.length > 0 || data.space.blocks?.length > 0) && (
+              <section className="ci-honey ci-space">
+                {tr(data.space.welcome) && <p className="ci-desc ci-welcome" dir="auto">{tr(data.space.welcome)}</p>}
+                {data.space.images?.length > 0 && (
+                  <div className="ci-gallery">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {data.space.images.map((img, k) => <img key={k} src={img.url} alt={img.alt} loading="lazy" />)}
+                  </div>
+                )}
+                {data.space.blocks?.map((b, k) => (
+                  <div key={k} className="ci-block">
+                    {tr(b.title) && <h2 className="ci-block-title" dir="auto">{tr(b.title)}</h2>}
+                    {tr(b.text) && <p className="ci-desc" dir="auto">{tr(b.text)}</p>}
+                  </div>
+                ))}
+              </section>
+            )}
             {honeys.map((h, i) => (
               <section key={i} className="ci-honey">
                 {h.images?.length > 0 && (

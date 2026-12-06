@@ -70,9 +70,15 @@ export async function POST(request) {
   const dataset = datasetOf(form.get("dataset"));
   let p;
   try { p = JSON.parse(String(form.get("payload") || "{}")); } catch { return NextResponse.json({ error: "Requête invalide" }, { status: 400 }); }
+  // Un ou plusieurs destinataires (20 au plus). « perRecipient » : un code
+  // différent par client, dans l'ordre ; sinon chacun reçoit les codes choisis.
   const { valid, invalid } = parseRecipients(String(p.to || ""));
-  if (invalid.length || valid.length !== 1) return NextResponse.json({ error: "Saisissez une seule adresse e-mail valide." }, { status: 422 });
-  const to = valid[0];
+  if (invalid.length) return NextResponse.json({ error: `Adresse(s) invalide(s) : ${invalid.slice(0, 5).join(", ")}` }, { status: 422 });
+  if (!valid.length) return NextResponse.json({ error: "Saisissez au moins une adresse e-mail valide." }, { status: 422 });
+  if (valid.length > 20) return NextResponse.json({ error: "20 destinataires au maximum par envoi." }, { status: 422 });
+  const ids = Array.isArray(p.instanceIds) ? p.instanceIds.map(String) : [];
+  const perRecipient = Boolean(p.perRecipient) && valid.length > 1;
+  if (perRecipient && ids.length < valid.length) return NextResponse.json({ error: `Un code par client : choisissez au moins ${valid.length} codes.` }, { status: 422 });
   const lang = langOf(p.lang);
   const subject = String(p.subject || "").trim().slice(0, 200) || emailText(lang).defaultSubject;
   const message = String(p.message || "").slice(0, 5000);
@@ -98,25 +104,34 @@ export async function POST(request) {
   }
   if (size > MAX_ATTACH) return NextResponse.json({ error: "Pièces jointes trop lourdes (15 Mo au total)." }, { status: 422 });
 
-  let prepared;
-  try {
-    prepared = await runAction(dataset, "maya-admin", "mailPrepare", { instanceIds: p.instanceIds, newAccessCode: false });
-  } catch (error) {
-    const status = error instanceof GestionError ? error.status : 500;
-    return NextResponse.json({ error: error instanceof GestionError ? error.message : "Erreur interne." }, { status });
-  }
   const origin = mailOrigin(request);
-  const items = prepared.items;
   const e = emailText(lang);
   const sep = lang === "fr" ? " : " : ": ";
-  const text = `${message}\n\n${items.map((it) => e.line(it.varietyName, it.year, it.harvestNumber, it.reference)).join("\n")}\n\n${e.space}${sep}${clientLink(origin, items, lang)}`;
-  try {
-    await transporter().sendMail({ from: `"Maya l'abdel®" <${process.env.SMTP_USER}>`, to, subject, html: html({ message, items, origin, lang }), text, attachments });
-  } catch (error) {
-    console.error("[gestion-mail] échec d'envoi :", error?.code || error?.message);
-    await runAction(dataset, "maya-admin", "mailFinalize", { items, ok: false, to, error: String(error?.code || "échec SMTP") }).catch(() => {});
-    return NextResponse.json({ error: "L’e-mail n’a pas pu être envoyé. Aucun code n’a été modifié." }, { status: 502 });
+  const results = [];
+  for (let k = 0; k < valid.length; k++) {
+    const to = valid[k];
+    const instanceIds = perRecipient ? [ids[k]] : ids;
+    let prepared;
+    try {
+      prepared = await runAction(dataset, "maya-admin", "mailPrepare", { instanceIds, newAccessCode: false });
+    } catch (error) {
+      const status = error instanceof GestionError ? error.status : 500;
+      return NextResponse.json({ error: error instanceof GestionError ? error.message : "Erreur interne.", results }, { status });
+    }
+    const items = prepared.items;
+    const text = `${message}\n\n${items.map((it) => e.line(it.varietyName, it.year, it.harvestNumber, it.reference)).join("\n")}\n\n${e.space}${sep}${clientLink(origin, items, lang)}`;
+    try {
+      await transporter().sendMail({ from: `"Maya l'abdel®" <${process.env.SMTP_USER}>`, to, subject, html: html({ message, items, origin, lang }), text, attachments });
+      await runAction(dataset, "maya-admin", "mailFinalize", { items, ok: true, to, markDistributed: Boolean(p.markDistributed) });
+      results.push({ to, ok: true, codes: items.map((it) => it.reference) });
+    } catch (error) {
+      console.error("[gestion-mail] échec d'envoi :", error?.code || error?.message);
+      await runAction(dataset, "maya-admin", "mailFinalize", { items, ok: false, to, error: String(error?.code || "échec SMTP") }).catch(() => {});
+      results.push({ to, ok: false });
+    }
   }
-  await runAction(dataset, "maya-admin", "mailFinalize", { items, ok: true, to, markDistributed: Boolean(p.markDistributed) });
-  return NextResponse.json({ ok: true, sent: items.length, to, withAccessCode: true, lang });
+  const sent = results.filter((r) => r.ok).length;
+  if (sent) await runAction(dataset, "maya-admin", "markClientSpaceSent", { count: sent }).catch(() => {});
+  if (!sent) return NextResponse.json({ error: "L’e-mail n’a pas pu être envoyé. Aucun code n’a été modifié.", results }, { status: 502 });
+  return NextResponse.json({ ok: true, sent, failed: results.length - sent, results, to: valid.join(", "), withAccessCode: true, lang });
 }

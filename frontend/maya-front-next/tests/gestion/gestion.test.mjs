@@ -512,3 +512,34 @@ test("point de récolte capté : relief 1 km, climat, lieu, récolte et espace c
     globalThis.fetch = realFetch;
   }
 });
+
+test("espace client modifiable : accueil 6 langues, blocs par récolte, statut À envoyer puis Envoyé", async () => {
+  const a = await run("createHarvestWithCodes", { year: 2033, number: 1, total: 1, varieties: [{ name: "Tan Rouge", quantity: 1 }] });
+  const b = await run("createHarvestWithCodes", { year: 2033, number: 2, total: 1, varieties: [{ name: "Tan Rouge", quantity: 1 }] });
+  const sp = await run("saveClientSpace", {
+    welcome: { fr: "Bienvenue", en: "Welcome", xx: "ignoré" },
+    blocks: [
+      { title: { fr: "Pour tous" }, text: { fr: "Texte commun" } },
+      { harvestId: b.harvestId, title: { fr: "Récolte 2" }, text: { fr: "Réservé à la récolte 2" } },
+      { title: {}, text: {} },
+    ],
+  });
+  assert.equal(sp.status, "a-envoyer");
+  assert.deepEqual(sp.welcome, { fr: "Bienvenue", en: "Welcome" });
+  assert.equal(sp.blocks.length, 2, "bloc vide ignoré");
+  assert.equal(svc.snapshot("real").clientSpace.status, "a-envoyer");
+  const open = async (res) => {
+    const d = svc.seriesDetail("real", res.series[0].id);
+    await run("grantClientAccess", { instanceIds: [d.instances[0].id] });
+    // Même code produit possible dans plusieurs récoltes : choix explicite de la récolte.
+    return svc.verifyProductCode("real", d.instances[0].commercialReference, d.instances[0].id);
+  };
+  const ra = await open(a), rb = await open(b);
+  assert.equal(ra.space.welcome.en, "Welcome");
+  assert.deepEqual(ra.space.blocks.map((x) => x.title.fr), ["Pour tous"], "le bloc de la récolte 2 n'apparaît pas à la récolte 1");
+  assert.deepEqual(rb.space.blocks.map((x) => x.title.fr), ["Pour tous", "Récolte 2"]);
+  assert.ok(svc.INTERNAL_ACTIONS.has("markClientSpaceSent"), "réservée à la route d'envoi");
+  const sent = await run("markClientSpaceSent", { count: 2 });
+  assert.equal(sent.status, "envoye");
+  assert.equal(sent.sentCount, 2);
+});

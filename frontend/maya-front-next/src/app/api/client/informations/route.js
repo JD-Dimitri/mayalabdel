@@ -26,6 +26,12 @@ export async function POST(request) {
   if (!r.ok) return NextResponse.json({ ok: false, reason: r.reason === "already_used" || r.reason === "expired" ? r.reason : "not_found" }, { status: 200 });
   return NextResponse.json({
     ok: true,
+    // Espace modifié depuis /admin/gestion (accueil, images, informations supplémentaires).
+    space: r.space ? {
+      welcome: r.space.welcome,
+      images: r.space.images.map((x) => ({ alt: x.alt, url: `/api/eurofins/image?f=${encodeURIComponent(x.file)}` })),
+      blocks: r.space.blocks,
+    } : null,
     products: r.products.map((p) => ({
       variety: p.variety,
       scientificName: p.scientificName,

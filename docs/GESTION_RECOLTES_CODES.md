@@ -173,6 +173,31 @@ A code stays usable for 6 months after its first use, then shows "Code expired!"
 - Each point gives the terrain within a 1 km radius, the climate of the last 12 months, the approximate address and a walking route.
 - Saved points become harvest places. Their relief and climate appear in the client area for every harvest made there, in 6 languages, never with the exact GPS position or the address.
 
+## Espace client modifiable, envoi à plusieurs clients, réorganisation des onglets (06/12)
+- **Onglets**, dans l'ordre de travail :
+  - Tableau de bord ;
+  - **1. Données terrestres** : A. Données météo ; B. Données géologiques des récoltes (cartes, lieux de récolte, position par défaut, sortis des Paramètres) ; bouton **« Valider — enregistrer les données météo et géologiques »**. Le Tableau de bord affiche ensuite ces données ;
+  - **2. Descriptions des récoltes** : année et ordre de la récolte (1re, 2e, 3e…). Les données terrestres de la même année s'y rattachent **automatiquement** ;
+  - **3. Variétés de miels** : la fiche est saisie en français ; à l'enregistrement, elle est **traduite automatiquement** en 5 langues (la partie « Traductions pour le client » est supprimée) ;
+  - **4. Analyses Eurofins** (PDF) ;
+  - Espace client ; Historique ; Paramètres (format de référence, code client, PDF côté client).
+- **Onglet Espace client** :
+  - « Voir l'espace client » ;
+  - **« Modifier l'espace »** : message d'accueil en 6 langues, avec « Traduire depuis le français » ; images ; informations supplémentaires, pour tous les clients ou pour une seule récolte. Toute modification met l'espace **« À envoyer »** ;
+  - **« Envoyer au(x) client(s) »** : choix des codes, puis une ou plusieurs adresses (20 au plus). Option « un code différent par client ». Chaque client reçoit son code et le lien, saisit son code et voit ses miels. Après l'envoi, l'espace passe à **« Envoyé »**.
+- Sur l'espace client public, un administrateur connecté voit le bouton **« Modifier l'espace (administration) »**. Il mène à `/admin/gestion?onglet=espace`.
+- **Aperçu du lien** (WhatsApp, e-mail) : image dédiée, logo réduit d'un tiers.
+- Tests : 22/22 ; navigateur 18/18 (onglets) et espace client (FR, EN, AR, 1280 et 390 px).
+
+### Editable client area, multi-recipient sending, tab reorganisation (EN)
+- Tabs follow the workflow:
+  1. Ground data of the harvest day (weather + geology, Validate → dashboard);
+  2. Harvest descriptions (automatic link by year, harvest order);
+  3. Honey varieties (French form, automatic translation on save);
+  4. Eurofins analyses.
+- "Client area" tab: edit the welcome text, images and extra information. The status becomes "To send". Then send to one or several clients (optionally one code each); the status becomes "Sent".
+- Link preview uses a dedicated image with the logo reduced by one third.
+
 ## Reste à faire (ancienne liste)
 1. Tests `node --test tests/gestion/` (30 cas du cahier des charges).
 2. Routes API `src/app/api/admin/gestion/*` (auth `verifySession`, contrôle d'origine, mot de passe pour les actions destructives) et `/api/eurofins/verify` : essai du code client avant le parcours ficheCode/documentCode existant, limitation de tentatives (`src/lib/rateLimit.js`).
