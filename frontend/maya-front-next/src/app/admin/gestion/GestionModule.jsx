@@ -282,7 +282,7 @@ function HarvestGenerator({ harvest, snap, run, onCodes }) {
   const lineOf = (vid) => snap.lines.find((l) => l.harvestId === harvest.id && l.varietyId === vid);
   const [qty, setQty] = useState(() => Object.fromEntries(varieties.map((v) => [v.id, lineOf(v.id)?.quantity || ""])));
   const [weight, setWeight] = useState(() => Object.fromEntries(varieties.map((v) => [v.id, lineOf(v.id)?.unitWeightG || 50])));
-  const [openList, setOpenList] = useState(true);
+  const [openList, setOpenList] = useState(false);
   const series = snap.series.filter((s) => s.harvestId === harvest.id && s.status !== "remplacee");
   const locked = series.some((s) => s.status !== "provisoire");
   const total = varieties.reduce((n, v) => n + (Number(qty[v.id]) || 0), 0);
@@ -297,8 +297,21 @@ function HarvestGenerator({ harvest, snap, run, onCodes }) {
   const [ed, setEd] = useState(() => ({ number: blank(harvest.number), title: blank(harvest.title), date: blank(harvest.date).slice(0, 10), startTime: blank(harvest.startTime), endTime: blank(harvest.endTime), weather: blank(harvest.weather), temperatureC: blank(harvest.temperatureC), humidityPct: blank(harvest.humidityPct) }));
   const bindEd = (k) => ({ className: "pcms-input", value: ed[k], onChange: (e) => setEd({ ...ed, [k]: e.target.value }) });
   if (!varieties.length) return <p className="pcms-hint">Ajoutez d&apos;abord des variétés (onglet Variétés).</p>;
+  const codesList = series.length > 0 ? (
+    <div>
+      {series.map((s) => (
+        <div key={s.id} style={{ marginTop: 8 }}>
+          <p style={{ margin: "0 0 4px" }}><VarietyName v={snap.varieties.find((x) => x.id === s.varietyId)} /> <span className="pcms-hint">— {s.references.length} codes · {s.status === "provisoire" ? "provisoires (format non validé)" : "définitifs"}</span> <button type="button" className="pcms-btn gm-mini" onClick={() => onCodes(s.id)}>Gérer les codes</button></p>
+          <div className="gm-codes gm-code-grid">{s.references.map((r) => <span key={r}>{r}</span>)}</div>
+        </div>
+      ))}
+    </div>
+  ) : <p className="pcms-hint">Aucun code pour cette récolte : remplissez le formulaire en haut de page (année, N° de récolte, variétés) puis Valider.</p>;
   return (
     <div style={{ margin: "6px 0 18px" }}>
+      {codesList}
+      <button type="button" className="pcms-btn gm-mini" style={{ margin: "8px 0" }} onClick={() => setOpenList(!openList)}>{openList ? "Fermer la modification" : "Modifier cette récolte (détails, quantités)"}</button>
+      {openList && (<>
       <div className="gm-harvest-form" style={{ border: "1px solid rgba(212,175,55,.35)", borderRadius: 8, padding: "10px 14px", marginBottom: 10, maxWidth: 560 }}>
         <p style={{ margin: "0 0 6px", fontWeight: 700, letterSpacing: ".04em" }}>RÉCOLTE — {y} · {ordinalFr(harvest.number)} récolte (N° {harvest.number})</p>
         <p className="pcms-hint" style={{ margin: "0 0 8px" }}>
@@ -353,19 +366,7 @@ function HarvestGenerator({ harvest, snap, run, onCodes }) {
           GÉNÉRER LES CODES — {y} · {ordinalFr(harvest.number)} récolte
         </button>
       ) : <p className="pcms-hint">Codes définitifs : pour modifier une quantité, utilisez « Gérer les codes » puis la réédition.</p>}
-      {series.length > 0 && (
-        <div style={{ marginTop: 12 }}>
-          <button type="button" className="pcms-btn" onClick={() => setOpenList(!openList)}>{openList ? "Masquer" : "Afficher"} les {series.reduce((n, s) => n + s.references.length, 0)} codes de cette récolte</button>
-          {openList && series.map((s) => (
-            <div key={s.id} style={{ marginTop: 10 }}>
-              <p className="pcms-hint"><VarietyName v={snap.varieties.find((x) => x.id === s.varietyId)} /> — {s.references.length} codes · {s.status === "provisoire" ? "provisoires (format non validé)" : "définitifs"} <button type="button" className="pcms-btn" style={{ fontSize: 13, padding: "3px 10px" }} onClick={() => onCodes(s.id)}>Gérer les codes</button></p>
-              <div className="gm-codes" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: "2px 12px", margin: "4px 0" }}>
-                {s.references.map((r) => <span key={r}>{r}</span>)}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      </>)}
     </div>
   );
 }
@@ -383,191 +384,105 @@ function VarietyName({ v, withCode = true }) {
   );
 }
 
-// ── Assistant : Année | N° de récolte | nombre récolté -> variétés -> GÉNÉRER ──
+// ── Formulaire unique : année, N° de récolte, variétés (nom, nom scientifique, nombre) -> VALIDER ──
+const emptyRow = () => ({ name: "", scientificName: "", quantity: "" });
 function HarvestWizard({ snap, run }) {
   const thisYear = new Date().getFullYear();
   const minYear = Math.min(2015, ...snap.years.map((y) => y.year));
   const yearOptions = [];
   for (let y = thisYear + 1; y >= minYear; y -= 1) yearOptions.push(y);
-  const [step, setStep] = useState(1);
   const [head, setHead] = useState({ year: String(thisYear), number: "", total: "", unitWeightG: "50" });
-  const [count, setCount] = useState("");
-  const [items, setItems] = useState([]);
-  const [idx, setIdx] = useState(0);
-  const [cur, setCur] = useState({ name: "", quantity: "", scientificName: "" });
-  const [answer, setAnswer] = useState("");
+  const [rows, setRows] = useState([emptyRow()]);
   const [msg, setMsg] = useState("");
   const [done, setDone] = useState(null);
 
+  const findVariety = (name) => snap.varieties.find((v) => normalizeName(v.name) === normalizeName(name) || v.code === String(name).trim().toUpperCase());
+  const setCount = (n) => {
+    const k = Math.max(1, Math.min(30, Number(n) || 1));
+    setRows((old) => Array.from({ length: k }, (_, i) => old[i] || emptyRow()));
+  };
+  const setRow = (i, patch) => setRows((old) => old.map((r, j) => {
+    if (j !== i) return r;
+    const next = { ...r, ...patch };
+    // Variété existante : son nom scientifique est repris s'il n'a pas été saisi.
+    if (patch.name !== undefined && !r.scientificName) next.scientificName = findVariety(patch.name)?.scientificName || "";
+    return next;
+  }));
+  const sum = rows.reduce((n, r) => n + (Number(r.quantity) || 0), 0);
+  const declared = Number(head.total) || 0;
+  const total = declared || sum;
   const yearObj = snap.years.find((y) => y.year === Number(head.year));
   const existing = yearObj && snap.harvests.find((h) => h.yearId === yearObj.id && h.number === Number(head.number));
   const existingLocked = existing && snap.series.some((s) => s.harvestId === existing.id && s.status !== "provisoire" && s.status !== "remplacee");
-  const total = Number(head.total) || 0;
-  const sum = items.reduce((n, it) => n + (Number(it.quantity) || 0), 0);
-  const findVariety = (name) => snap.varieties.find((v) => normalizeName(v.name) === normalizeName(name) || v.code === String(name).trim().toUpperCase());
-
-  // Aperçu code + couleur des variétés saisies (les nouvelles reçoivent code et couleur automatiques).
-  const previews = useMemo(() => {
-    const takenColors = snap.varieties.filter((v) => v.status !== "archived").map((v) => v.colorKey);
-    const takenCodes = snap.varieties.map((v) => v.code);
-    return items.map((it) => {
-      const v = findVariety(it.name);
-      if (v) return { code: v.code, colorCode: v.colorCode, color: v.color, isNew: false, scientificName: v.scientificName };
-      const c = suggestColor(it.name, takenColors);
-      const code = autoVarietyCode(it.name, takenCodes) || "?";
-      takenColors.push(c.key); takenCodes.push(code);
-      return { code, colorCode: c.code, color: c.hex, isNew: true, reason: c.reason, scientificName: it.scientificName };
-    });
-  }, [items, snap.varieties]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const label = `${head.year} | ${ordinalFr(Number(head.number) || 1)} récolte`;
   const pad3 = (n) => String(n).padStart(3, "0");
 
-  const validateHead = () => {
-    if (!head.year || !(Number(head.number) >= 1) || !(total >= 1)) { setMsg("Renseignez l'année, le N° de récolte et le nombre de produits récoltés."); return; }
+  // Aperçu code + couleur (les variétés nouvelles reçoivent code et couleur automatiques).
+  const previews = useMemo(() => {
+    const takenColors = snap.varieties.filter((v) => v.status !== "archived").map((v) => v.colorKey);
+    const takenCodes = snap.varieties.map((v) => v.code);
+    return rows.map((r) => {
+      if (!r.name.trim()) return null;
+      const v = findVariety(r.name);
+      if (v) return { code: v.code, colorCode: v.colorCode, color: v.color, isNew: false };
+      const c = suggestColor(r.name, takenColors);
+      const code = autoVarietyCode(r.name, takenCodes) || "?";
+      takenColors.push(c.key); takenCodes.push(code);
+      return { code, colorCode: c.code, color: c.hex, isNew: true };
+    });
+  }, [rows, snap.varieties]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const submit = async () => {
+    if (!(Number(head.number) >= 1)) { setMsg("Précisez l'ordre de récolte (N° de récolte)."); return; }
+    if (rows.some((r) => !r.name.trim() || !(Number(r.quantity) >= 1))) { setMsg("Chaque variété doit avoir un nom et un nombre de produits."); return; }
+    if (declared && declared !== sum) { setMsg(`La somme des variétés (${sum}) ne correspond pas au nombre de produits récoltés (${declared}).`); return; }
     if (existingLocked) { setMsg(`La ${label} a déjà des codes définitifs : passez par « Gérer les codes » dans le tableau.`); return; }
-    setMsg(""); setStep(2);
-  };
-  const validateCount = () => {
-    const n = Number(count);
-    if (!(n >= 1 && n <= 30)) { setMsg("Nombre de variétés : entre 1 et 30."); return; }
     setMsg("");
-    const next = items.slice(0, n);
-    setItems(next); setIdx(next.length < n ? next.length : 0);
-    setCur(next.length < n ? { name: "", quantity: "", scientificName: "" } : next[0]);
-    setStep(next.length < n ? 3 : 4);
+    const r = await run("createHarvestWithCodes", { ...head, total: sum, varieties: rows.map((x) => ({ ...x, name: x.name.trim() })) }, `Codes générés : ${label}.`);
+    if (r) {
+      setDone({ ...r, label });
+      setHead({ ...head, number: String(Number(head.number) + 1), total: "" });
+      setRows([emptyRow()]);
+    }
   };
-  const validateItem = () => {
-    if (!cur.name.trim()) { setMsg("Nom de la variété requis."); return; }
-    if (!(Number(cur.quantity) >= 1)) { setMsg("Nombre de produits de cette variété requis."); return; }
-    if (items.some((it, i) => i !== idx && normalizeName(it.name) === normalizeName(cur.name))) { setMsg("Cette variété est déjà saisie."); return; }
-    setMsg("");
-    const next = [...items]; next[idx] = { ...cur, name: cur.name.trim() };
-    setItems(next);
-    const n = Number(count);
-    if (idx + 1 < n) { setIdx(idx + 1); setCur(next[idx + 1] || { name: "", quantity: "", scientificName: "" }); }
-    else setStep(4);
-  };
-  const finish = async (yes) => {
-    if (!yes) { setAnswer(""); setIdx(0); setCur(items[0]); setStep(3); return; }
-    const r = await run("createHarvestWithCodes", { ...head, varieties: items }, `Codes générés : ${label}.`);
-    if (r) { setDone({ ...r, label }); setStep(5); }
-  };
-  const restart = () => { setStep(1); setHead({ year: head.year, number: "", total: "", unitWeightG: head.unitWeightG }); setCount(""); setItems([]); setIdx(0); setCur({ name: "", quantity: "", scientificName: "" }); setAnswer(""); setDone(null); setMsg(""); };
-  const onEnter = (fn) => (e) => { if (e.key === "Enter") { e.preventDefault(); fn(); } };
 
   return (
     <section className="pcms-panel gm-wizard" style={serif}>
       <p className="pcms-panel-title">Nouvelle récolte : saisir puis générer les codes</p>
-      <ol className="gm-steps">
-        {["Récolte", "Nombre de variétés", "Variétés", "Fin ?", "Codes générés"].map((t, i) => <li key={t} aria-current={step === i + 1 ? "step" : undefined} className={step > i + 1 ? "is-done" : ""}>{i + 1}. {t}</li>)}
-      </ol>
+      <div className="pcms-form-grid">
+        <Field label="Année"><select className="pcms-select" value={head.year} onChange={(e) => setHead({ ...head, year: e.target.value })}>{yearOptions.map((y) => <option key={y} value={y}>{y}{snap.years.find((x) => x.year === y)?.archived ? " (archivée)" : ""}</option>)}</select></Field>
+        <Field label="Ordre de récolte (N°)"><input className="pcms-input" inputMode="numeric" value={head.number} placeholder="ex. 2" onChange={(e) => setHead({ ...head, number: e.target.value.replace(/\D/g, "") })} /></Field>
+        <Field label="Nombre de variétés"><input className="pcms-input" type="number" min={1} max={30} value={rows.length} onChange={(e) => setCount(e.target.value)} /></Field>
+        <Field label="Nombre total de produits récoltés (contrôle, facultatif)"><input className="pcms-input" inputMode="numeric" value={head.total} placeholder={sum ? String(sum) : "ex. 100"} onChange={(e) => setHead({ ...head, total: e.target.value.replace(/\D/g, "") })} /></Field>
+        <Field label="Poids unitaire (g)"><input className="pcms-input" inputMode="decimal" value={head.unitWeightG} onChange={(e) => setHead({ ...head, unitWeightG: e.target.value })} /></Field>
+      </div>
+      {existing && !existingLocked && <p className="pcms-hint">La {label} existe déjà : ses codes provisoires seront remplacés par cette saisie.</p>}
 
-      {step === 1 && (
-        <div>
-          <table className="gm-table" style={{ maxWidth: 720 }}>
-            <thead><tr><th>Année</th><th>N° de récolte</th><th>Nombre de produits récoltés</th><th>Poids unitaire (g)</th></tr></thead>
-            <tbody><tr>
-              <td><select className="pcms-select" value={head.year} onChange={(e) => setHead({ ...head, year: e.target.value })}>{yearOptions.map((y) => <option key={y} value={y}>{y}{snap.years.find((x) => x.year === y)?.archived ? " (archivée)" : ""}</option>)}</select></td>
-              <td><input className="pcms-input" inputMode="numeric" value={head.number} placeholder="ex. 2" onKeyDown={onEnter(validateHead)} onChange={(e) => setHead({ ...head, number: e.target.value.replace(/\D/g, "") })} /></td>
-              <td><input className="pcms-input" inputMode="numeric" value={head.total} placeholder="ex. 100" onKeyDown={onEnter(validateHead)} onChange={(e) => setHead({ ...head, total: e.target.value.replace(/\D/g, "") })} /></td>
-              <td><input className="pcms-input" inputMode="decimal" value={head.unitWeightG} onKeyDown={onEnter(validateHead)} onChange={(e) => setHead({ ...head, unitWeightG: e.target.value })} /></td>
-            </tr></tbody>
-          </table>
-          {existing && !existingLocked && <p className="pcms-hint">La {label} existe déjà : ses codes provisoires seront remplacés par la nouvelle saisie.</p>}
-          <button type="button" className="pcms-btn pcms-btn-primary" onClick={validateHead}>Valider</button>
-        </div>
-      )}
-
-      {step >= 2 && step <= 4 && (
-        <p className="gm-recap"><b>{label}</b> · {total} produits récoltés · {head.unitWeightG} g <button type="button" className="pcms-btn gm-mini" onClick={() => setStep(1)}>modifier</button></p>
-      )}
-
-      {step === 2 && (
-        <div>
-          <Field label="Nombre de variétés (ex. 3)"><input className="pcms-input" inputMode="numeric" autoFocus value={count} onKeyDown={onEnter(validateCount)} onChange={(e) => setCount(e.target.value.replace(/\D/g, ""))} style={{ maxWidth: 140 }} /></Field>
-          <button type="button" className="pcms-btn pcms-btn-primary" onClick={validateCount}>Valider</button>
-        </div>
-      )}
-
-      {step === 3 && (
-        <div>
-          <p className="pcms-section-title">{idx + 1} → variété {idx + 1} sur {count}</p>
-          <div className="pcms-form-grid">
-            <Field label="Nom"><input className="pcms-input" autoFocus list="gm-variety-names" value={cur.name} placeholder="ex. Fleur jaune" onKeyDown={onEnter(validateItem)} onChange={(e) => setCur({ ...cur, name: e.target.value })} /></Field>
-            <Field label="Nombre de produits"><input className="pcms-input" inputMode="numeric" value={cur.quantity} onKeyDown={onEnter(validateItem)} onChange={(e) => setCur({ ...cur, quantity: e.target.value.replace(/\D/g, "") })} /></Field>
-            <Field label="Nom scientifique (facultatif)"><input className="pcms-input" value={cur.scientificName} placeholder={findVariety(cur.name)?.scientificName || "ex. Weinmannia tinctoria"} onKeyDown={onEnter(validateItem)} onChange={(e) => setCur({ ...cur, scientificName: e.target.value })} /></Field>
-          </div>
-          <datalist id="gm-variety-names">{snap.varieties.map((v) => <option key={v.id} value={v.name} />)}</datalist>
-          {cur.name.trim() && (() => { const v = findVariety(cur.name); if (v) return <p className="pcms-hint">Variété existante : <VarietyName v={v} /></p>; const c = suggestColor(cur.name, snap.varieties.filter((x) => x.status !== "archived").map((x) => x.colorKey).concat(previews.filter((p, i) => p.isNew && i !== idx).map((p) => snap.colorPalette?.find((k) => k.code === p.colorCode)?.key))); return <p className="pcms-hint">Nouvelle variété : code {autoVarietyCode(cur.name, snap.varieties.map((x) => x.code)) || "?"} · couleur <span className="gm-sw" style={{ background: c.hex }} />{c.label} ({c.code}) — {c.reason}</p>; })()}
-          <button type="button" className="pcms-btn pcms-btn-primary" onClick={validateItem}>Valider</button>
-          {items.length > 0 && <WizardList items={items} previews={previews} total={total} sum={sum} pad3={pad3} />}
-        </div>
-      )}
-
-      {step === 4 && (
-        <div>
-          <WizardList items={items} previews={previews} total={total} sum={sum} pad3={pad3} />
-          {sum !== total
-            ? <p className="pcms-error">La somme des variétés ({sum}) ne correspond pas au nombre de produits récoltés ({total}) : répondez Non pour corriger.</p>
-            : <p className="pcms-hint">Total vérifié : {items.map((it) => it.quantity).join(" + ")} = {total}.</p>}
-          <label style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", margin: "10px 0" }}>
-            <span style={{ fontWeight: 700 }}>Fin ? Oui (taper o) / Non (taper n) :</span>
-            <input className="pcms-input" autoFocus value={answer} maxLength={1} style={{ maxWidth: 60, textTransform: "uppercase" }}
-              onChange={(e) => setAnswer(e.target.value.toLowerCase())}
-              onKeyDown={onEnter(() => { if (answer === "o" && sum === total) finish(true); else if (answer === "n") finish(false); })} />
-          </label>
-          <button type="button" className="pcms-btn pcms-btn-primary" disabled={sum !== total || (answer && answer !== "o")} onClick={() => finish(true)}>O — Valider et générer les codes</button>
-          <button type="button" className="pcms-btn" onClick={() => finish(false)}>N — Corriger</button>
-          <button type="button" className="pcms-btn" onClick={() => { setCount(String(Number(count) + 1)); setIdx(items.length); setCur({ name: "", quantity: "", scientificName: "" }); setStep(3); }}>Ajouter une variété</button>
-        </div>
-      )}
-
-      {step === 5 && done && (() => {
-        const series = snap.series.filter((s) => s.harvestId === done.harvestId && s.status !== "remplacee");
-        return (
-          <div>
-            <p className="pcms-section-title">Codes générés : {done.label}</p>
-            <p className="pcms-hint">{series.reduce((n, s) => n + s.references.length, 0)} codes · {done.mode === "provisoire" ? "provisoires tant que le format n'est pas validé dans Paramètres" : "définitifs"}{done.createdVarieties?.length ? ` · nouvelles variétés : ${done.createdVarieties.map((v) => `${v.name} (${v.code}, couleur ${v.colorCode})`).join(", ")}` : ""}. L&apos;année et le N° de récolte figurent dans le tableau, pas dans le code.</p>
-            {series.map((s) => {
-              const v = snap.varieties.find((x) => x.id === s.varietyId);
-              return (
-                <div key={s.id} style={{ marginTop: 10 }}>
-                  <p style={{ margin: "0 0 4px" }}><VarietyName v={v} /> — {s.references.length} codes</p>
-                  <div className="gm-codes gm-code-grid">{s.references.map((r) => <span key={r}>{r}</span>)}</div>
-                </div>
-              );
-            })}
-            <button type="button" className="pcms-btn pcms-btn-primary" onClick={restart}>Saisir une autre récolte</button>
-          </div>
-        );
-      })()}
+      <div className="gm-scroll"><table className="gm-table gm-varform" style={{ marginTop: 8 }}>
+        <thead><tr><th>#</th><th>Nom de la variété</th><th>Nom scientifique</th><th>Nombre de produits</th><th>Aperçu du premier code</th></tr></thead>
+        <tbody>
+          {rows.map((r, i) => {
+            const p = previews[i];
+            const q = Number(r.quantity) || 0;
+            return (
+              <tr key={i}>
+                <td>{i + 1}</td>
+                <td><input className="pcms-input" list="gm-variety-names" value={r.name} placeholder="ex. Fleur jaune" onChange={(e) => setRow(i, { name: e.target.value })} /></td>
+                <td><input className="pcms-input" value={r.scientificName} placeholder="ex. Hypericum lanceolatum" style={{ fontStyle: "italic" }} onChange={(e) => setRow(i, { scientificName: e.target.value })} /></td>
+                <td><input className="pcms-input" inputMode="numeric" value={r.quantity} style={{ maxWidth: 110 }} onChange={(e) => setRow(i, { quantity: e.target.value.replace(/\D/g, "") })} /></td>
+                <td>{p ? <><span className="gm-sw" style={{ background: p.color }} /><span className="gm-pill">{p.code}001-{pad3(q)}/{pad3(total)}</span><span className="gm-cc">{p.colorCode}</span>{p.isNew && <span className="pcms-hint"> nouvelle</span>}</> : <span className="pcms-hint">—</span>}</td>
+              </tr>
+            );
+          })}
+          <tr><td /><td colSpan={2}><b>Total de la récolte</b></td><td><b>{sum}</b>{declared ? ` / ${declared}` : ""}</td><td /></tr>
+        </tbody>
+      </table></div>
+      <datalist id="gm-variety-names">{snap.varieties.map((v) => <option key={v.id} value={v.name} />)}</datalist>
+      {declared > 0 && declared !== sum && <p className="pcms-error">La somme des variétés ({sum}) ne correspond pas au nombre de produits récoltés ({declared}).</p>}
+      <button type="button" className="pcms-btn pcms-btn-primary" onClick={submit}>Valider — générer les codes {head.number ? `(${label})` : ""}</button>
       {msg && <p className="pcms-error">{msg}</p>}
+      {done && <p className="pcms-notice">Codes générés : {done.label} — {done.total} codes, visibles dans le tableau ci-dessous{done.createdVarieties?.length ? ` · nouvelles variétés : ${done.createdVarieties.map((v) => `${v.name} (${v.code}, couleur ${v.colorCode})`).join(", ")}` : ""}.</p>}
     </section>
-  );
-}
-
-function WizardList({ items, previews, total, sum, pad3 }) {
-  return (
-    <table className="gm-table" style={{ maxWidth: 720, margin: "12px 0" }}>
-      <thead><tr><th>#</th><th>Variété</th><th>Nombre</th><th>Premier code</th><th>Dernier code</th></tr></thead>
-      <tbody>
-        {items.map((it, i) => {
-          const p = previews[i] || {};
-          const q = Number(it.quantity) || 0;
-          return (
-            <tr key={i}>
-              <td>{i + 1}</td>
-              <td><span className="gm-sw" style={{ background: p.color }} />{p.code} — {it.name} <span className="gm-cc">{p.colorCode}</span>{p.isNew && <span className="pcms-hint"> (nouvelle)</span>}<span className="gm-sci">{it.scientificName || p.scientificName || "nom scientifique à renseigner"}</span></td>
-              <td>{q}</td>
-              <td className="gm-pill">{p.code}001-{pad3(q)}/{pad3(total)}</td>
-              <td className="gm-pill">{p.code}{pad3(q)}-{pad3(q)}/{pad3(total)}</td>
-            </tr>
-          );
-        })}
-        <tr><td /><td><b>Total</b></td><td><b>{sum}</b> / {total}</td><td /><td /></tr>
-      </tbody>
-    </table>
   );
 }
 
@@ -706,7 +621,7 @@ export default function GestionModule() {
             )}
             <div className="gm-scroll">
               <table className="gm-table gm-rec">
-                <thead><tr><th>Année</th><th>N° de récolte</th><th>Date · horaires · durée</th><th>Météo</th><th>Production</th></tr></thead>
+                <thead><tr><th>Année</th><th>Ordre de récolte</th><th>Date · horaires · durée</th><th>Météo</th><th>Production</th></tr></thead>
                 <tbody>
                   {[...snap.years].sort((a, b) => b.year - a.year).filter((y) => (yearView === "all" ? true : yearView ? y.id === yearView : !y.archived)).map((y) => {
                     const ys = snap.yearStats.find((s) => s.yearId === y.id);
@@ -719,7 +634,7 @@ export default function GestionModule() {
                         const hst = snap.harvestStats.find((s) => s.harvestId === h.id);
                         return [
                           <tr key={h.id} className="gm-harvest">
-                            <td />
+                            <td><b>{y.year}</b></td>
                             <td><b>{ordinalFr(h.number)} récolte = {h.number}</b>{h.title && <div className="pcms-hint">{h.title}</div>}</td>
                             <td>{h.date ? new Date(h.date).toLocaleDateString("fr-FR") : "date non renseignée"}{h.startTime && ` · ${h.startTime}–${h.endTime || "?"}`}{h.durationMinutes !== null && ` · ${formatDuration(h.durationMinutes)}`}</td>
                             <td>{[h.weather, h.temperatureC !== null ? `${h.temperatureC} °C` : "", h.humidityPct !== null ? `${h.humidityPct} % HR` : ""].filter(Boolean).join(" · ") || "non renseignée"}</td>
@@ -751,6 +666,8 @@ export default function GestionModule() {
             )}
           </section>
 
+          <details className="pcms-panel" style={serif}>
+            <summary className="pcms-section-title" style={{ cursor: "pointer" }}>Saisie avancée (ajout manuel d&apos;une année, d&apos;une récolte détaillée ou d&apos;une ligne de production)</summary>
           <section className="pcms-panel" style={serif}>
             <p className="pcms-section-title">Ajouter une année</p>
             <div className="pcms-form-grid"><Field label="Année"><input {...bindYear("year")} inputMode="numeric" placeholder="2027" /></Field></div>
@@ -785,6 +702,7 @@ export default function GestionModule() {
             </div>
             <button type="button" className="pcms-btn pcms-btn-primary" onClick={() => run("upsertLine", lF, "Production enregistrée.")}>Enregistrer</button>
           </section>
+          </details>
         </>
       )}
 

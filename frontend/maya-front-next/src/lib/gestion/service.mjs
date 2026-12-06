@@ -1033,7 +1033,8 @@ function createHarvestWithCodes(store, actor, p) {
       created.push({ code: v.code, name: v.name, colorCode: v.colorCode });
     } else {
       if (v.status === "archived") v.status = "active";
-      if (r.scientificName && !v.scientificName) v.scientificName = r.scientificName;
+      // Le nom scientifique saisi dans le formulaire fait foi.
+      if (r.scientificName && r.scientificName !== v.scientificName) v.scientificName = r.scientificName;
     }
     return { varietyId: v.id, quantity: r.quantity, unitWeightG };
   });
