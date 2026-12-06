@@ -7,7 +7,7 @@ chemins privés, secrets) ne doit figurer dans ce fichier ni ailleurs dans le d�
 ## 1. Avant d'intervenir
 
 1. Vérifier la branche active et `git status`.
-2. Lire `README.md`, `docs/DEPLOIEMENT_O2SWITCH.md` et le dernier bilan de passation disponible.
+2. Lire `README.md`, `docs/DEPLOIEMENT_O2SWITCH.md` et le dernier bilan de passation : `docs/BILAN_BASCULE_HORS_LIMITE.md` (état de référence, reste à faire, pièges).
 3. Considérer les sources **actuellement en production** comme référence principale :
    comparer avec le local et récupérer les corrections absentes avant toute modification.
 4. Préserver les modifications locales non commitées ; ne jamais écraser une correction récente.
