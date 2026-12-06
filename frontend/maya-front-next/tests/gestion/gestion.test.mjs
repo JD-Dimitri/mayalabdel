@@ -178,3 +178,32 @@ test("assistant récolte : année | n° | nombre -> variétés -> codes (sans an
     assert.equal(new Set(colors).size, colors.length);
     await assert.rejects(svc.runAction("demo", "test", "createHarvestWithCodes", { year: 2027, number: 3, total: 10, varieties: [{ name: "Fleur jaune", quantity: 9 }] }), /ne correspond pas/);
   });
+
+test("modale Voir : modifier, supprimer, envoi par e-mail sans perte d'accès", async () => {
+  const res = await svc.runAction("demo", "test", "createHarvestWithCodes", { year: 2028, number: 1, total: 5, varieties: [{ name: "Tan Rouge", quantity: 5 }] });
+  const d = svc.seriesDetail("demo", res.series[0].id);
+  assert.equal(d.instances.length, 5);
+  assert.equal(d.harvest.year, 2028);
+  const [a, b, c] = d.instances;
+  // Modifier : référence unique dans la récolte, e-mail valide.
+  await svc.runAction("demo", "test", "updateInstance", { id: a.id, commercialReference: "TR001-005/005-B", clientEmail: "client@exemple.com" });
+  await assert.rejects(svc.runAction("demo", "test", "updateInstance", { id: b.id, commercialReference: "TR001-005/005-B" }), /existe déjà/);
+  await assert.rejects(svc.runAction("demo", "test", "updateInstance", { id: b.id, clientEmail: "pas-un-mail" }), /invalide/);
+  // Envoi : échec -> nouveaux codes révoqués, anciens intacts ; succès -> anciens révoqués.
+  const first = await svc.runAction("demo", "test", "mailPrepare", { instanceIds: [a.id], newAccessCode: true });
+  await svc.runAction("demo", "test", "mailFinalize", { items: first.items, ok: true, to: "client@exemple.com", markDistributed: true });
+  const second = await svc.runAction("demo", "test", "mailPrepare", { instanceIds: [a.id], newAccessCode: true });
+  await svc.runAction("demo", "test", "mailFinalize", { items: second.items, ok: false, error: "test" });
+  const after = svc.seriesDetail("demo", res.series[0].id).instances.find((x) => x.id === a.id);
+  const active = after.codes.filter((x) => x.status === "active");
+  assert.equal(active.length, 1);
+  assert.equal(active[0].id, first.items[0].newCodeId);
+  assert.equal(after.status, "distribue");
+  assert.equal((await svc.verifyClientCode("demo", first.items[0].code)).ok, true);
+  // Supprimer : statut annulé, accès coupé, numérotation des autres inchangée.
+  await svc.runAction("demo", "test", "deleteInstances", { ids: [a.id, c.id] });
+  const fin = svc.seriesDetail("demo", res.series[0].id).instances;
+  assert.equal(fin.filter((x) => x.status === "annule").length, 2);
+  assert.equal(fin.find((x) => x.id === b.id).commercialReference, b.commercialReference);
+  assert.notEqual((await svc.verifyClientCode("demo", first.items[0].code)).ok, true);
+});

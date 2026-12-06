@@ -252,8 +252,13 @@ export function seriesDetail(dataset, seriesId) {
   const s = need(find(store.series, seriesId), "Série");
   const inst = seriesInstances(store, s.id).sort((a, b) => a.serial - b.serial);
   const seriesCodes = store.clientCodes.filter((c) => c.scopeType === "series" && c.scopeId === s.id);
+  const v = find(store.varieties, s.varietyId);
+  const h = find(store.harvests, s.harvestId);
+  const y = h && find(store.years, h.yearId);
   return {
     series: { ...s, drift: s.status !== "remplacee" && seriesDrift(store, s) },
+    variety: v ? { name: v.name, code: v.code, scientificName: v.scientificName || "", color: v.color, colorCode: v.colorCode || "" } : null,
+    harvest: h ? { number: h.number, year: y?.year } : null,
     seriesCodes: seriesCodes.map(({ codeHash, ...rest }) => rest),
     instances: inst.map((i) => {
       const codes = store.clientCodes.filter((c) => c.scopeType === "instance" && c.scopeId === i.id);
@@ -651,6 +656,115 @@ function generateHarvest(store, actor, p) {
   const mode = store.settings.referenceFormatValidated ? "definitive" : "provisoire";
   const created = linesOf(store, h.id).map((l) => generateSeries(store, actor, { lineId: l.id, mode }));
   return { mode, series: created.map((s) => ({ id: s.id, varietyCode: s.snapshot.varietyCode, quantity: s.quantity })) };
+}
+
+// ── Liste des codes d'un miel (modale « Voir ») ───────────────────────────
+const EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/;
+function harvestOfInstance(store, i) {
+  const s = find(store.series, i.seriesId);
+  return s ? find(store.harvests, s.harvestId) : null;
+}
+/** « Modifier » une ligne de code : référence, client, note. */
+function updateInstance(store, actor, p) {
+  const i = need(find(store.instances, p.id), "Code");
+  if (i.status === "annule") throw new GestionError("Ce code est supprimé : il ne peut plus être modifié.", 409);
+  if (p.commercialReference !== undefined) {
+    const ref = str(p.commercialReference, 60).toUpperCase();
+    if (!/^[A-Z0-9][A-Z0-9\-/. ]{2,59}$/.test(ref)) throw new GestionError("Code invalide : lettres, chiffres, tiret, barre oblique (3 caractères minimum).");
+    if (ref !== i.commercialReference) {
+      const h = harvestOfInstance(store, i);
+      const seriesIds = new Set(store.series.filter((x) => x.harvestId === h?.id).map((x) => x.id));
+      if (store.instances.some((x) => x.id !== i.id && seriesIds.has(x.seriesId) && x.status !== "annule" && x.commercialReference === ref)) {
+        throw new GestionError(`Le code ${ref} existe déjà dans cette récolte.`, 409);
+      }
+      if (!i.originalReference) i.originalReference = i.commercialReference;
+      audit(store, actor, "code-produit.modification", i.commercialReference, `-> ${ref}`);
+      i.commercialReference = ref;
+    }
+  }
+  if (p.clientName !== undefined) i.clientName = str(p.clientName, 120);
+  if (p.clientEmail !== undefined) {
+    const e = str(p.clientEmail, 200);
+    if (e && !EMAIL_RE.test(e)) throw new GestionError("Adresse e-mail du client invalide.");
+    i.clientEmail = e;
+  }
+  if (p.note !== undefined) i.note = str(p.note, 500);
+  i.updatedAt = now();
+  return i;
+}
+/**
+ * « Supprimer » des lignes de code : le produit passe au statut annulé (la
+ * numérotation des autres codes ne bouge jamais) et ses codes d'accès client
+ * actifs sont révoqués. L'historique est conservé.
+ */
+function deleteInstances(store, actor, p) {
+  const ids = Array.isArray(p.ids) ? p.ids.slice(0, 5000) : [];
+  if (!ids.length) throw new GestionError("Aucun code sélectionné.");
+  let n = 0;
+  for (const id of ids) {
+    const i = find(store.instances, id);
+    if (!i || i.status === "annule") continue;
+    i.status = "annule";
+    i.updatedAt = now();
+    for (const c of store.clientCodes.filter((x) => x.scopeType === "instance" && x.scopeId === i.id && x.status === "active")) {
+      c.status = "revoked"; c.revokedAt = now(); c.revokeReason = "code produit supprimé";
+    }
+    n += 1;
+  }
+  audit(store, actor, "code-produit.suppression", `${n} code(s)`);
+  return { deleted: n };
+}
+/**
+ * Envoi par e-mail, étape 1 (appelée par la route d'envoi uniquement) :
+ * prépare le contenu et, si demandé, crée un NOUVEAU code d'accès client par
+ * produit. Les anciens codes ne sont révoqués qu'après un envoi réussi
+ * (mailFinalize) : un échec d'envoi ne prive jamais le client de son accès.
+ */
+function mailPrepare(store, actor, p) {
+  const ids = Array.isArray(p.instanceIds) ? p.instanceIds.slice(0, 500) : [];
+  if (!ids.length) throw new GestionError("Aucun code sélectionné.");
+  const items = ids.map((id) => {
+    const i = need(find(store.instances, id), "Code");
+    if (i.status === "annule") throw new GestionError(`Le code ${i.commercialReference} est supprimé.`, 409);
+    const s = find(store.series, i.seriesId);
+    const v = find(store.varieties, s?.varietyId);
+    const h = harvestOfInstance(store, i);
+    const y = h && find(store.years, h.yearId);
+    const item = { instanceId: i.id, reference: i.commercialReference, varietyName: v?.name || s?.snapshot?.varietyName || "", scientificName: v?.scientificName || "", year: y?.year || s?.snapshot?.year, harvestNumber: h?.number || s?.snapshot?.harvestNumber, code: null, newCodeId: null, oldCodeIds: [] };
+    if (p.newAccessCode) {
+      item.oldCodeIds = store.clientCodes.filter((c) => c.scopeType === "instance" && c.scopeId === i.id && c.status === "active").map((c) => c.id);
+      const { record, plain } = newCode(store, actor, { scopeType: "instance", scopeId: i.id, label: "envoi par e-mail", maxUses: null, expiresAt: null });
+      item.code = plain;
+      item.newCodeId = record.id;
+    }
+    return item;
+  });
+  return { items };
+}
+/** Envoi par e-mail, étape 2 : valide (ok) ou annule (échec) les nouveaux codes. */
+function mailFinalize(store, actor, p) {
+  const items = Array.isArray(p.items) ? p.items : [];
+  const revoke = (id, reason) => {
+    const c = find(store.clientCodes, id);
+    if (c && c.status === "active") { c.status = "revoked"; c.revokedAt = now(); c.revokeReason = reason; }
+  };
+  for (const it of items) {
+    if (p.ok) {
+      for (const id of it.oldCodeIds || []) revoke(id, "remplacé lors d'un envoi par e-mail");
+      const i = find(store.instances, it.instanceId);
+      if (i) {
+        i.lastSentTo = str(p.to, 200);
+        i.lastSentAt = now();
+        i.sentCount = (i.sentCount || 0) + 1;
+        if (!i.clientEmail) i.clientEmail = i.lastSentTo;
+        if (p.markDistributed && i.status === "disponible") i.status = "distribue";
+      }
+    } else if (it.newCodeId) {
+      revoke(it.newCodeId, "envoi par e-mail échoué");
+    }
+  }
+  audit(store, actor, p.ok ? "envoi.email" : "envoi.email-echec", items.map((x) => x.reference).join(", ").slice(0, 300), p.ok ? `à ${str(p.to, 200)}` : str(p.error, 200));
+  return { ok: Boolean(p.ok) };
 }
 
 // ── Codes clients ─────────────────────────────────────────────────────────
@@ -1052,6 +1166,7 @@ const ACTIONS = {
   generateSeries: (store, actor, p) => generateSeries(store, actor, { ...p, count: undefined, replaces: undefined }),
   deleteProvisionalSeries, closeSeries, reissueSeries, setInstanceStatus, linkSeriesProduct,
   generateHarvest, createHarvestWithCodes,
+  updateInstance, deleteInstances, mailPrepare, mailFinalize,
   issueCodes, resetSeriesCodes, deleteSeriesCodes, revokeCode,
   updateDocument, linkDocument, unlinkDocument,
   updateSettings,
@@ -1060,6 +1175,8 @@ const ACTIONS = {
 export const ACTION_NAMES = Object.keys(ACTIONS);
 /** Actions qui exigent en plus la vérification du mot de passe administrateur. */
 export const PASSWORD_ACTIONS = new Set(["deleteSeriesCodes", "resetDemo"]);
+/** Actions réservées à la route d'envoi d'e-mails (refusées par la route générique). */
+export const INTERNAL_ACTIONS = new Set(["mailPrepare", "mailFinalize"]);
 
 export function runAction(dataset, actor, action, payload) {
   const fn = ACTIONS[action];

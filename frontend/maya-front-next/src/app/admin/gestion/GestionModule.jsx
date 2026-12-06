@@ -51,6 +51,15 @@ const css = `
   .gm-mini { font-size:12px; padding:2px 8px; margin-left:8px; }
   .gm-code-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:2px 12px; margin:4px 0; }
   .gm-yearsum td, .gm-yearsum th { cursor:pointer; }
+  .gm-honeys td { vertical-align:middle; } .gm-honeys .gm-pill { font-size:14px; }
+  .gm-cl-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 10px; }
+  .gm-cl-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:7px 4px; border-bottom:1px solid rgba(217,163,95,.12); }
+  .gm-cl-row.is-off { opacity:.45; } .gm-cl-row.is-off .gm-cl-ref { text-decoration:line-through; }
+  .gm-cl-ref { font-family:monospace; color:#f4c77c; font-size:16px; min-width:150px; }
+  .gm-cl-meta { flex:1 1 160px; font-size:13px; color:rgba(255,255,255,.55); }
+  .gm-cl-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  .gm-cl-actions .pcms-btn { font-size:12px; padding:3px 9px; }
+  .gm-cl-edit { flex-basis:100%; display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:8px; padding:6px 0 4px 30px; }
   .gm-yearsum tr[aria-selected=true] td { background:rgba(217,163,95,.14); }
   @media (max-width:640px){ .gm-table { font-size:13px; }
     .gm-varform thead { display:none; } .gm-varform, .gm-varform tbody { display:block; }
@@ -282,7 +291,7 @@ function CodesModal({ dataset, seriesId, onClose, onChanged }) {
 }
 
 // ── Générateur d'une récolte : nombre de produits par variété -> GÉNÉRER ──
-function HarvestGenerator({ harvest, snap, run, onCodes }) {
+function HarvestGenerator({ harvest, snap, run, onCodes, onView }) {
   const varieties = snap.varieties.filter((v) => v.status === "active");
   const lineOf = (vid) => snap.lines.find((l) => l.harvestId === harvest.id && l.varietyId === vid);
   const [qty, setQty] = useState(() => Object.fromEntries(varieties.map((v) => [v.id, lineOf(v.id)?.quantity || ""])));
@@ -303,14 +312,24 @@ function HarvestGenerator({ harvest, snap, run, onCodes }) {
   const bindEd = (k) => ({ className: "pcms-input", value: ed[k], onChange: (e) => setEd({ ...ed, [k]: e.target.value }) });
   if (!varieties.length) return <p className="pcms-hint">Ajoutez d&apos;abord des variétés (onglet Variétés).</p>;
   const codesList = series.length > 0 ? (
-    <div>
-      {series.map((s) => (
-        <div key={s.id} style={{ marginTop: 8 }}>
-          <p style={{ margin: "0 0 4px" }}><VarietyName v={snap.varieties.find((x) => x.id === s.varietyId)} /> <span className="pcms-hint">— {s.references.length} codes · {s.status === "provisoire" ? "provisoires (format non validé)" : "définitifs"}</span> <button type="button" className="pcms-btn gm-mini" onClick={() => onCodes(s.id)}>Gérer les codes</button></p>
-          <div className="gm-codes gm-code-grid">{s.references.map((r) => <span key={r}>{r}</span>)}</div>
-        </div>
-      ))}
-    </div>
+    <table className="gm-table gm-honeys">
+      <tbody>
+        {series.map((s) => {
+          const refs = s.references;
+          return (
+            <tr key={s.id}>
+              <td><VarietyName v={snap.varieties.find((x) => x.id === s.varietyId)} /></td>
+              <td className="gm-pill">{refs.length ? `${refs[0]} → ${refs[refs.length - 1]}` : "—"}</td>
+              <td>{refs.length} code{refs.length > 1 ? "s" : ""}<div className="pcms-hint">{s.status === "provisoire" ? "provisoires" : "définitifs"}</div></td>
+              <td style={{ whiteSpace: "nowrap", textAlign: "right" }}>
+                <button type="button" className="pcms-btn pcms-btn-primary gm-mini" onClick={() => onView(s.id)}>Voir</button>
+                <button type="button" className="pcms-btn gm-mini" title="Codes d'accès clients, réinitialisation, suppression protégée" onClick={() => onCodes(s.id)}>Accès clients</button>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   ) : <p className="pcms-hint">Aucun code pour cette récolte : remplissez le formulaire en haut de page (année, N° de récolte, variétés) puis Valider.</p>;
   return (
     <div style={{ margin: "6px 0 18px" }}>
@@ -372,6 +391,172 @@ function HarvestGenerator({ harvest, snap, run, onCodes }) {
         </button>
       ) : <p className="pcms-hint">Codes définitifs : pour modifier une quantité, utilisez « Gérer les codes » puis la réédition.</p>}
       </>)}
+    </div>
+  );
+}
+
+// ── Modale « Voir » : tous les codes d'un miel (1 → N) ───────────────────
+function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
+  const [detail, setDetail] = useState(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [query, setQuery] = useState("");
+  const [sel, setSel] = useState(() => new Set());
+  const [edit, setEdit] = useState(null);
+  const [mailFor, setMailFor] = useState(null);
+  const [showDeleted, setShowDeleted] = useState(false);
+
+  const load = useCallback(async () => {
+    const res = await fetch(`/api/admin/gestion?dataset=${dataset}&view=series&id=${seriesId}`);
+    const data = await res.json();
+    if (!res.ok) setError(data.error || "Chargement impossible.");
+    else setDetail(data);
+  }, [dataset, seriesId]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { load(); }, [load]);
+
+  async function act(action, payload, msg) {
+    setError(""); setNotice("");
+    try {
+      const r = await api(dataset, action, payload);
+      if (msg) setNotice(msg);
+      await load(); onChanged();
+      return r;
+    } catch (e) { setError(e.message); return null; }
+  }
+  if (!detail) return null;
+  const s = detail.series;
+  const v = detail.variety;
+  const all = detail.instances;
+  const live = all.filter((i) => i.status !== "annule");
+  const rows = all.filter((i) => (showDeleted || i.status !== "annule") && (!query || i.commercialReference.toLowerCase().includes(query.toLowerCase()) || (i.clientName || "").toLowerCase().includes(query.toLowerCase()) || (i.clientEmail || "").toLowerCase().includes(query.toLowerCase())));
+  const selectable = rows.filter((i) => i.status !== "annule");
+  const allChecked = selectable.length > 0 && selectable.every((i) => sel.has(i.id));
+  const toggle = (id) => setSel((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const selected = live.filter((i) => sel.has(i.id));
+  const remove = async (ids) => {
+    const list = live.filter((i) => ids.includes(i.id)).map((i) => i.commercialReference);
+    if (!list.length) return;
+    if (!window.confirm(`Supprimer ${list.length > 3 ? `${list.length} codes` : list.join(", ")} ? Le produit passe à « supprimé » (historique conservé, numérotation inchangée) et son accès client est coupé.`)) return;
+    const r = await act("deleteInstances", { ids }, "Supprimé.");
+    if (r) setSel(new Set());
+  };
+
+  return (
+    <div className="pcms-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <section className="pcms-modal" role="dialog" aria-modal="true" aria-label="Liste des codes">
+        <div className="pcms-modal-head">
+          <div style={serif}>
+            <p className="pcms-panel-title" style={{ margin: 0 }}>{v ? <VarietyName v={v} /> : s.snapshot.varietyCode}</p>
+            <p className="pcms-hint">{detail.harvest ? `${detail.harvest.year} | ${ordinalFr(detail.harvest.number)} récolte · ` : ""}{live.length} code{live.length > 1 ? "s" : ""} (1 à {s.quantity}){all.length - live.length ? ` · ${all.length - live.length} supprimé(s)` : ""} · {s.status === "provisoire" ? "provisoires" : "définitifs"}</p>
+          </div>
+          <button type="button" className="pcms-modal-close" onClick={onClose} aria-label="Fermer">×</button>
+        </div>
+        <div className="pcms-code-scroll" style={serif}>
+          <div className="gm-cl-bar">
+            <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={allChecked} onChange={() => setSel(allChecked ? new Set() : new Set(selectable.map((i) => i.id)))} /> Tout sélectionner</label>
+            <input className="pcms-input" style={{ maxWidth: 220 }} placeholder="Rechercher un code, un client…" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <span className="pcms-hint">{selected.length} sélectionné(s)</span>
+            <button type="button" className="pcms-btn gm-mini" disabled={!selected.length} onClick={() => setMailFor(selected)}>Envoyer la sélection par e-mail</button>
+            <button type="button" className="pcms-btn gm-mini" disabled={!selected.length} onClick={() => remove(selected.map((i) => i.id))}>Supprimer la sélection</button>
+            <label className="pcms-hint" style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={showDeleted} onChange={(e) => setShowDeleted(e.target.checked)} /> afficher les supprimés</label>
+          </div>
+          {error && <p className="pcms-error">{error}</p>}
+          {notice && <p className="pcms-notice">{notice}</p>}
+          {rows.map((i) => {
+            const off = i.status === "annule";
+            return (
+              <div key={i.id} className={`gm-cl-row${off ? " is-off" : ""}`}>
+                <input type="checkbox" aria-label={`Sélectionner ${i.commercialReference}`} disabled={off} checked={sel.has(i.id)} onChange={() => toggle(i.id)} />
+                <span className="gm-cl-ref">{i.commercialReference}</span>
+                <span className="gm-cl-meta">
+                  {off ? "supprimé" : i.status === "distribue" ? "distribué" : "disponible"}
+                  {i.clientName || i.clientEmail ? ` · ${[i.clientName, i.clientEmail].filter(Boolean).join(" — ")}` : ""}
+                  {i.lastSentAt ? ` · envoyé le ${new Date(i.lastSentAt).toLocaleDateString("fr-FR")}` : ""}
+                  {i.originalReference ? ` · à l'origine ${i.originalReference}` : ""}
+                </span>
+                {!off && (
+                  <span className="gm-cl-actions">
+                    <button type="button" className="pcms-btn" onClick={() => remove([i.id])}>Supprimer</button>
+                    <button type="button" className="pcms-btn" onClick={() => setEdit(edit?.id === i.id ? null : { id: i.id, commercialReference: i.commercialReference, clientName: i.clientName || "", clientEmail: i.clientEmail || "", note: i.note || "" })}>Modifier</button>
+                    <button type="button" className="pcms-btn" onClick={() => setMailFor([i])}>Envoyer par e-mail</button>
+                  </span>
+                )}
+                {edit?.id === i.id && (
+                  <div className="gm-cl-edit">
+                    <Field label="Code"><input className="pcms-input" value={edit.commercialReference} onChange={(e) => setEdit({ ...edit, commercialReference: e.target.value })} /></Field>
+                    <Field label="Client"><input className="pcms-input" value={edit.clientName} onChange={(e) => setEdit({ ...edit, clientName: e.target.value })} /></Field>
+                    <Field label="E-mail du client"><input className="pcms-input" type="email" value={edit.clientEmail} onChange={(e) => setEdit({ ...edit, clientEmail: e.target.value })} /></Field>
+                    <Field label="Note"><input className="pcms-input" value={edit.note} onChange={(e) => setEdit({ ...edit, note: e.target.value })} /></Field>
+                    <div><button type="button" className="pcms-btn pcms-btn-primary gm-mini" onClick={async () => { const r = await act("updateInstance", edit, "Code modifié."); if (r) setEdit(null); }}>Enregistrer</button>
+                      <button type="button" className="pcms-btn gm-mini" onClick={() => setEdit(null)}>Annuler</button></div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {rows.length === 0 && <p className="pcms-hint">Aucun code.</p>}
+        </div>
+      </section>
+      {mailFor && <MailModal dataset={dataset} items={mailFor} variety={v} harvest={detail.harvest} documents={documents} onClose={() => setMailFor(null)} onSent={async (msg) => { setMailFor(null); setSel(new Set()); setNotice(msg); await load(); onChanged(); }} />}
+    </div>
+  );
+}
+
+// ── Modale d'envoi par e-mail (codes, nouveau code d'accès, documents, fichiers) ──
+function MailModal({ dataset, items, variety, harvest, documents, onClose, onSent }) {
+  const name = variety?.name || "votre miel";
+  const [to, setTo] = useState(items.length === 1 ? items[0].clientEmail || "" : "");
+  const [subject, setSubject] = useState(`Votre ${name} Maya l’abdel®${harvest ? ` — récolte ${harvest.year}` : ""}`);
+  const [message, setMessage] = useState(`Bonjour,\n\nVoici ${items.length > 1 ? "les codes de vos produits" : "le code de votre produit"} ${name}${harvest ? ` (${harvest.year}, ${ordinalFr(harvest.number)} récolte)` : ""}.\n\nBien cordialement,\nMaya l’abdel®`);
+  const [newAccessCode, setNewAccessCode] = useState(true);
+  const [markDistributed, setMarkDistributed] = useState(true);
+  const [docIds, setDocIds] = useState(() => new Set());
+  const [files, setFiles] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const usable = (documents || []).filter((d) => d.status !== "archive");
+  const send = async () => {
+    setBusy(true); setError("");
+    const fd = new FormData();
+    fd.append("dataset", dataset);
+    fd.append("payload", JSON.stringify({ instanceIds: items.map((i) => i.id), to, subject, message, newAccessCode, markDistributed, documentIds: [...docIds] }));
+    for (const f of files) fd.append("files", f);
+    try {
+      const res = await fetch("/api/admin/gestion/mail", { method: "POST", body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) setError(data.error || "Envoi impossible.");
+      else onSent(`E-mail envoyé à ${data.to} (${data.sent} code${data.sent > 1 ? "s" : ""}${data.withAccessCode ? ", avec code d'accès client" : ""}).`);
+    } catch { setError("Envoi impossible (réseau)."); }
+    setBusy(false);
+  };
+  return (
+    <div className="pcms-modal-backdrop" style={{ zIndex: 1300 }} onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+      <section className="pcms-modal" role="dialog" aria-modal="true" aria-label="Envoyer par e-mail" style={{ maxWidth: 720 }}>
+        <div className="pcms-modal-head">
+          <p className="pcms-panel-title" style={{ ...serif, margin: 0 }}>Envoyer par e-mail — {items.length} code{items.length > 1 ? "s" : ""}</p>
+          <button type="button" className="pcms-modal-close" onClick={onClose} aria-label="Fermer" disabled={busy}>×</button>
+        </div>
+        <div className="pcms-code-scroll" style={serif}>
+          <p className="gm-pill" style={{ margin: "0 0 10px" }}>{items.slice(0, 12).map((i) => i.commercialReference).join(" · ")}{items.length > 12 ? ` … (+${items.length - 12})` : ""}</p>
+          <div className="pcms-form-grid">
+            <Field label="E-mail du client"><input className="pcms-input" type="email" autoFocus value={to} placeholder="client@exemple.com" onChange={(e) => setTo(e.target.value)} /></Field>
+            <Field label="Objet"><input className="pcms-input" value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
+          </div>
+          <Field label="Message"><textarea className="pcms-input" rows={6} value={message} onChange={(e) => setMessage(e.target.value)} /></Field>
+          <label style={{ display: "flex", gap: 8, alignItems: "flex-start", margin: "10px 0" }}><input type="checkbox" checked={newAccessCode} onChange={(e) => setNewAccessCode(e.target.checked)} />
+            <span>Joindre un code d&apos;accès client par produit (page « Accès analyses Eurofins »). <span className="pcms-hint">Un nouveau code est créé ; l&apos;ancien n&apos;est révoqué qu&apos;après un envoi réussi.</span></span></label>
+          <label style={{ display: "flex", gap: 8, alignItems: "center", margin: "0 0 10px" }}><input type="checkbox" checked={markDistributed} onChange={(e) => setMarkDistributed(e.target.checked)} /> Marquer comme distribué après l&apos;envoi</label>
+          <p className="pcms-section-title" style={{ marginTop: 12 }}>Joindre aussi</p>
+          {usable.length === 0 ? <p className="pcms-hint">Aucun document Eurofins enregistré.</p> : usable.map((d) => (
+            <label key={d.id} style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={docIds.has(d.id)} onChange={() => setDocIds((o) => { const n = new Set(o); if (n.has(d.id)) n.delete(d.id); else n.add(d.id); return n; })} /> {d.title} <span className="pcms-hint">(PDF v{d.version})</span></label>
+          ))}
+          <Field label="Autres fichiers (PDF, images, documents — 15 Mo au total)"><input className="pcms-input" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.csv,.doc,.docx,.xls,.xlsx" onChange={(e) => setFiles([...e.target.files])} /></Field>
+          {error && <p className="pcms-error">{error}</p>}
+          <button type="button" className="pcms-btn pcms-btn-primary" disabled={busy || !to.trim()} onClick={send}>{busy ? "Envoi en cours…" : "Envoyer"}</button>
+          <button type="button" className="pcms-btn" disabled={busy} onClick={onClose}>Annuler</button>
+        </div>
+      </section>
     </div>
   );
 }
@@ -499,6 +684,7 @@ export default function GestionModule() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [codesFor, setCodesFor] = useState(null);
+  const [viewFor, setViewFor] = useState(null);
   const [preview, setPreview] = useState(null);
   const [filter, setFilter] = useState({ year: "", harvest: "", variety: "", type: "" });
   const [yearView, setYearView] = useState("");
@@ -647,7 +833,7 @@ export default function GestionModule() {
                           </tr>,
                           <tr key={`${h.id}-gen`}>
                             <td colSpan={5} style={{ paddingLeft: 24 }}>
-                              <HarvestGenerator key={hl.map((l) => `${l.varietyId}:${l.quantity}`).join("|")} harvest={h} snap={snap} run={run} onCodes={setCodesFor} />
+                              <HarvestGenerator key={hl.map((l) => `${l.varietyId}:${l.quantity}`).join("|")} harvest={h} snap={snap} run={run} onCodes={setCodesFor} onView={setViewFor} />
                             </td>
                           </tr>,
                         ];
@@ -792,6 +978,7 @@ export default function GestionModule() {
       {tab === "parametres" && <Settings snap={snap} run={run} dataset={dataset} />}
 
       {codesFor && <CodesModal dataset={dataset} seriesId={codesFor} onClose={() => setCodesFor(null)} onChanged={reload} />}
+      {viewFor && <CodeListModal dataset={dataset} seriesId={viewFor} documents={snap.documents} onClose={() => setViewFor(null)} onChanged={reload} />}
     </div>
   );
 }

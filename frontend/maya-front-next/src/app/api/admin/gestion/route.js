@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAdmin, sameOrigin, datasetOf } from "@/lib/gestion/http";
 import { verifyPassword } from "@/lib/admin-auth";
-import { snapshot, seriesDetail, previewSeries, runAction, PASSWORD_ACTIONS, GestionError } from "@/lib/gestion/service.mjs";
+import { snapshot, seriesDetail, previewSeries, runAction, PASSWORD_ACTIONS, INTERNAL_ACTIONS, GestionError } from "@/lib/gestion/service.mjs";
 import { listAccessGrants } from "@/cms/services/accessCodeService";
 
 function fail(error) {
@@ -43,6 +43,7 @@ export async function POST(request) {
   const action = String(body.action || "");
   try {
     if (action === "previewSeries") return NextResponse.json(previewSeries(dataset, body.payload || {}));
+    if (INTERNAL_ACTIONS.has(action)) return NextResponse.json({ error: "Action réservée à l'envoi par e-mail." }, { status: 403 });
     if (PASSWORD_ACTIONS.has(action) && !verifyPassword(String(body.password || ""))) {
       await new Promise((r) => setTimeout(r, 600));
       return NextResponse.json({ error: "Mot de passe administrateur incorrect." }, { status: 403 });
