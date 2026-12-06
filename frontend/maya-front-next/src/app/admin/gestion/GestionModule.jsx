@@ -18,10 +18,14 @@ const TABS = [
   ["recoltes", "Années & récoltes"],
   ["varietes", "Variétés"],
   ["analyses", "Analyses Eurofins"],
-  ["produits", "Produits"],
+  // Espace prêt pour la première vraie récolte (06/12) : l'ancien onglet « Produits »
+  // (codes fiche, remplacés par le code produit) et l'« Espace démo » sont masqués.
+  // Pour les réafficher : remettre ["produits", "Produits"] ici / SHOW_DEMO = true.
   ["historique", "Historique"],
   ["parametres", "Paramètres"],
 ];
+
+const SHOW_DEMO = false;
 
 const css = `
   .gm-tabs { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin:0 auto 28px; max-width:1040px; }
@@ -1056,8 +1060,8 @@ export default function GestionModule() {
       </div>
       {tab !== "produits" && (
         <div className="pcms-actions" style={{ justifyContent: "center", marginBottom: 20 }}>
-          <button type="button" className={`pcms-btn ${dataset === "real" ? "pcms-btn-primary" : ""}`} onClick={() => setDataset("real")}>Données réelles</button>
-          <button type="button" className={`pcms-btn ${dataset === "demo" ? "pcms-btn-primary" : ""}`} onClick={() => setDataset("demo")}>Espace démo</button>
+          {SHOW_DEMO && <button type="button" className={`pcms-btn ${dataset === "real" ? "pcms-btn-primary" : ""}`} onClick={() => setDataset("real")}>Données réelles</button>}
+          {SHOW_DEMO && <button type="button" className={`pcms-btn ${dataset === "demo" ? "pcms-btn-primary" : ""}`} onClick={() => setDataset("demo")}>Espace démo</button>}
           <a className="pcms-btn" href="/client/informations-gestion" target="_blank" rel="noopener noreferrer" title="Page client dédiée : informations du miel uniquement, sans accès à l'administration">Ouvrir l&apos;espace client ↗</a>
         </div>
       )}
