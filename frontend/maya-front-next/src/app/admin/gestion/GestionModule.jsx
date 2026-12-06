@@ -52,7 +52,12 @@ const css = `
   .gm-code-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:2px 12px; margin:4px 0; }
   .gm-yearsum td, .gm-yearsum th { cursor:pointer; }
   .gm-yearsum tr[aria-selected=true] td { background:rgba(217,163,95,.14); }
-  @media (max-width:640px){ .gm-table { font-size:13px; } .pcms-panel { padding:16px; }
+  @media (max-width:640px){ .gm-table { font-size:13px; }
+    .gm-varform thead { display:none; } .gm-varform, .gm-varform tbody { display:block; }
+    .gm-varform tr { display:grid; grid-template-columns:26px 1fr; gap:8px 10px; padding:12px 0; border-bottom:1px solid rgba(217,163,95,.2); }
+    .gm-varform td { display:block; border:0; padding:0 !important; } .gm-varform td:first-child { grid-row:span 4; color:#f4c77c; font-weight:700; }
+    .gm-varform td[data-label]::before { content:attr(data-label); display:block; font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:rgba(217,163,95,.8); margin-bottom:3px; }
+    .gm-varform td input { max-width:none !important; width:100%; } .pcms-panel { padding:16px; }
     .gm-rec > thead { display:none; } .gm-rec > tbody > tr, .gm-rec > tbody > tr > td { display:block; width:100%; }
     .gm-rec > tbody > tr > td { padding:4px 8px !important; border:0; } .gm-rec > tbody > tr > td:empty { display:none; }
     .gm-rec > tbody > tr.gm-harvest { padding:8px 0; border-top:1px solid rgba(217,163,95,.3); }
@@ -467,10 +472,10 @@ function HarvestWizard({ snap, run }) {
             return (
               <tr key={i}>
                 <td>{i + 1}</td>
-                <td><input className="pcms-input" list="gm-variety-names" value={r.name} placeholder="ex. Fleur jaune" onChange={(e) => setRow(i, { name: e.target.value })} /></td>
-                <td><input className="pcms-input" value={r.scientificName} placeholder="ex. Hypericum lanceolatum" style={{ fontStyle: "italic" }} onChange={(e) => setRow(i, { scientificName: e.target.value })} /></td>
-                <td><input className="pcms-input" inputMode="numeric" value={r.quantity} style={{ maxWidth: 110 }} onChange={(e) => setRow(i, { quantity: e.target.value.replace(/\D/g, "") })} /></td>
-                <td>{p ? <><span className="gm-sw" style={{ background: p.color }} /><span className="gm-pill">{p.code}001-{pad3(q)}/{pad3(total)}</span><span className="gm-cc">{p.colorCode}</span>{p.isNew && <span className="pcms-hint"> nouvelle</span>}</> : <span className="pcms-hint">—</span>}</td>
+                <td data-label="Nom de la variété"><input className="pcms-input" list="gm-variety-names" value={r.name} placeholder="ex. Fleur jaune" onChange={(e) => setRow(i, { name: e.target.value })} /></td>
+                <td data-label="Nom scientifique"><input className="pcms-input" value={r.scientificName} placeholder="ex. Hypericum lanceolatum" style={{ fontStyle: "italic" }} onChange={(e) => setRow(i, { scientificName: e.target.value })} /></td>
+                <td data-label="Nombre de produits"><input className="pcms-input" inputMode="numeric" value={r.quantity} style={{ maxWidth: 110 }} onChange={(e) => setRow(i, { quantity: e.target.value.replace(/\D/g, "") })} /></td>
+                <td data-label="Aperçu du premier code">{p ? <><span className="gm-sw" style={{ background: p.color }} /><span className="gm-pill">{p.code}001-{pad3(q)}/{pad3(total)}</span><span className="gm-cc">{p.colorCode}</span>{p.isNew && <span className="pcms-hint"> nouvelle</span>}</> : <span className="pcms-hint">—</span>}</td>
               </tr>
             );
           })}
