@@ -7,6 +7,24 @@
 // Construit en tableaux et styles en ligne (seule mise en page fiable dans les
 // messageries) ; « color-scheme: dark » évite l'inversion des couleurs.
 
+/**
+ * Adresse publique du site pour les liens et le logo des e-mails.
+ * Derriere le serveur d'applications, l'adresse de la requete est interne
+ * (ex. http://0.0.0.0:3000) : elle ne doit JAMAIS apparaitre dans un e-mail.
+ * Ordre : NEXT_PUBLIC_SITE_URL, sinon l'adresse locale de developpement
+ * (localhost / 127.0.0.1), sinon https://www.mayalabdel.com.
+ */
+export const PUBLIC_SITE = "https://www.mayalabdel.com";
+export function mailOrigin(request) {
+  const env = String(process.env.NEXT_PUBLIC_SITE_URL || "").trim().replace(/\/$/, "");
+  if (/^https?:\/\/[^/\s]+$/.test(env) && !/0\.0\.0\.0/.test(env)) return env;
+  try {
+    const u = new URL(request?.url || "");
+    if (u.hostname === "localhost" || u.hostname === "127.0.0.1") return u.origin;
+  } catch {}
+  return PUBLIC_SITE;
+}
+
 export const GOLD = "#d9a35f";
 export const GOLD_LIGHT = "#f4c77c";
 export const CREAM = "#f5f0e8";

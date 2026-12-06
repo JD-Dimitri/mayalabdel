@@ -5,7 +5,7 @@ import { verifySession } from "@/lib/admin-auth";
 import { parseRecipients } from "@/lib/recipients";
 import { getProduct } from "@/cms/services/productService";
 import { getAccessGrant } from "@/cms/services/accessCodeService";
-import { luxuryEmail, luxuryTitle, luxuryText, luxuryButton, esc, FONT, GOLD, GOLD_LIGHT, CREAM, LINE } from "@/lib/email/luxury";
+import { luxuryEmail, luxuryTitle, luxuryText, luxuryButton, esc, FONT, GOLD, GOLD_LIGHT, CREAM, LINE, mailOrigin } from "@/lib/email/luxury";
 
 const COPY = {
   fr: { subject: "Vos codes d’accès Eurofins", intro: "Voici vos codes personnels pour consulter la fiche du miel et ses documents d’analyse Eurofins.", product: "Miel", fiche: "Code client", document: "Code de validation Eurofins", access: "Accéder aux documents Eurofins" },
@@ -97,14 +97,13 @@ export async function POST(request, context) {
     const grant = await getAccessGrant(id, body.grantId);
     if (!grant) return NextResponse.json({ error: "Codes introuvables pour cette fiche." }, { status: 404 });
     const t = COPY[lang];
-    const configuredOrigin = String(process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "");
-    const origin = configuredOrigin || new URL(request.url).origin;
+    const origin = mailOrigin(request);
     subject = `${t.subject} — ${product.identification.commercialName}`;
     html = codesHtml(product, grant, lang, origin);
     text = `${t.product}: ${product.identification.commercialName}\n${t.fiche}: ${grant.ficheCode}\n${t.document}: ${grant.documentCode}\n${origin}/acces-analyses-eurofins`;
   } else if (body.kind === "product") {
     subject = `Maya l’abdel® — Fiche ${product.identification.commercialName}`;
-    html = productHtml(product, String(process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "") || new URL(request.url).origin);
+    html = productHtml(product, mailOrigin(request));
     text = `${product.identification.commercialName}\n${product.presentation.detailedPresentation}\n${product.provenance.origin}`;
   } else {
     return NextResponse.json({ error: "Type d’envoi inconnu." }, { status: 400 });

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import nodemailer from "nodemailer";
-import { luxuryEmail, luxuryText } from "@/lib/email/luxury";
+import { luxuryEmail, luxuryText, mailOrigin } from "@/lib/email/luxury";
 import { cookies } from "next/headers";
 import { verifySession } from "@/lib/admin-auth";
 import { getMessageById } from "@/lib/messages";
@@ -45,7 +45,7 @@ async function checkAuth() {
 // Gabarit « comme le site » (06/12) : fond noir, logo, Cormorant, or.
 function buildReplyHtml({ replyText, lang, li }) {
   const align = li?.dir === "rtl" ? "right" : "left";
-  return luxuryEmail({ lang, dir: li?.dir || "ltr", origin: String(process.env.NEXT_PUBLIC_SITE_URL || ""), content: luxuryText(replyText, { align }) });
+  return luxuryEmail({ lang, dir: li?.dir || "ltr", origin: mailOrigin(), content: luxuryText(replyText, { align }) });
 }
 
 export async function POST(request) {

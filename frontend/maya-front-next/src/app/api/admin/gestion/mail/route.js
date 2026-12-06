@@ -4,7 +4,7 @@ import { isAdmin, sameOrigin, datasetOf } from "@/lib/gestion/http";
 import { parseRecipients } from "@/lib/recipients";
 import { runAction, readDocumentFile, GestionError } from "@/lib/gestion/service.mjs";
 import { langOf, emailText, clientSpacePath, CLIENT_LANGS } from "@/lib/gestion/i18n.mjs";
-import { luxuryEmail, luxuryTitle, luxuryText, luxuryButton, esc, FONT, GOLD, GOLD_LIGHT, CREAM, MUTED, LINE } from "@/lib/email/luxury";
+import { luxuryEmail, luxuryTitle, luxuryText, luxuryButton, esc, FONT, GOLD, GOLD_LIGHT, CREAM, MUTED, LINE, mailOrigin } from "@/lib/email/luxury";
 
 // Envoi par e-mail d'une sélection de codes d'un miel (modale « Voir » de
 // /admin/gestion) : codes produit (le client les saisit dans l'espace client
@@ -37,8 +37,10 @@ function transporter() {
   return globalThis.__mayaGestionMail;
 }
 
+// Le lien ouvre l'espace client ; le destinataire y saisit lui-meme son code
+// (le code ne figure jamais dans l'adresse).
 function clientLink(origin, items, lang) {
-  return `${origin}${clientSpacePath(lang)}${items.length === 1 ? `#code=${encodeURIComponent(items[0].reference)}` : ""}`;
+  return `${origin}${clientSpacePath(lang)}`;
 }
 
 function html({ message, items, origin, lang }) {
@@ -103,7 +105,7 @@ export async function POST(request) {
     const status = error instanceof GestionError ? error.status : 500;
     return NextResponse.json({ error: error instanceof GestionError ? error.message : "Erreur interne." }, { status });
   }
-  const origin = String(process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "") || new URL(request.url).origin;
+  const origin = mailOrigin(request);
   const items = prepared.items;
   const e = emailText(lang);
   const sep = lang === "fr" ? " : " : ": ";
