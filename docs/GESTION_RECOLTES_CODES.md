@@ -121,6 +121,31 @@ The client space shows the site's round-flag language switcher and is fully tran
 ### Harvest form (EN)
 Under each harvest row: harvest details, the "number of products harvested (/xxx)" field, per-variety quantities and a GENERATE button that creates the codes for that year and harvest only. A mismatch between the declared total and the per-variety sum blocks generation. Since 06/12: "Edit harvest" button, "Replace PDF" button (new version, previous kept), mobile-friendly harvest table. Since 06/12 (pm): step-by-step wizard (year | harvest no. | harvested count → number of varieties → each variety → "Done? y/n" → codes), automatic variety codes and meaningful colours (red RG, white BN, yellow JN, pink RS, brown MR…, never reused), scientific name under each honey, per-year summary and archived years still viewable. Then simplified into one single form (year, harvest order, number of varieties, then name | scientific name | count per variety, one Validate button); the table shows "Year | Harvest order" with the codes underneath. Then: one line per honey with a "View" button opening a modal of all its codes (checkbox, delete, edit, send by e-mail with optional new client access code and attachments; old codes revoked only after a successful send). V2 (done 06/12): dedicated client page /client/informations-gestion (code or private link, honey info only, no admin access) and image upload per honey. Pending "GO I18N": full translation of client space and outgoing e-mails. Weather (06/12): "Record weather information" button on site at harvest time (live Open-Meteo reading, timestamped and stored, phone GPS or apiary position rounded to ~1 km); the reading is then picked in the harvest form so the harvest weather matches the actual moment.
 
+## Codes valables 6 mois (06/12, remplace l'usage unique)
+- Un code (code produit TR001-089/345 ou code client MLC) reste utilisable **6 mois à compter de sa première utilisation**. La date de première utilisation est conservée ; les consultations suivantes ne la repoussent pas.
+- Au-delà, le client voit le cadre « **Code expiré !** » (6 langues), avec les mêmes choix que « Code déjà utilisé ! » : contacter La Maison, déjà client o/n.
+- Dans /admin/gestion, le badge indique « Utilisé · valable jusqu'au JJ/MM/AAAA » ou « Expiré le … ». « Réactiver » ouvre une nouvelle période de 6 mois à la prochaine utilisation.
+- Tests : réutilisation acceptée, date conservée, refus « expired » après 6 mois (codes client et codes produit).
+
+### Codes valid for 6 months (EN)
+A code stays usable for 6 months after its first use, then shows "Code expired!" (6 languages). The admin badge shows the expiry date. "Reactivate" starts a new 6-month period.
+
+## Carte Windy et météo du moment même de la récolte (06/12)
+- Panneau « 1. Météo au moment de la récolte » :
+  - nouveau champ **Moment de la récolte** (date et heure, heure de La Réunion) ;
+  - « Maintenant (sur place) » garde le relevé en direct ;
+  - nouveau choix **Récolte concernée**, qui pré-remplit le moment (date + heure de début) et le lieu de la récolte, puis rattache directement le relevé.
+- Moment passé : le serveur interroge Open-Meteo au point GPS exact (et à l'altitude) du lieu de récolte. Il prend les deux heures qui encadrent le moment et **interpole à la minute**. Le ciel retenu est celui de l'heure la plus proche. Le relevé porte la mention « moment de la récolte » et la fiche affiche « Météo … du JJ/MM/AAAA à HH:MM (heure de La Réunion) ».
+- Moment dans le futur : refusé.
+- **Carte Windy** intégrée (vent, pluie, nuages, modèle ECMWF), centrée sur le point GPS du lieu choisi, avec des liens « Ouvrir Windy » et « Météo-France La Réunion ». Météo-France ne propose pas de carte intégrable, d'où le lien. La carte sert à consulter ; les valeurs de la fiche viennent d'Open-Meteo, au même point GPS.
+- Correction : la route météo transmet désormais le lieu de récolte choisi. Auparavant, il était ignoré et c'était la position par défaut qui était utilisée.
+- Test : interpolation 10 h 15, UTC+4, rattachement, refus d'un moment futur, point GPS et altitude transmis.
+
+### Windy map and harvest-moment weather (EN)
+- The weather panel has a "harvest moment" (date and time, Reunion time) and an optional "harvest" selector that pre-fills that moment.
+- For a past moment, the hourly Open-Meteo values at the exact GPS point are interpolated to the minute and attached to the harvest.
+- A Windy map centred on the harvest place is embedded, with links to Windy and Météo-France La Réunion.
+
 ## Reste à faire (ancienne liste)
 1. Tests `node --test tests/gestion/` (30 cas du cahier des charges).
 2. Routes API `src/app/api/admin/gestion/*` (auth `verifySession`, contrôle d'origine, mot de passe pour les actions destructives) et `/api/eurofins/verify` : essai du code client avant le parcours ficheCode/documentCode existant, limitation de tentatives (`src/lib/rateLimit.js`).

@@ -50,7 +50,7 @@ export default function ClientInformationsPage() {
       if (d.ok && d.ambiguous) { setChoices({ code: value, list: d.choices || [] }); setStatus("idle"); return; }
       if (d.ok) { setData(d); setChoices(null); setStatus("ok"); setCode(""); return; }
       setStatus("refused");
-      setMessage(d.reason === "too_many" ? "tooMany" : d.reason === "already_used" ? "alreadyUsed" : "notFound");
+      setMessage(d.reason === "too_many" ? "tooMany" : d.reason === "already_used" ? "alreadyUsed" : d.reason === "expired" ? "expired" : "notFound");
     } catch {
       setStatus("refused"); setMessage("error");
     }
@@ -124,8 +124,8 @@ export default function ClientInformationsPage() {
               <input id="ci-code" className="ci-input" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} dir="ltr" placeholder="TR001-089/345" />
               <button type="submit" className="ci-btn" disabled={status === "loading" || !code.trim()}>{status === "loading" ? t.loading : t.submit}</button>
             </form>
-            {status === "refused" && message === "alreadyUsed" && <UsedCodeNotice code={lastCode} lang={lang} />}
-            {status === "refused" && message !== "alreadyUsed" && <p className="ci-msg" role="alert">{t[message] || t.notFound}</p>}
+            {status === "refused" && (message === "alreadyUsed" || message === "expired") && <UsedCodeNotice code={lastCode} lang={lang} expired={message === "expired"} />}
+            {status === "refused" && message !== "alreadyUsed" && message !== "expired" && <p className="ci-msg" role="alert">{t[message] || t.notFound}</p>}
             {choices && (
               <div className="ci-choices">
                 <p className="ci-intro" style={{ margin: "22px 0 10px" }}>{t.ambiguous}</p>

@@ -429,8 +429,8 @@ export default function AccesAnalysesEurofinsPage() {
           </form>
         )}
 
-        {status === "refused" && reason === "already_used" && <UsedCodeNotice code={code} lang={currentLang} />}
-        {status === "refused" && reason !== "already_used" && (
+        {status === "refused" && (reason === "already_used" || reason === "expired") && <UsedCodeNotice code={code} lang={currentLang} expired={reason === "expired"} />}
+        {status === "refused" && reason !== "already_used" && reason !== "expired" && (
           <p className="ae-message error">{t[REASON_KEY[reason] || "notFound"]}</p>
         )}
         {choices && status !== "fiche" && status !== "client" && (() => {
@@ -501,8 +501,8 @@ export default function AccesAnalysesEurofinsPage() {
               </form>
             )}
 
-            {docStatus === "refused" && docReason === "already_used" && <UsedCodeNotice code={documentCode} lang={currentLang} />}
-            {docStatus === "refused" && docReason !== "already_used" && (
+            {docStatus === "refused" && (docReason === "already_used" || docReason === "expired") && <UsedCodeNotice code={documentCode} lang={currentLang} expired={docReason === "expired"} />}
+            {docStatus === "refused" && docReason !== "already_used" && docReason !== "expired" && (
               <p className="ae-message error">{t[REASON_KEY[docReason] || "notFound"]}</p>
             )}
             {docStatus === "error" && <p className="ae-message error">{t.error}</p>}

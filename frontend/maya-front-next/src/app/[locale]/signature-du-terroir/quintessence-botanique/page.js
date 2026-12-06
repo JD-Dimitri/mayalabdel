@@ -31,7 +31,9 @@ export default function QuintessenceBotaniquePage() {
           pointer-events: none;
         }
         .qb-h1 {
-          font-size: clamp(14.4px, 3.89vw, 27.36px);
+          /* Titre « Sources Botaniques d'Exception » diminué (06/12/2026) : 80 % de la taille des titres
+             de page sur ordinateur ; minimum mobile inchangé pour rester lisible */
+          font-size: clamp(14.4px, 3.11vw, 21.89px);
           font-weight: 300;
           letter-spacing: 0.12em;
           text-transform: uppercase;
@@ -134,7 +136,7 @@ export default function QuintessenceBotaniquePage() {
 
         /* ===== Réduction 1/16 des caractères chinois ===== */
         :lang(zh) .qb-h1 {
-          font-size: clamp(13.5px, 3.65vw, 25.65px);
+          font-size: clamp(13.5px, 2.92vw, 20.52px);
         }
         :lang(zh) .qb-card-name {
           font-size: clamp(13.69px, 2.57vw, 17.72px);
@@ -150,7 +152,7 @@ export default function QuintessenceBotaniquePage() {
 
         /* ===== Réduction 1/16 puis 1/18 supplémentaire des caractères coréens et japonais ===== */
         :lang(ko) .qb-h1, :lang(ja) .qb-h1 {
-          font-size: clamp(12.75px, 3.45vw, 24.23px);
+          font-size: clamp(12.75px, 2.76vw, 19.38px);
         }
         :lang(ko) .qb-card-name, :lang(ja) .qb-card-name {
           font-size: clamp(12.93px, 2.43vw, 16.73px);

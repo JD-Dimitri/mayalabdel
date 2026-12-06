@@ -959,6 +959,19 @@ function revokeCode(store, actor, p) {
  * Vérification PUBLIQUE d'un code client. Toute cause de refus renvoie la
  * même réponse (« not_found ») pour ne pas révéler l'existence d'un code.
  */
+/** Validité d'un code client : 6 mois à compter de la première utilisation. */
+export const CODE_VALIDITY_MONTHS = 6;
+export function validUntil(firstUsedAt) {
+  const t = Date.parse(firstUsedAt || "");
+  if (!Number.isFinite(t)) return null;
+  const d = new Date(t);
+  d.setUTCMonth(d.getUTCMonth() + CODE_VALIDITY_MONTHS);
+  return d.toISOString();
+}
+function stillValid(firstUsedAt, at = Date.now()) {
+  const u = validUntil(firstUsedAt);
+  return !u || Date.parse(u) > at;
+}
 export async function verifyClientCode(dataset, input) {
   const normalized = normalizeClientCode(input);
   if (normalized.length < 8) return { ok: false };
@@ -972,11 +985,12 @@ export async function verifyClientCode(dataset, input) {
     };
     if (c.status !== "active") return refuse("révoqué");
     if (c.expiresAt && Date.parse(c.expiresAt) + 86400000 <= Date.now()) return refuse("expiré");
-    // Décision du 06/12 : tout code est à usage unique ; une nouvelle saisie
-    // affiche « Code déjà utilisé ! » (contacter La Maison).
-    if (c.usageCount > 0) {
-      audit(store, "public", "code.deja-utilise", c.hint);
-      return { ok: false, reason: "already_used" };
+    // Décision du 06/12 (révisée) : un code est utilisable pendant 6 mois à
+    // compter de sa première utilisation ; ensuite « Code expiré » (contacter
+    // La Maison).
+    if (c.usageCount > 0 && !stillValid(c.firstUsedAt)) {
+      audit(store, "public", "code.expire", c.hint);
+      return { ok: false, reason: "expired" };
     }
     c.usageCount += 1;
     c.firstUsedAt = c.firstUsedAt || now();
@@ -1070,11 +1084,12 @@ export async function verifyProductCode(dataset, input, choice = null) {
   return withStore(dataset, (store) => {
     const known = store.instances.filter((i) => i.status !== "annule" && i.clientAccess && normalizeProductCode(i.commercialReference) === n);
     if (!known.length) return { ok: false };
-    // Usage unique (06/12) : un code déjà consulté est marqué « Utilisé ».
-    let matches = known.filter((i) => !i.usedAt);
+    // 6 mois (06/12, révisé) : un code consulté est marqué « Utilisé » et reste
+    // utilisable 6 mois à compter de la première consultation.
+    let matches = known.filter((i) => stillValid(i.usedAt));
     if (!matches.length) {
-      audit(store, "public", "code.deja-utilise", known[0].commercialReference);
-      return { ok: false, reason: "already_used" };
+      audit(store, "public", "code.expire", known[0].commercialReference);
+      return { ok: false, reason: "expired" };
     }
     const info = (i) => {
       const s = find(store.series, i.seriesId);
@@ -1087,8 +1102,8 @@ export async function verifyProductCode(dataset, input, choice = null) {
     if (!matches.length) return { ok: false };
     if (matches.length > 1) return { ok: true, ambiguous: true, choices: matches.map(info) };
     const i = matches[0];
-    i.usedAt = now();
-    i.lastViewedAt = i.usedAt;
+    i.usedAt = i.usedAt || now();
+    i.lastViewedAt = now();
     i.viewCount = (i.viewCount || 0) + 1;
     audit(store, "public", "code.utilisation", i.commercialReference);
     return clientPayload(store, "instance", i.id);
@@ -1302,6 +1317,14 @@ export async function recordWeather(dataset, actor, p = {}) {
   }
   if (!pos) throw new GestionError("Position inconnue : choisissez un lieu de récolte (Paramètres → Lieux de récolte) ou autorisez la localisation du téléphone.");
   const { lat, lon, positionSource } = pos;
+  // Moment de la récolte (06/12, révisé) : « YYYY-MM-DDTHH:MM », heure de La
+  // Réunion. Sans moment, ou à moins de 20 min de maintenant : relevé en
+  // direct. Sinon : météo de CE moment précis (valeurs horaires interpolées
+  // à la minute), pas celle du moment du clic.
+  const at = parseHarvestMoment(p.at);
+  if (p.at && at === null) throw new GestionError("Moment de la récolte invalide (date et heure attendues).", 422);
+  if (at !== null && at > Date.now() + 20 * 60000) throw new GestionError("Le moment de la récolte est dans le futur : la météo ne peut pas encore être relevée.", 422);
+  if (at !== null && Date.now() - at > 20 * 60000) return recordWeatherAt(dataset, actor, p, pos, at);
   // Point GPS exact du lieu (et son altitude si connue : le modèle corrige
   // température et humidité selon l'altitude, décisif à La Réunion).
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}${elevationParam(pos.altitudeM)}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,surface_pressure&timezone=auto`;
@@ -1328,6 +1351,70 @@ export async function recordWeather(dataset, actor, p = {}) {
     };
     store.weatherReadings.unshift(r);
     audit(store, actor, "meteo.releve", `${r.weather} ${r.temperatureC} °C`, `${lat}, ${lon} (${positionSource})`);
+    if (p.harvestId && find(store.harvests, p.harvestId)) attachWeather(store, actor, { readingId: r.id, harvestId: p.harvestId });
+    return r;
+  });
+}
+
+// Heure de La Réunion (UTC+4, sans heure d'été) pour le moment de la récolte.
+const HARVEST_TZ = "Indian/Reunion";
+function tzOffsetMs(tz, utcMs) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+    .formatToParts(new Date(utcMs)).map((x) => [x.type, x.value]));
+  return Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second) - utcMs;
+}
+/** « 2026-12-06T09:30 » (heure de La Réunion) → instant UTC en ms, ou null. */
+export function parseHarvestMoment(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(String(v || "").trim());
+  if (!m) return null;
+  const naive = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+  if (!Number.isFinite(naive) || new Date(naive).toISOString().slice(0, 16) !== `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}`) return null;
+  return naive - tzOffsetMs(HARVEST_TZ, naive);
+}
+/** Météo d'un moment passé précis : interpolation linéaire entre les deux heures qui l'encadrent. */
+async function recordWeatherAt(dataset, actor, p, pos, at) {
+  const { lat, lon } = pos;
+  const local = new Date(at + tzOffsetMs(HARVEST_TZ, at));
+  const date = local.toISOString().slice(0, 10);
+  const next = new Date(at + 3600000 + tzOffsetMs(HARVEST_TZ, at + 3600000)).toISOString().slice(0, 10);
+  if (Date.parse(`${date}T00:00:00Z`) < Date.parse("1940-01-01T00:00:00Z")) throw new GestionError("Date trop ancienne pour les archives météo (1940 minimum).", 422);
+  const recent = (Date.now() - at) / 86400000 <= 60;
+  const base = recent ? "https://api.open-meteo.com/v1/forecast" : "https://archive-api.open-meteo.com/v1/archive";
+  const url = `${base}?latitude=${lat}&longitude=${lon}${elevationParam(pos.altitudeM)}&start_date=${date}&end_date=${next}&hourly=${HOURLY}&timezone=${encodeURIComponent(HARVEST_TZ)}`;
+  let data;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    data = await res.json();
+  } catch {
+    throw new GestionError("Service météo injoignable pour le moment : réessayez dans quelques instants.", 502);
+  }
+  const H = data?.hourly;
+  if (!H || !Array.isArray(H.time)) throw new GestionError("Données météo indisponibles pour ce moment.", 502);
+  const key = local.toISOString().slice(0, 13);                // « YYYY-MM-DDTHH » local
+  const i0 = H.time.findIndex((t) => String(t).slice(0, 13) === key);
+  if (i0 < 0) throw new GestionError("Données météo indisponibles pour ce moment.", 502);
+  const f = local.getUTCMinutes() / 60, i1 = Math.min(i0 + 1, H.time.length - 1);
+  const lerp = (k) => { const a = H[k]?.[i0], b = H[k]?.[i1]; if (typeof a !== "number") return null; return typeof b === "number" ? Math.round((a + (b - a) * f) * 10) / 10 : a; };
+  const temperatureC = lerp("temperature_2m");
+  if (temperatureC === null) throw new GestionError("Données météo incomplètes pour ce moment : réessayez plus tard.", 502);
+  const code = (f < 0.5 ? H.weather_code?.[i0] : H.weather_code?.[i1]) ?? H.weather_code?.[i0] ?? null;
+  const st = readStore(dataset).settings;
+  return withStore(dataset, (store) => {
+    store.weatherReadings = Array.isArray(store.weatherReadings) ? store.weatherReadings : [];
+    const r = {
+      id: randomUUID(), kind: "moment", takenAt: now(), observedAt: local.toISOString().slice(0, 16), timezone: HARVEST_TZ,
+      lat, lon, positionSource: pos.positionSource, siteId: pos.siteId, altitudeM: pos.altitudeM ?? null,
+      place: str(p.place, 160) || pos.place || (pos.positionSource === "rucher" ? st.weatherPlace : ""),
+      source: recent ? "Open-Meteo (heures passées, moment de la récolte)" : "Open-Meteo (archives, moment de la récolte)",
+      weatherCode: code, weather: weatherLabel(code), temperatureC, apparentC: lerp("apparent_temperature"), humidityPct: lerp("relative_humidity_2m"),
+      precipitationMm: typeof H.precipitation?.[i0] === "number" ? H.precipitation[i0] : null, cloudCoverPct: lerp("cloud_cover"),
+      windKmh: lerp("wind_speed_10m"), windDirDeg: lerp("wind_direction_10m"), pressureHpa: lerp("surface_pressure"),
+      note: str(p.note, 300) || "Météo du moment de la récolte", harvestId: null, createdBy: actor,
+    };
+    store.weatherReadings.unshift(r);
+    audit(store, actor, "meteo.moment", r.observedAt.replace("T", " "), `${r.weather} ${r.temperatureC} °C`);
+    if (p.harvestId && find(store.harvests, p.harvestId)) attachWeather(store, actor, { readingId: r.id, harvestId: p.harvestId });
     return r;
   });
 }
@@ -1351,7 +1438,7 @@ export async function reconstructWeather(dataset, actor, p = {}) {
   const store0 = readStore(dataset);
   const h0 = need(find(store0.harvests, p.harvestId), "Récolte");
   const current = h0.weatherReadingId && (store0.weatherReadings || []).find((x) => x.id === h0.weatherReadingId);
-  if (current && current.kind !== "historique") throw new GestionError("Cette récolte a déjà une météo relevée sur place : elle est conservée comme preuve.", 409);
+  if (current && current.kind !== "historique" && current.kind !== "moment") throw new GestionError("Cette récolte a déjà une météo relevée sur place : elle est conservée comme preuve.", 409);
   const date = String(h0.date || "").slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new GestionError("Renseignez d'abord la date de la récolte (Modifier la récolte).", 422);
   const day = Date.parse(`${date}T00:00:00Z`);
@@ -1420,7 +1507,7 @@ function attachWeather(store, actor, p) {
     weather: r.weather, temperatureC: r.temperatureC, humidityPct: r.humidityPct,
     weatherReadingId: r.id,
     weatherNotes: [
-      `Relevé ${r.source} du ${new Date(r.takenAt).toLocaleString("fr-FR", { timeZone: r.timezone || "Indian/Reunion" })}`,
+      r.kind === "moment" ? `Météo ${r.source} du ${r.observedAt.slice(8, 10)}/${r.observedAt.slice(5, 7)}/${r.observedAt.slice(0, 4)} à ${r.observedAt.slice(11, 16)} (heure de La Réunion)` : `Relevé ${r.source} du ${new Date(r.takenAt).toLocaleString("fr-FR", { timeZone: r.timezone || "Indian/Reunion" })}`,
       r.windKmh !== null ? `vent ${r.windKmh} km/h` : "", r.precipitationMm !== null ? `pluie ${r.precipitationMm} mm` : "",
       r.cloudCoverPct !== null ? `nébulosité ${r.cloudCoverPct} %` : "",
     ].filter(Boolean).join(" · "),

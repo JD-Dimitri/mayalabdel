@@ -23,7 +23,7 @@ export async function POST(request) {
   if (r.ok && r.ambiguous) {
     return NextResponse.json({ ok: true, ambiguous: true, choices: r.choices }, { headers: { "Cache-Control": "no-store" } });
   }
-  if (!r.ok) return NextResponse.json({ ok: false, reason: r.reason === "already_used" ? "already_used" : "not_found" }, { status: 200 });
+  if (!r.ok) return NextResponse.json({ ok: false, reason: r.reason === "already_used" || r.reason === "expired" ? r.reason : "not_found" }, { status: 200 });
   return NextResponse.json({
     ok: true,
     products: r.products.map((p) => ({

@@ -13,6 +13,8 @@ process.env.GESTION_CODE_SECRET = "test-secret";
 const calc = await import("../../src/lib/gestion/calc.mjs");
 const ref = await import("../../src/lib/gestion/referenceFormat.mjs");
 const svc = await import("../../src/lib/gestion/service.mjs");
+const store = await import("../../src/lib/gestion/store.mjs");
+const SEVEN_MONTHS_AGO = () => new Date(Date.now() - 213 * 86400000).toISOString();
 const run = (a, p) => svc.runAction("real", "test", a, p);
 
 let y, h3, h4, vs, lines;
@@ -95,7 +97,11 @@ test("14-20 PDF, code client, refus, expiration, révocation", async () => {
   assert.equal((await svc.verifyClientCode("real", codes[1].code)).ok, false);
   const one = await run("issueCodes", { scopeType: "series", scopeId: globalThis.__series, maxUses: 1 });
   assert.equal((await svc.verifyClientCode("real", one.codes[0].code)).ok, true);
-  assert.equal((await svc.verifyClientCode("real", one.codes[0].code)).reason, "already_used", "usage unique");
+  // 6 mois (06/12, révisé) : le code reste utilisable après la 1re utilisation…
+  assert.equal((await svc.verifyClientCode("real", one.codes[0].code)).ok, true, "réutilisable pendant 6 mois");
+  // … puis « expiré » 6 mois après la première utilisation.
+  store.withStore("real", (st) => { st.clientCodes.find((c) => c.id === one.codes[0].id).firstUsedAt = SEVEN_MONTHS_AGO(); });
+  assert.equal((await svc.verifyClientCode("real", one.codes[0].code)).reason, "expired", "expiré après 6 mois");
   const snap = svc.snapshot("real");
   assert.ok(snap.clientCodes.every((c) => !("codeHash" in c)));
   assert.ok(!JSON.stringify(snap).includes(codes[0].code));
@@ -237,10 +243,15 @@ test("V2 : accès client dédié et images des miels", async () => {
   assert.equal(p.images[0].file, img.file);
   assert.equal(p.references[0], d.instances[0].commercialReference);
   assert.equal(JSON.stringify(r).includes("codeHash"), false);
-  // Usage unique : seconde saisie -> « Code déjà utilisé ! », marqué Utilisé.
-  assert.equal((await svc.verifyProductCode("real", ref)).reason, "already_used");
-  assert.ok(svc.seriesDetail("real", res.series[0].id).instances[0].usedAt);
-  // Réactivation par La Maison : le code s'ouvre de nouveau une fois.
+  // 6 mois : seconde saisie acceptée, marqué Utilisé (date de 1re utilisation conservée).
+  const firstUse = svc.seriesDetail("real", res.series[0].id).instances[0].usedAt;
+  assert.ok(firstUse);
+  assert.equal((await svc.verifyProductCode("real", ref)).ok, true, "réutilisable pendant 6 mois");
+  assert.equal(svc.seriesDetail("real", res.series[0].id).instances[0].usedAt, firstUse, "1re utilisation conservée");
+  // Au-delà de 6 mois : « Code expiré ».
+  store.withStore("real", (st) => { st.instances.find((i) => i.id === d.instances[0].id).usedAt = SEVEN_MONTHS_AGO(); });
+  assert.equal((await svc.verifyProductCode("real", ref)).reason, "expired");
+  // Réactivation par La Maison : nouvelle période de 6 mois.
   assert.equal((await svc.runAction("real", "test", "reactivateCodes", { instanceIds: [d.instances[0].id] })).reactivated, 1);
   // Même code dans une autre récolte : le client choisit la sienne.
   const res2 = await svc.runAction("real", "test", "createHarvestWithCodes", { year: 2031, number: 1, total: 2, varieties: [{ name: "Baie Rose", quantity: 2 }] });
@@ -252,9 +263,11 @@ test("V2 : accès client dédié et images des miels", async () => {
   assert.deepEqual(amb.choices.map((c) => c.year).sort(), [2029, 2031]);
   const pick = await svc.verifyProductCode("real", ref, amb.choices.find((c) => c.year === 2031).choice);
   assert.equal(pick.products[0].year, 2031);
-  // Le 2031 est utilisé : seul le 2029 reste ouvert (plus de choix à faire).
+  // Les deux restent valables 6 mois : le choix reste proposé.
+  assert.equal((await svc.verifyProductCode("real", ref)).ambiguous, true);
+  // Le 2031 expiré : seul le 2029 reste ouvert (plus de choix à faire).
+  store.withStore("real", (st) => { st.instances.find((i) => i.id === d2.instances[0].id).usedAt = SEVEN_MONTHS_AGO(); });
   assert.equal((await svc.verifyProductCode("real", ref)).products[0].year, 2029);
-  assert.equal((await svc.verifyProductCode("real", ref)).reason, "already_used");
   // Supprimer le code : refermé (non trouvé, pas « déjà utilisé »).
   await svc.runAction("real", "test", "reactivateCodes", { instanceIds: [d.instances[0].id, d2.instances[0].id] });
   await svc.runAction("real", "test", "grantClientAccess", { instanceIds: [d2.instances[0].id], value: false });
@@ -405,5 +418,38 @@ test("lieux de récolte : météo demandée au point GPS exact du lieu (direct e
     assert.equal(JSON.stringify(client).includes("55.591"), false, "le point GPS ne sort pas vers le client");
   } finally {
     globalThis.fetch = realFetch;
+  }
+});
+
+test("Météo du moment même de la récolte (heure de La Réunion, interpolée à la minute)", async () => {
+  assert.equal(new Date(svc.parseHarvestMoment("2026-12-06T09:30")).toISOString(), "2026-12-06T05:30:00.000Z", "UTC+4");
+  assert.equal(svc.parseHarvestMoment("2026-02-30T09:30"), null);
+  const site = await run("saveHarvestSite", { name: "Rucher test moment", lat: -21.057123, lon: 55.542456, altitudeM: 900 });
+  const siteId = site.id || svc.snapshot("real").harvestSites.find((x) => x.name === "Rucher test moment").id;
+  const hv = svc.snapshot("real").harvests[0];
+  const at = new Date(Date.now() - 3 * 86400000 + 4 * 3600000).toISOString().slice(0, 11) + "10:15";   // il y a 3 jours, 10 h 15 locale
+  const day = at.slice(0, 10);
+  let asked = "";
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked = String(url);
+    const H = { time: [], temperature_2m: [], relative_humidity_2m: [], apparent_temperature: [], precipitation: [], weather_code: [], cloud_cover: [], wind_speed_10m: [], wind_direction_10m: [], surface_pressure: [] };
+    for (let i = 0; i < 24; i++) { H.time.push(`${day}T${String(i).padStart(2, "0")}:00`); H.temperature_2m.push(i); H.relative_humidity_2m.push(80); H.apparent_temperature.push(i); H.precipitation.push(0); H.weather_code.push(i <= 10 ? 1 : 3); H.cloud_cover.push(40); H.wind_speed_10m.push(12); H.wind_direction_10m.push(90); H.surface_pressure.push(910); }
+    return { ok: true, json: async () => ({ timezone: "Indian/Reunion", hourly: H }) };
+  };
+  try {
+    const r = await svc.recordWeather("real", "test", { siteId, at, harvestId: hv.id });
+    assert.equal(r.kind, "moment");
+    assert.equal(r.observedAt, at);
+    assert.equal(r.temperatureC, 10.3, "10 h 15 : 10 + (11 - 10) × 0,25 ≈ 10,3");
+    assert.equal(r.weather, "Plutôt dégagé", "code de l'heure la plus proche (10 h)");
+    assert.ok(asked.includes("latitude=-21.057123") && asked.includes("longitude=55.542456") && asked.includes("elevation=900"), asked);
+    assert.ok(asked.includes(`start_date=${day}`));
+    const h = svc.snapshot("real").harvests.find((x) => x.id === hv.id);
+    assert.equal(h.weatherReadingId, r.id, "rattachée à la récolte");
+    assert.match(h.weatherNotes, /10:15 \(heure de La Réunion\)/);
+    await assert.rejects(svc.recordWeather("real", "test", { siteId, at: "2999-01-01T10:00" }), /futur/);
+  } finally {
+    globalThis.fetch = real;
   }
 });

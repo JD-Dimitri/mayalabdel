@@ -1,7 +1,7 @@
 "use client";
 
-// Cadre « Code déjà utilisé ! » (décision du 06/12/2026) : tout code est à
-// usage unique. Quand un code déjà utilisé est saisi de nouveau
+// Cadre « Code déjà utilisé ! » (décision du 06/12/2026, révisée : un code est
+// utilisable 6 mois après sa première utilisation, puis « Code expiré ! »). Quand un code déjà utilisé est saisi de nouveau
 // (/acces-analyses-eurofins, /client/informations-gestion), ce petit cadre
 // propose :
 //   [Veuillez contacter La Maison]  -> formulaire, objet « Contacter La Maison »
@@ -11,15 +11,15 @@
 import { useEffect, useState } from "react";
 
 const T = {
-  fr: { title: "Code déjà utilisé !", contact: "Veuillez contacter La Maison", already: "Déjà client ?", yes: "Oui", no: "Non", subject: "Objet", subjectValue: "Contacter La Maison", firstName: "Prénom", lastName: "Nom", email: "E-mail", message: "Message", send: "Envoyer", sending: "Envoi…", sent: "La Maison a bien reçu votre message.", error: "Envoi impossible. Réessayez plus tard.", close: "Fermer" },
-  en: { title: "Code already used!", contact: "Please contact La Maison", already: "Already a client?", yes: "Yes", no: "No", subject: "Subject", subjectValue: "Contact La Maison", firstName: "First name", lastName: "Last name", email: "E-mail", message: "Message", send: "Send", sending: "Sending…", sent: "La Maison has received your message.", error: "Unable to send. Please try again later.", close: "Close" },
-  ar: { title: "تم استخدام الرمز من قبل!", contact: "يرجى التواصل مع الدار", already: "هل أنت عميل بالفعل؟", yes: "نعم", no: "لا", subject: "الموضوع", subjectValue: "التواصل مع الدار", firstName: "الاسم", lastName: "اللقب", email: "البريد الإلكتروني", message: "الرسالة", send: "إرسال", sending: "جارٍ الإرسال…", sent: "تلقّت الدار رسالتك.", error: "تعذّر الإرسال. حاول لاحقًا.", close: "إغلاق" },
-  zh: { title: "代码已被使用！", contact: "请联系本庄园", already: "已是客户？", yes: "是", no: "否", subject: "主题", subjectValue: "联系本庄园", firstName: "名", lastName: "姓", email: "电子邮箱", message: "留言", send: "发送", sending: "发送中…", sent: "本庄园已收到您的留言。", error: "发送失败，请稍后再试。", close: "关闭" },
-  ja: { title: "このコードは使用済みです", contact: "メゾンへお問い合わせください", already: "すでにお客様ですか？", yes: "はい", no: "いいえ", subject: "件名", subjectValue: "メゾンへのお問い合わせ", firstName: "名", lastName: "姓", email: "メールアドレス", message: "メッセージ", send: "送信", sending: "送信中…", sent: "メゾンはメッセージを受け取りました。", error: "送信できませんでした。後ほどお試しください。", close: "閉じる" },
-  ko: { title: "이미 사용된 코드입니다!", contact: "메종에 문의해 주세요", already: "이미 고객이신가요?", yes: "예", no: "아니요", subject: "제목", subjectValue: "메종에 문의하기", firstName: "이름", lastName: "성", email: "이메일", message: "메시지", send: "보내기", sending: "보내는 중…", sent: "메종이 메시지를 받았습니다.", error: "보낼 수 없습니다. 나중에 다시 시도하세요.", close: "닫기" },
+  fr: { expiredTitle: "Code expiré !", title: "Code déjà utilisé !", contact: "Veuillez contacter La Maison", already: "Déjà client ?", yes: "Oui", no: "Non", subject: "Objet", subjectValue: "Contacter La Maison", firstName: "Prénom", lastName: "Nom", email: "E-mail", message: "Message", send: "Envoyer", sending: "Envoi…", sent: "La Maison a bien reçu votre message.", error: "Envoi impossible. Réessayez plus tard.", close: "Fermer" },
+  en: { expiredTitle: "Code expired!", title: "Code already used!", contact: "Please contact La Maison", already: "Already a client?", yes: "Yes", no: "No", subject: "Subject", subjectValue: "Contact La Maison", firstName: "First name", lastName: "Last name", email: "E-mail", message: "Message", send: "Send", sending: "Sending…", sent: "La Maison has received your message.", error: "Unable to send. Please try again later.", close: "Close" },
+  ar: { expiredTitle: "انتهت صلاحية الرمز!", title: "تم استخدام الرمز من قبل!", contact: "يرجى التواصل مع الدار", already: "هل أنت عميل بالفعل؟", yes: "نعم", no: "لا", subject: "الموضوع", subjectValue: "التواصل مع الدار", firstName: "الاسم", lastName: "اللقب", email: "البريد الإلكتروني", message: "الرسالة", send: "إرسال", sending: "جارٍ الإرسال…", sent: "تلقّت الدار رسالتك.", error: "تعذّر الإرسال. حاول لاحقًا.", close: "إغلاق" },
+  zh: { expiredTitle: "代码已过期！", title: "代码已被使用！", contact: "请联系本庄园", already: "已是客户？", yes: "是", no: "否", subject: "主题", subjectValue: "联系本庄园", firstName: "名", lastName: "姓", email: "电子邮箱", message: "留言", send: "发送", sending: "发送中…", sent: "本庄园已收到您的留言。", error: "发送失败，请稍后再试。", close: "关闭" },
+  ja: { expiredTitle: "このコードは有効期限切れです", title: "このコードは使用済みです", contact: "メゾンへお問い合わせください", already: "すでにお客様ですか？", yes: "はい", no: "いいえ", subject: "件名", subjectValue: "メゾンへのお問い合わせ", firstName: "名", lastName: "姓", email: "メールアドレス", message: "メッセージ", send: "送信", sending: "送信中…", sent: "メゾンはメッセージを受け取りました。", error: "送信できませんでした。後ほどお試しください。", close: "閉じる" },
+  ko: { expiredTitle: "만료된 코드입니다!", title: "이미 사용된 코드입니다!", contact: "메종에 문의해 주세요", already: "이미 고객이신가요?", yes: "예", no: "아니요", subject: "제목", subjectValue: "메종에 문의하기", firstName: "이름", lastName: "성", email: "이메일", message: "메시지", send: "보내기", sending: "보내는 중…", sent: "메종이 메시지를 받았습니다.", error: "보낼 수 없습니다. 나중에 다시 시도하세요.", close: "닫기" },
 };
 
-export default function UsedCodeNotice({ code = "", lang = "fr" }) {
+export default function UsedCodeNotice({ code = "", lang = "fr", expired = false }) {
   const t = T[lang] || T.fr;
   const [form, setForm] = useState(false);
   const [state, setState] = useState("idle"); // idle | sending | sent | error
@@ -74,7 +74,7 @@ export default function UsedCodeNotice({ code = "", lang = "fr" }) {
         .ucn-ok { margin:12px 0 0; color:#f4c77c; font-style:italic; }
         .ucn-err { margin:8px 0 0; color:rgba(217,130,95,.95); }
       `}</style>
-      <p className="ucn-title">{t.title}</p>
+      <p className="ucn-title">{expired ? t.expiredTitle : t.title}</p>
       <div className="ucn-rule" aria-hidden="true" />
       <button type="button" className="ucn-link" onClick={() => setForm(true)}>{t.contact}</button>
       <p className="ucn-ask">

@@ -291,7 +291,7 @@ function CodesModal({ dataset, seriesId, onClose, onChanged }) {
                           <option value="disponible">disponible</option><option value="distribue">distribué</option><option value="annule">annulé</option>
                         </select>
                       </td>
-                      <td>{i.codes.map((c) => <div key={c.id}>{c.hint} · {c.status !== "active" ? "révoqué" : c.usageCount > 0 ? <span className="gm-used">Utilisé</span> : "actif"}</div>)}</td>
+                      <td>{i.codes.map((c) => <div key={c.id}>{c.hint} · {c.status !== "active" ? "révoqué" : c.usageCount > 0 ? <span className="gm-used">{usedLabel(c.firstUsedAt)}</span> : "actif"}</div>)}</td>
                       <td>{i.codes.reduce((n, c) => n + c.usageCount, 0)}</td>
                       <td>{last ? new Date(last).toLocaleString("fr-FR") : "—"}</td>
                       <td>{i.documentCount}</td>
@@ -545,7 +545,7 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
                   {i.lastSentAt ? ` · envoyé le ${new Date(i.lastSentAt).toLocaleDateString("fr-FR")}` : ""}
                   {i.originalReference ? ` · à l'origine ${i.originalReference}` : ""}
                   {!off && i.clientAccess ? " · accès client ✓" : ""}
-                  {i.usedAt && <span className="gm-used" title={`Utilisé le ${new Date(i.usedAt).toLocaleString("fr-FR")}`}>Utilisé</span>}
+                  {i.usedAt && <span className="gm-used" title={`Première utilisation le ${new Date(i.usedAt).toLocaleString("fr-FR")} · utilisable 6 mois`}>{usedLabel(i.usedAt)}</span>}
                 </span>
                 {!off && (
                   <span className="gm-cl-actions">
@@ -554,7 +554,7 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
                     <button type="button" className="pcms-btn" onClick={() => setMailFor([i])}>Envoyer par e-mail</button>
                     <button type="button" className="pcms-btn" onClick={async () => { const r = await act("grantClientAccess", { instanceIds: [i.id] }); if (r) setAccess(r.codes); }}>{i.clientAccess ? "Accès client ✓ (lien)" : "Donner accès client"}</button>
                     {i.clientAccess && <button type="button" className="pcms-btn" onClick={() => act("grantClientAccess", { instanceIds: [i.id], value: false }, "Accès client retiré.")}>Retirer l&apos;accès</button>}
-                    {i.usedAt && <button type="button" className="pcms-btn" onClick={() => act("reactivateCodes", { instanceIds: [i.id] }, `${i.commercialReference} réactivé : il peut de nouveau être saisi une fois.`)}>Réactiver</button>}
+                    {i.usedAt && <button type="button" className="pcms-btn" onClick={() => act("reactivateCodes", { instanceIds: [i.id] }, `${i.commercialReference} réactivé : une nouvelle période de 6 mois commence à sa prochaine utilisation.`)}>Réactiver</button>}
                   </span>
                 )}
                 {edit?.id === i.id && (
@@ -720,16 +720,60 @@ function VarietyName({ v, withCode = true }) {
 
 // ── Météo au moment de la récolte : relevé en direct, consigné et horodaté ──
 function fmtReading(r) {
+  // Météo d'un moment précis de récolte : on affiche ce moment (heure de La Réunion), pas l'heure du clic.
+  if (r.kind === "moment" && r.observedAt) return `${r.observedAt.slice(8, 10)}/${r.observedAt.slice(5, 7)}/${r.observedAt.slice(0, 4)} ${r.observedAt.slice(11, 16)} (récolte)`;
   return new Date(r.takenAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+}
+/** Validité d'un code client : 6 mois après la première utilisation (même règle que le serveur). */
+function codeValidUntil(firstUsedAt) {
+  const t = Date.parse(firstUsedAt || "");
+  if (!Number.isFinite(t)) return null;
+  const d = new Date(t);
+  d.setUTCMonth(d.getUTCMonth() + 6);
+  return d;
+}
+function usedLabel(firstUsedAt) {
+  const u = codeValidUntil(firstUsedAt);
+  if (!u) return "Utilisé";
+  return u.getTime() > Date.now() ? `Utilisé · valable jusqu'au ${u.toLocaleDateString("fr-FR")}` : `Expiré le ${u.toLocaleDateString("fr-FR")}`;
+}
+/** Carte Windy (vent, pluie, nuages) centrée sur le point GPS du lieu de récolte. */
+function windyUrl(lat, lon) {
+  const q = new URLSearchParams({ type: "map", location: "coordinates", metricRain: "mm", metricTemp: "°C", metricWind: "km/h", zoom: "11", overlay: "wind", product: "ecmwf", level: "surface", lat: String(lat), lon: String(lon), detailLat: String(lat), detailLon: String(lon), marker: "true", message: "true" });
+  return `https://embed.windy.com/embed.html?${q.toString()}`;
+}
+function reunionNow() {
+  // « YYYY-MM-DDTHH:MM » à l'heure de La Réunion (UTC+4), quel que soit le fuseau de l'appareil (admin à Paris).
+  return new Date(Date.now() + 4 * 3600000).toISOString().slice(0, 16);
 }
 function readingSummary(r) {
   return `${fmtReading(r)} — ${r.weather}, ${r.temperatureC} °C, ${r.humidityPct ?? "?"} % HR${r.place ? ` — ${r.place}` : ""}`;
+}
+function WindyMap({ snap, siteId }) {
+  const [open, setOpen] = useState(true);
+  const site = (snap.harvestSites || []).find((x) => x.id === siteId);
+  const lat = site?.lat ?? snap.settings.weatherLat ?? -21.057;
+  const lon = site?.lon ?? snap.settings.weatherLon ?? 55.542;
+  return (
+    <div className="gm-windy">
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", margin: "14px 0 8px" }}>
+        <b>Météo en direct sur la carte (Windy){site ? ` — ${site.name}` : ""}</b>
+        <button type="button" className="pcms-btn gm-mini" onClick={() => setOpen((v) => !v)}>{open ? "Masquer la carte" : "Afficher la carte"}</button>
+        <a className="pcms-btn gm-mini" href={`https://www.windy.com/?${lat},${lon},11`} target="_blank" rel="noopener noreferrer">Ouvrir Windy</a>
+        <a className="pcms-btn gm-mini" href="https://meteofrance.re/fr" target="_blank" rel="noopener noreferrer">Météo-France La Réunion</a>
+      </div>
+      {open && <iframe title="Carte météo Windy du lieu de récolte" src={windyUrl(lat, lon)} loading="lazy" style={{ width: "100%", height: "min(60vh, 450px)", border: "1px solid rgba(217,163,95,.35)", borderRadius: 10, background: "#0b0b0b" }} />}
+      <p className="pcms-hint">Carte de consultation (vent, pluie, nuages, modèle ECMWF), centrée sur le point GPS du lieu de récolte. Les valeurs enregistrées sur la fiche viennent d&apos;Open-Meteo, au même point GPS.</p>
+    </div>
+  );
 }
 function WeatherCapture({ snap, dataset, run, onChanged }) {
   const sites = snap.harvestSites || [];
   const [siteId, setSiteId] = useState(sites[0]?.id || "");
   const [useGps, setUseGps] = useState(!sites.length);
   const [place, setPlace] = useState("");
+  const [harvestId, setHarvestId] = useState("");
+  const [moment, setMoment] = useState("");   // vide = maintenant (sur place)
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const readings = snap.weatherReadings || [];
@@ -739,7 +783,7 @@ function WeatherCapture({ snap, dataset, run, onChanged }) {
     return h ? `${y?.year} | ${ordinalFr(h.number)} récolte` : "";
   };
   const send = async (coords) => {
-    const res = await fetch("/api/admin/gestion/weather", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dataset, place, ...(coords ? coords : siteId ? { siteId } : {}) }) });
+    const res = await fetch("/api/admin/gestion/weather", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dataset, place, harvestId, at: moment, ...(coords ? coords : siteId ? { siteId } : {}) }) });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(d.error || "Relevé impossible.");
     return d.reading;
@@ -760,7 +804,7 @@ function WeatherCapture({ snap, dataset, run, onChanged }) {
         if (!coords) gpsNote = " (position du téléphone indisponible : lieu de récolte choisi utilisé)";
       }
       const r = await send(coords);
-      setMsg({ ok: true, text: `Météo enregistrée${gpsNote} : ${readingSummary(r)}.` });
+      setMsg({ ok: true, text: `Météo enregistrée${gpsNote}${harvestId ? " et rattachée à la récolte" : ""} : ${readingSummary(r)}.` });
       onChanged();
     } catch (e) {
       setMsg({ ok: false, text: e.message });
@@ -770,14 +814,36 @@ function WeatherCapture({ snap, dataset, run, onChanged }) {
   return (
     <section className="pcms-panel gm-weather" style={serif}>
       <p className="pcms-panel-title">1. Météo au moment de la récolte</p>
-      <p className="gm-weather-help">Le jour de la récolte, <b>sur place et au moment même de la récolte</b>, cliquez (ou touchez sur le téléphone) le bouton <b>« Enregistrer les informations météo »</b>. La météo est relevée en direct (service Open-Meteo) puis <b>consignée avec la date et l&apos;heure</b>. Ensuite, lors de la saisie de la récolte (formulaire ci-dessous), choisissez ce relevé : la météo de la fiche sera exactement celle du moment de la récolte.</p>
+      <p className="gm-weather-help">Le jour de la récolte, <b>sur place et au moment même de la récolte</b>, cliquez (ou touchez sur le téléphone) le bouton <b>« Enregistrer les informations météo »</b>. La météo est relevée en direct (service Open-Meteo) au point GPS du lieu de récolte, puis <b>consignée avec la date et l&apos;heure</b>. Si la récolte a eu lieu plus tôt, indiquez son <b>moment (date et heure, heure de La Réunion)</b> : la météo enregistrée est alors celle de <b>ce moment même</b> (valeurs horaires interpolées à la minute), pas celle du moment du clic. Choisissez la récolte concernée pour y rattacher directement le relevé.</p>
       <div className="gm-weather-row">
         <Field label="Lieu de récolte (point GPS exact)"><select className="pcms-select" value={siteId} disabled={useGps} onChange={(e) => setSiteId(e.target.value)}><option value="">— position par défaut —</option>{sites.map((x) => <option key={x.id} value={x.id}>{x.name}{x.altitudeM !== null && x.altitudeM !== undefined ? ` · ${x.altitudeM} m` : ""}</option>)}</select></Field>
         <label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={useGps} onChange={(e) => setUseGps(e.target.checked)} /> Utiliser plutôt la position du téléphone</label>
         <input className="pcms-input" style={{ maxWidth: 260 }} value={place} placeholder="Lieu (facultatif), ex. Rucher des Hauts" onChange={(e) => setPlace(e.target.value)} />
       </div>
+      <div className="gm-weather-row">
+        <Field label="Récolte concernée (facultatif)">
+          <select className="pcms-select" value={harvestId} onChange={(e) => {
+            const id = e.target.value; setHarvestId(id);
+            const h = snap.harvests.find((x) => x.id === id);
+            // Pré-remplit le moment avec la date et l'heure de début saisies pour cette récolte.
+            if (h?.date && /^\d{4}-\d{2}-\d{2}/.test(h.date)) setMoment(`${h.date.slice(0, 10)}T${/^\d{2}:\d{2}/.test(h.startTime || "") ? h.startTime.slice(0, 5) : "09:00"}`);
+            if (h?.siteId && sites.some((x) => x.id === h.siteId)) { setSiteId(h.siteId); setUseGps(false); }
+          }}>
+            <option value="">— ne pas rattacher maintenant —</option>
+            {snap.harvests.map((h) => <option key={h.id} value={h.id}>{harvestName(h.id)}{h.date ? ` · ${h.date.slice(0, 10)}` : ""}</option>)}
+          </select>
+        </Field>
+        <Field label="Moment de la récolte (heure de La Réunion)">
+          <span style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <input type="datetime-local" className="pcms-input" style={{ maxWidth: 230 }} value={moment} max={reunionNow()} onChange={(e) => setMoment(e.target.value)} />
+            <button type="button" className="pcms-btn gm-mini" onClick={() => setMoment("")}>Maintenant (sur place)</button>
+          </span>
+        </Field>
+      </div>
+      <p className="pcms-hint">{moment ? `Météo du ${moment.slice(8, 10)}/${moment.slice(5, 7)}/${moment.slice(0, 4)} à ${moment.slice(11, 16)} (heure de La Réunion).` : "Moment : maintenant — à utiliser sur place, pendant la récolte."}</p>
       <button type="button" className="gm-weather-btn" disabled={busy} onClick={record}>{busy ? "Relevé en cours…" : "Enregistrer les informations météo"}</button>
       {msg && <p className={msg.ok ? "pcms-notice" : "pcms-error"}>{msg.text}</p>}
+      <WindyMap snap={snap} siteId={useGps ? "" : siteId} />
       {!useGps && !siteId && snap.settings.weatherLat === null && <p className="pcms-hint">Ajoutez d&apos;abord le lieu de récolte (adresse et point GPS) dans Paramètres → Lieux de récolte.</p>}
       {readings.length > 0 && (
         <div className="gm-scroll" style={{ marginTop: 14 }}>
