@@ -48,14 +48,23 @@ test("07 durées", () => {
 
 test("08-10 références, numérotation par variété, pas de doublon", async () => {
   const p = svc.previewSeries("real", { lineId: lines[0].id });
-  assert.equal(p.first[0], "TR001-089/345");
-  assert.equal(p.last.at(-1), "TR089-089/345");
+  assert.equal(p.first[0], "001-089/345");
+  assert.equal(p.last.at(-1), "089-089/345");
   assert.equal(p.collisions.length, 0);
   const pb = svc.previewSeries("real", { lineId: lines[3].id });
-  assert.equal(pb.first[0], "BR001-102/345");
+  assert.equal(pb.first[0], "244-345/345");
+  assert.equal(pb.last.at(-1), "345-345/345");
+  assert.ok(p.first.every(ref.isOfficialCode), "format officiel 001-049/312");
   assert.equal(ref.formatReference(ref.LONG_TEMPLATE, { year: 2026, harvestNumber: 3, varietyCode: "TR", serial: 1, varietyTotal: 89, harvestTotal: 345 }), "2026-R03-TR001-089/345");
   assert.deepEqual(ref.findCollisions(["A", "A", "B"], ["B"]).sort(), ["A", "B"]);
-  assert.equal(ref.formatReference(ref.DEFAULT_TEMPLATE, { varietyCode: "TR", serial: 7, varietyTotal: 1200, harvestTotal: 3000 }), "TR0007-1200/3000");
+  assert.equal(ref.formatReference(ref.LEGACY_TEMPLATE, { varietyCode: "TR", serial: 7, varietyTotal: 1200, harvestTotal: 3000 }), "TR0007-1200/3000");
+  // Format officiel validé (06/12/2026) : exemples du prompt.
+  assert.equal(ref.formatReference(ref.DEFAULT_TEMPLATE, { serial: 1, varietyTotal: 49, varietyStart: 1, varietyEnd: 49, harvestTotal: 312 }), "001-049/312");
+  assert.equal(ref.formatReference(ref.DEFAULT_TEMPLATE, { serial: 1, varietyTotal: 88, varietyStart: 50, varietyEnd: 137, harvestTotal: 312 }), "050-137/312");
+  assert.equal(ref.formatReference(ref.DEFAULT_TEMPLATE, { serial: 7, varietyTotal: 1200, varietyStart: 1, varietyEnd: 1200, harvestTotal: 3000 }), "0007-1200/3000");
+  assert.equal(ref.isOfficialCode("001-049/312"), true);
+  assert.equal(ref.isOfficialCode("1-49/312"), false);
+  assert.equal(ref.isOfficialCode("TR001-049/312"), false);
 });
 
 test("12-13 provisoire seulement tant que non validé ; pas de renumérotation", async () => {
@@ -69,8 +78,8 @@ test("12-13 provisoire seulement tant que non validé ; pas de renumérotation",
   const r = await run("reissueSeries", { id: s.id });
   assert.equal(r.keptDistributed, 1);
   const nd = svc.seriesDetail("real", r.created);
-  assert.equal(nd.instances[0].commercialReference, "TR002-090/346");
-  assert.equal(svc.seriesDetail("real", s.id).instances[0].commercialReference, "TR001-089/345");
+  assert.equal(nd.instances[0].commercialReference, "002-090/346");
+  assert.equal(svc.seriesDetail("real", s.id).instances[0].commercialReference, "001-089/345");
   globalThis.__series = r.created;
 });
 
@@ -142,9 +151,9 @@ test("tableau /gestion : génération d'une récolte entière", async () => {
   const r = await run("generateHarvest", { harvestId: h.id, items: [{ varietyId: vs[0].id, quantity: 89, unitWeightG: 50 }, { varietyId: vs[1].id, quantity: 56, unitWeightG: 50 }] });
   assert.equal(r.series.length, 2);
   const d = svc.seriesDetail("real", r.series[1].id);
-  assert.equal(d.instances[0].commercialReference, "FJ001-056/145");
+  assert.equal(d.instances[0].commercialReference, "090-145/145");
   const r2 = await run("generateHarvest", { harvestId: h.id, items: [{ varietyId: vs[0].id, quantity: 90, unitWeightG: 50 }] });
-  assert.equal(svc.seriesDetail("real", r2.series[0].id).instances.at(-1).commercialReference, "TR090-090/090");
+  assert.equal(svc.seriesDetail("real", r2.series[0].id).instances.at(-1).commercialReference, "090-090/090");
   await run("updateSettings", { referenceFormatValidated: true, confirmation: "format valide par Abdel" });
   const h2 = await run("createHarvest", { yearId: y27.id, number: 2 });
   await run("generateHarvest", { harvestId: h2.id, items: [{ varietyId: vs[2].id, quantity: 5, unitWeightG: 50 }] });
@@ -178,7 +187,8 @@ test("assistant récolte : année | n° | nombre -> variétés -> codes (sans an
     const h = snap.harvests.find((x) => x.yearId === y.id && x.number === 2);
     const refs = snap.series.filter((s) => s.harvestId === h.id).flatMap((s) => s.references);
     assert.equal(refs.length, 100);
-    assert.ok(refs.includes("FR001-035/100"));
+    assert.ok(refs.includes("041-075/100"));
+    assert.equal(new Set(refs).size, 100, "codes uniques dans la récolte");
     assert.ok(refs.every((r) => !r.includes("2027")));
     const colors = snap.varieties.filter((v) => v.status === "active").map((v) => v.colorCode);
     assert.equal(new Set(colors).size, colors.length);
@@ -497,7 +507,8 @@ test("point de récolte capté : relief 1 km, climat, lieu, récolte et espace c
     assert.equal(svc.snapshot("real").harvests.find((h) => h.id === res.harvestId).siteId, site.id);
     const d = svc.seriesDetail("real", res.series[0].id);
     await run("grantClientAccess", { instanceIds: [d.instances[0].id] });
-    const r = await svc.verifyProductCode("real", d.instances[0].commercialReference);
+    // Sans lettres de variété, 001-001/001 existe dans plusieurs récoltes : le client choisit la sienne.
+    const r = await svc.verifyProductCode("real", d.instances[0].commercialReference, d.instances[0].id);
     assert.equal(r.ok, true);
     const t = r.products[0].harvest.terrain;
     assert.equal(t.relief.altitudeM, 800);
@@ -542,4 +553,121 @@ test("espace client modifiable : accueil 6 langues, blocs par récolte, statut �
   const sent = await run("markClientSpaceSent", { count: 2 });
   assert.equal(sent.status, "envoye");
   assert.equal(sent.sentCount, 2);
+});
+
+test("MAY-01/04 session client : reprise en lecture seule, indépendante de la langue, 6 mois inchangés", async () => {
+  const sess = await import("../../src/lib/gestion/clientSession.mjs");
+  const res = await run("createHarvestWithCodes", { year: 2035, number: 1, total: 49, varieties: [{ name: "Tan Rouge", quantity: 49 }] });
+  const d = svc.seriesDetail("real", res.series[0].id);
+  const inst = d.instances[0];
+  assert.equal(inst.commercialReference, "001-049/049");
+  await run("grantClientAccess", { instanceIds: [inst.id] });
+  const first = await svc.verifyProductCode("real", inst.commercialReference, inst.id);
+  assert.equal(first.ok, true);
+  assert.ok(first.access.firstAccessAt && first.access.expiresAt);
+  const views = () => svc.snapshot("real").instances?.find?.((x) => x.id === inst.id)?.viewCount ?? store.readStore("real").instances.find((x) => x.id === inst.id).viewCount;
+  const before = views();
+  const cookie = sess.makeClientSession({ kind: first.access.kind, id: first.access.id }, first.access.expiresAt);
+  const back = sess.readClientSession(cookie.value);
+  assert.deepEqual(back, { kind: "instance", id: inst.id });
+  assert.equal(sess.readClientSession(cookie.value.slice(0, -2) + "xx"), null, "signature vérifiée");
+  // 6 changements de langue = 6 reprises : aucune utilisation comptée, mêmes dates.
+  for (let k = 0; k < 6; k++) {
+    const r = svc.resumeClientAccess("real", back.kind, back.id);
+    assert.equal(r.ok, true);
+    assert.equal(r.access.firstAccessAt, first.access.firstAccessAt);
+    assert.equal(r.access.expiresAt, first.access.expiresAt);
+  }
+  assert.equal(views(), before, "aucune consultation comptée par la reprise");
+  // Expiration : refus de reprise, données conservées.
+  await store.withStore("real", (st) => { st.instances.find((x) => x.id === inst.id).usedAt = SEVEN_MONTHS_AGO(); });
+  assert.equal(svc.resumeClientAccess("real", "instance", inst.id).reason, "expired");
+  assert.ok(store.readStore("real").instances.find((x) => x.id === inst.id), "données historiques conservées");
+  // Session plafonnée à la date d'expiration du code.
+  assert.equal(sess.makeClientSession({ kind: "instance", id: "x" }, new Date(Date.now() - 1000).toISOString()).maxAge, 0);
+});
+
+test("MAY-07/08/09/22 fiche rucher et chiffres de récolte : affichés sans GPS, adresse ni accès motorisé", async () => {
+  const site = await run("saveHarvestSite", { name: "Point GPS -21.1, 55.5", address: "12 chemin secret", lat: -21.1, lon: 55.5, altitudeM: 400,
+    apiary: { displayName: "Rucher des Hauts", territory: "La Réunion", sector: "nord", reliefs: ["montagne", "inconnu"], environments: ["foret-humide", "clairiere"],
+      access: { modes: ["pied", "heliportage"], walkMinutes: "30", difficulty: "difficile", motorized: "impossible", ravines: true } } });
+  assert.deepEqual(site.apiary.reliefs, ["montagne"], "valeurs hors liste refusées");
+  const res = await run("createHarvestWithCodes", { year: 2036, number: 1, total: 137, unitWeightG: 50, siteId: site.id, varieties: [{ name: "Tan Rouge", quantity: 49 }, { name: "Fleur jaune", quantity: 88 }] });
+  await run("updateHarvest", { id: res.harvestId, period: "fin décembre", production: { hivesVisited: 30, hivesProductive: 24, rawHoneyKg: 12.5 } });
+  const d = svc.seriesDetail("real", res.series[1].id);
+  assert.equal(d.instances[0].commercialReference, "050-137/137");
+  await run("grantClientAccess", { instanceIds: [d.instances[0].id] });
+  const r = await svc.verifyProductCode("real", d.instances[0].commercialReference, d.instances[0].id);
+  const p = r.products[0];
+  assert.equal(p.apiary.name, "Rucher des Hauts");
+  assert.equal(p.apiary.altitudeM, 400);
+  assert.equal(p.apiary.access.walkMinutes, 30);
+  assert.ok(p.apiary.access.modes.includes("heliportage"));
+  assert.equal(p.production.hivesVisited, 30);
+  assert.equal(p.production.hivesProductive, 24);
+  assert.equal(p.production.jarsTotal, 137);
+  assert.equal(p.production.varietyJars, 88);
+  assert.equal(p.production.packagedKg, 6.85, "137 × 50 g = 6,85 kg");
+  const json = JSON.stringify(r);
+  for (const secret of ["chemin secret", "-21.1", "55.5", "Point GPS", "impossible", "motorized"]) assert.ok(!json.includes(secret), `jamais exposé : ${secret}`);
+});
+
+test("MAY-02 lecture d'un rapport : valeurs reprises telles quelles, rien d'inventé", async () => {
+  const { parseReportText, cleanResults } = await import("../../src/lib/gestion/eurofinsExtract.mjs");
+  const text = [
+    "Echantillon n°        111-2099-00000001        Date 14/01/2099      Page 1/2",
+    "Rapport d'analyse n°",
+    "                      PR-99-AA-000001-01 / 111-2099-00000001",
+    "Date de réception :   07/01/2099 08:06:00",
+    "Date de mise en analyse :   08/01/2099",
+    "Eurofins Analytics",
+    "A7019        Fructose (enzymatique)        349.7 (± 20.5) g/kg       >= 60 | Directive",
+    "        (a)  Saccharose                                <0.5 g/100 g          <= 5 (general)",
+    "        (a)  Turanose",
+    "        (a)  Fructose / Glucose                       1.18 (± 0.05)          General | >= 45",
+    "A1027 AA Humidité (miel, réfractométrie) Méthode : Méthode interne , Réfractométrie",
+    "\f(a) Humidité à 20°C                         18.3 (± 0.5) %                <= 20 | Council Directive",
+  ].join("\n");
+  const r = parseReportText(text);
+  assert.equal(r.fields.laboratory, "Eurofins");
+  assert.equal(r.fields.sampleReference, "111-2099-00000001");
+  assert.equal(r.fields.receivedDate, "2099-01-07");
+  assert.equal(r.fields.issuedDate, "2099-01-14");
+  const by = Object.fromEntries(r.results.map((x) => [x.name, x]));
+  assert.equal(by["Fructose (enzymatique)"].value, "349.7");
+  assert.equal(by["Fructose (enzymatique)"].uncertainty, "20.5");
+  assert.equal(by["Fructose (enzymatique)"].unit, "g/kg");
+  assert.equal(by.Saccharose.sign, "<", "signe de comparaison conservé");
+  assert.equal(by.Saccharose.unit, "g/100 g");
+  assert.equal(by.Turanose.status, "absente");
+  assert.equal(by.Turanose.value, "", "aucune valeur inventée");
+  assert.equal(by["Fructose / Glucose"].status, "a-verifier");
+  assert.equal(by["Fructose / Glucose"].detail || "", "", "colonne des valeurs guides jamais reprise");
+  assert.equal(by["Humidité à 20°C"].page, 2);
+  assert.ok(!r.results.some((x) => /Méthode/.test(x.raw)), "en-têtes de méthode ignorés");
+  assert.equal(cleanResults(r.results).length, r.results.filter((x) => x.value).length, "lignes sans valeur retirées à l'enregistrement");
+  assert.deepEqual(parseReportText("texte sans résultat").results, []);
+  // Résultats montrés au client seulement après validation.
+  const pdf = Buffer.from("%PDF-1.4 test");
+  const doc = await svc.addDocument("real", "test", { title: "Rapport test" }, pdf, "r.pdf");
+  await run("updateDocument", { id: doc.id, results: cleanResults(r.results), resultsValidated: false });
+  assert.equal(store.readStore("real").documents.find((x) => x.id === doc.id).results.length > 0, true);
+});
+
+test("MAY-04 validité : mois calendaires, fin de mois, durée configurable non rétroactive", async () => {
+  assert.equal(svc.validUntil("2026-12-15T10:00:00.000Z").slice(0, 10), "2027-06-15", "exemple du cahier des charges");
+  assert.equal(svc.validUntil("2026-08-31T10:00:00.000Z").slice(0, 10), "2027-02-28", "fin de mois ramenée au dernier jour");
+  assert.equal(svc.validUntil("2027-08-31T10:00:00.000Z").slice(0, 10), "2028-02-29", "année bissextile");
+  const res = await run("createHarvestWithCodes", { year: 2037, number: 1, total: 2, varieties: [{ name: "Tan Rouge", quantity: 2 }] });
+  const [a, b] = svc.seriesDetail("real", res.series[0].id).instances;
+  await run("grantClientAccess", { instanceIds: [a.id, b.id] });
+  const ra = await svc.verifyProductCode("real", a.commercialReference, a.id);
+  assert.equal(ra.access.validityMonths, 6);
+  await run("updateSettings", { codeValidityMonths: 12 });
+  const rb = await svc.verifyProductCode("real", b.commercialReference, b.id);
+  assert.equal(rb.access.validityMonths, 12, "nouvelle durée pour une première connexion postérieure");
+  const ra2 = await svc.verifyProductCode("real", a.commercialReference, a.id);
+  assert.equal(ra2.access.validityMonths, 6, "accès déjà ouvert : durée inchangée");
+  assert.equal(ra2.access.expiresAt, ra.access.expiresAt, "connexion suivante : aucune prolongation");
+  await run("updateSettings", { codeValidityMonths: 6 });
 });

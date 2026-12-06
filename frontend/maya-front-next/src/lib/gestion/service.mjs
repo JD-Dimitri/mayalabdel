@@ -23,6 +23,8 @@ import { durationMinutes, productionStats, harvestTotal, varietyTotal } from "./
 import { validateTemplate, formatReference, findCollisions } from "./referenceFormat.mjs";
 import { suggestColor, colorByKey, autoVarietyCode, normalizeName, COLORS } from "./varietyColors.mjs";
 import { analysePoint, checkPoint } from "./terrain.mjs";
+import { cleanApiary, publicApiary } from "./apiary.mjs";
+import { cleanResults } from "./eurofinsExtract.mjs";
 import { generateClientCode, hashClientCode, codeHint, sameHash, sanitizeFormat, normalizeClientCode } from "./clientCodes.mjs";
 
 export class GestionError extends Error {
@@ -395,6 +397,9 @@ function harvestFields(p, existing = {}) {
     weatherNotes: pick("weatherNotes", (v) => str(v, 1000), ""),
     status: pick("status", (v) => (HARVEST_STATUSES.includes(v) ? v : "planifiee"), "planifiee"),
     observations: pick("observations", (v) => str(v, 3000), ""),
+    // MAY-16 : période de récolte et description montrées au client.
+    period: pick("period", (v) => str(v, 120), ""),
+    publicDescription: pick("publicDescription", (v) => str(v, 3000), ""),
     provenance: {
       ...(existing.provenance || {}),
       ...Object.fromEntries(
@@ -408,6 +413,9 @@ function harvestFields(p, existing = {}) {
       ...(prod.rawHoneyKg !== undefined ? { rawHoneyKg: numOrNull(prod.rawHoneyKg, { min: 0, max: 1e6 }) } : {}),
       ...(prod.boxesCount !== undefined ? { boxesCount: intOrNull(prod.boxesCount) } : {}),
       ...(prod.remainingKg !== undefined ? { remainingKg: numOrNull(prod.remainingKg, { min: 0, max: 1e6 }) } : {}),
+      // MAY-22 : ruches visitées et ruches productrices (jamais confondues).
+      ...(prod.hivesVisited !== undefined ? { hivesVisited: intOrNull(prod.hivesVisited, { min: 0, max: 100000 }) } : {}),
+      ...(prod.hivesProductive !== undefined ? { hivesProductive: intOrNull(prod.hivesProductive, { min: 0, max: 100000 }) } : {}),
     },
   };
 }
@@ -430,6 +438,8 @@ function saveHarvestSite(store, actor, p) {
   let site = p.id ? need(store.harvestSites.find((x) => x.id === p.id), "Lieu de récolte") : null;
   // Relief et climat (analyse du point) : conservés tant que le point GPS ne change pas.
   if (p.terrain && typeof p.terrain === "object") fields.terrain = cleanTerrain(p.terrain);
+  // Fiche rucher (MAY-07/08/09) : conservée telle quelle si elle n'est pas renvoyée.
+  if (p.apiary && typeof p.apiary === "object") fields.apiary = cleanApiary(p.apiary);
   if (site) {
     if (!fields.terrain && site.terrain && (site.lat !== fields.lat || site.lon !== fields.lon)) site.terrain = null;
     if (fields.altitudeM === null && site.altitudeM !== null && site.lat === fields.lat && site.lon === fields.lon) fields.altitudeM = site.altitudeM;
@@ -578,7 +588,13 @@ function seriesContext(store, line) {
   const y = need(find(store.years, h.yearId), "Année");
   const v = need(find(store.varieties, line.varietyId), "Variété");
   const lines = linesOf(store, h.id);
-  return { h, y, v, ctx: { year: y.year, harvestNumber: h.number, varietyCode: v.code, varietyTotal: varietyTotal(lines, v.id), harvestTotal: harvestTotal(lines) } };
+  // Plage de la variété dans la numérotation continue de la récolte (format
+  // officiel 001-049/312) : variétés dans l'ordre de leur première ligne.
+  const order = [...new Set(lines.map((l) => l.varietyId))];
+  let start = 1;
+  for (const id of order) { if (id === v.id) break; start += varietyTotal(lines, id); }
+  const vt = varietyTotal(lines, v.id);
+  return { h, y, v, ctx: { year: y.year, harvestNumber: h.number, varietyCode: v.code, varietyTotal: vt, harvestTotal: harvestTotal(lines), varietyStart: start, varietyEnd: start + vt - 1 } };
 }
 
 function planSeries(store, p) {
@@ -1011,15 +1027,23 @@ function bocalType(t) {
 }
 /** Validité d'un code client : 6 mois à compter de la première utilisation. */
 export const CODE_VALIDITY_MONTHS = 6;
-export function validUntil(firstUsedAt) {
+/** Mois calendaires ; fin de mois ramenée au dernier jour (31 août + 6 mois = 28/29 février). */
+export function validUntil(firstUsedAt, months = CODE_VALIDITY_MONTHS) {
   const t = Date.parse(firstUsedAt || "");
   if (!Number.isFinite(t)) return null;
   const d = new Date(t);
-  d.setUTCMonth(d.getUTCMonth() + CODE_VALIDITY_MONTHS);
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + (Number(months) || CODE_VALIDITY_MONTHS));
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, last));
   return d.toISOString();
 }
-function stillValid(firstUsedAt, at = Date.now()) {
-  const u = validUntil(firstUsedAt);
+/** Durée retenue à la PREMIÈRE connexion (jamais rétroactive) ; 6 mois par défaut. */
+const monthsOf = (rec) => rec?.validityMonths || CODE_VALIDITY_MONTHS;
+const settingMonths = (store) => store.settings.codeValidityMonths || CODE_VALIDITY_MONTHS;
+function stillValid(firstUsedAt, at = Date.now(), months = CODE_VALIDITY_MONTHS) {
+  const u = validUntil(firstUsedAt, months);
   return !u || Date.parse(u) > at;
 }
 export async function verifyClientCode(dataset, input) {
@@ -1038,16 +1062,45 @@ export async function verifyClientCode(dataset, input) {
     // Décision du 06/12 (révisée) : un code est utilisable pendant 6 mois à
     // compter de sa première utilisation ; ensuite « Code expiré » (contacter
     // La Maison).
-    if (c.usageCount > 0 && !stillValid(c.firstUsedAt)) {
+    if (c.usageCount > 0 && !stillValid(c.firstUsedAt, Date.now(), monthsOf(c))) {
       audit(store, "public", "code.expire", c.hint);
       return { ok: false, reason: "expired" };
     }
     c.usageCount += 1;
-    c.firstUsedAt = c.firstUsedAt || now();
+    if (!c.firstUsedAt) { c.firstUsedAt = now(); c.validityMonths = settingMonths(store); }
     c.lastUsedAt = now();
     audit(store, "public", "code.utilisation", c.hint, scopeLabel(store, c.scopeType, c.scopeId));
-    return clientPayload(store, c.scopeType, c.scopeId);
+    return { ...clientPayload(store, c.scopeType, c.scopeId), access: accessInfo("code", c.id, c.firstUsedAt, monthsOf(c)) };
   });
+}
+
+/** Dates d'accès montrées au client (section VII) et durée de la session. */
+function accessInfo(kind, id, firstAccessAt, months = CODE_VALIDITY_MONTHS) {
+  return { kind, id, firstAccessAt: firstAccessAt || null, expiresAt: validUntil(firstAccessAt, months), validityMonths: months };
+}
+
+/**
+ * Reprise de l'espace client par la session (changement de langue, retour
+ * sur la page) : LECTURE SEULE. Aucune utilisation comptée, aucune date
+ * modifiée ; les mêmes contrôles que la saisie du code (accès donné, code
+ * actif, 6 mois non dépassés).
+ */
+export function resumeClientAccess(dataset, kind, id) {
+  const store = readStore(dataset);
+  if (kind === "instance") {
+    const i = find(store.instances, id);
+    if (!i || i.status === "annule" || !i.clientAccess) return { ok: false };
+    if (!stillValid(i.usedAt, Date.now(), monthsOf(i))) return { ok: false, reason: "expired" };
+    return { ...clientPayload(store, "instance", i.id), access: accessInfo("instance", i.id, i.usedAt, monthsOf(i)) };
+  }
+  if (kind === "code") {
+    const c = find(store.clientCodes, id);
+    if (!c || c.status !== "active") return { ok: false };
+    if (c.expiresAt && Date.parse(c.expiresAt) + 86400000 <= Date.now()) return { ok: false };
+    if (!stillValid(c.firstUsedAt, Date.now(), monthsOf(c))) return { ok: false, reason: "expired" };
+    return { ...clientPayload(store, c.scopeType, c.scopeId), access: accessInfo("code", c.id, c.firstUsedAt, monthsOf(c)) };
+  }
+  return { ok: false };
 }
 
 /** Traductions client d'un miel : { en: { description, terroir }, ar: … } (GO I18N). */
@@ -1130,6 +1183,26 @@ function publicTerrain(site) {
     climate: c ? { annualMeanC: c.annualMeanC, coolestMonth: c.coolestMonth, coolestC: c.coolestC, warmestMonth: c.warmestMonth, warmestC: c.warmestC, annualRainMm: c.annualRainMm, wettestMonth: c.wettestMonth, driestMonth: c.driestMonth } : null,
   };
 }
+/** Chiffres de la récolte (MAY-21/22) : saisis (ruches, kg bruts, coffrets) et calculés (bocaux, kg conditionnés). */
+function harvestProduction(store, h, v, s) {
+  const lines = linesOf(store, h.id);
+  const prod = h.production || {};
+  const packagedG = lines.reduce((sum, l) => sum + (Number(l.quantity) || 0) * (Number(l.unitWeightG) || 0), 0);
+  const out = {
+    period: h.period || "",
+    description: h.publicDescription || "",
+    hivesVisited: prod.hivesVisited ?? null,
+    hivesProductive: prod.hivesProductive ?? null,
+    rawHoneyKg: prod.rawHoneyKg ?? null,
+    boxesCount: prod.boxesCount ?? null,
+    jarsTotal: harvestTotal(lines) || null,
+    packagedKg: packagedG ? Math.round(packagedG) / 1000 : null,
+    varietyJars: v ? varietyTotal(lines, v.id) || null : null,
+    unitWeightG: s?.unitWeightG ?? null,
+  };
+  for (const k of Object.keys(out)) if (out[k] === null || out[k] === "") delete out[k];
+  return Object.keys(out).length ? out : null;
+}
 /** Informations visibles par le client pour un périmètre (miel, année, récolte, codes, images, analyses). */
 function clientPayload(store, scopeType, scopeId) {
   const paths = pathsForScope(store, scopeType, scopeId);
@@ -1155,6 +1228,9 @@ function clientPayload(store, scopeType, scopeId) {
         altitude: h.provenance?.altitude || (Number.isFinite(siteOf(store, h)?.altitudeM) ? `${siteOf(store, h).altitudeM} m` : ""),
         terrain: publicTerrain(siteOf(store, h)),
       } : null,
+      // Sections II et III du passeport : production et rucher (sans GPS ni adresse).
+      apiary: h ? publicApiary(siteOf(store, h)) : null,
+      production: h ? harvestProduction(store, h, v, s) : null,
       productType: s?.productType || "",
       productId: s?.productId || null,
       year: y?.year || null,
@@ -1182,6 +1258,8 @@ function clientPayload(store, scopeType, scopeId) {
     documents: docs.map((d) => ({
       id: d.id, title: d.title, docType: d.docType, analysisDate: d.analysisDate,
       laboratory: d.laboratory, version: d.version, fileName: d.fileName,
+      reportReference: d.analysisRef || "", issuedDate: d.issuedDate || "",
+      results: d.resultsValidated ? d.results || [] : [],
       allowDownload: Boolean(store.settings.allowDownload && d.allowDownload),
     })),
   };
@@ -1205,7 +1283,7 @@ export async function verifyProductCode(dataset, input, choice = null) {
     if (!known.length) return { ok: false };
     // 6 mois (06/12, révisé) : un code consulté est marqué « Utilisé » et reste
     // utilisable 6 mois à compter de la première consultation.
-    let matches = known.filter((i) => stillValid(i.usedAt));
+    let matches = known.filter((i) => stillValid(i.usedAt, Date.now(), monthsOf(i)));
     if (!matches.length) {
       audit(store, "public", "code.expire", known[0].commercialReference);
       return { ok: false, reason: "expired" };
@@ -1221,11 +1299,12 @@ export async function verifyProductCode(dataset, input, choice = null) {
     if (!matches.length) return { ok: false };
     if (matches.length > 1) return { ok: true, ambiguous: true, choices: matches.map(info) };
     const i = matches[0];
-    i.usedAt = i.usedAt || now();
+    // Première connexion enregistrée une seule fois (file d'écriture du store : pas de course).
+    if (!i.usedAt) { i.usedAt = now(); i.validityMonths = settingMonths(store); }
     i.lastViewedAt = now();
     i.viewCount = (i.viewCount || 0) + 1;
     audit(store, "public", "code.utilisation", i.commercialReference);
-    return clientPayload(store, "instance", i.id);
+    return { ...clientPayload(store, "instance", i.id), access: accessInfo("instance", i.id, i.usedAt, monthsOf(i)) };
   });
 }
 
@@ -1243,6 +1322,14 @@ function docMeta(p, existing = {}) {
     laboratory: pick("laboratory", (v) => str(v, 160), "Eurofins"),
     observations: pick("observations", (v) => str(v, 2000), ""),
     allowDownload: pick("allowDownload", Boolean, false),
+    // MAY-02 : informations lues dans le rapport puis vérifiées par l'administrateur.
+    sampleReference: pick("sampleReference", (v) => str(v, 120), ""),
+    product: pick("product", (v) => str(v, 200), ""),
+    receivedDate: pick("receivedDate", dateOrEmpty, ""),
+    issuedDate: pick("issuedDate", dateOrEmpty, ""),
+    results: pick("results", cleanResults, []),
+    // Les résultats ne sont montrés au client qu'après validation explicite.
+    resultsValidated: pick("resultsValidated", Boolean, false),
   };
 }
 function savePdf(buffer) {
@@ -1404,6 +1491,8 @@ function updateSettings(store, actor, p) {
   }
   if (p.clientCodeFormat !== undefined) st.clientCodeFormat = sanitizeFormat(p.clientCodeFormat);
   if (p.allowDownload !== undefined) st.allowDownload = Boolean(p.allowDownload);
+  // MAY-04 : durée de validité des PROCHAINES premières connexions (les accès déjà ouverts gardent la leur).
+  if (p.codeValidityMonths !== undefined) st.codeValidityMonths = intOrNull(p.codeValidityMonths, { min: 1, max: 60 }) ?? CODE_VALIDITY_MONTHS;
   if (p.weatherPlace !== undefined) st.weatherPlace = str(p.weatherPlace, 160);
   if (p.weatherLat !== undefined) st.weatherLat = p.weatherLat === "" || p.weatherLat === null ? null : numOrNull(p.weatherLat, { min: -90, max: 90 });
   if (p.weatherLon !== undefined) st.weatherLon = p.weatherLon === "" || p.weatherLon === null ? null : numOrNull(p.weatherLon, { min: -180, max: 180 });

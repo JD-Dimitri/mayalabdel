@@ -205,3 +205,18 @@ A code stays usable for 6 months after its first use, then shows "Code expired!"
 4. Après connexion, retour vers `/admin/gestion` lorsque l'on vient de `/gestion`.
 5. Page publique `/acces-analyses-eurofins` : affichage du résultat code client (6 langues).
 6. `.gitignore` : `data/gestion-*.json`, `data/sauvegardes-gestion/`.
+
+## Réajustements du 06/12/2026 (passeport numérique)
+
+Détail et décisions : [REGISTRE_DEMANDES_GESTION.md](REGISTRE_DEMANDES_GESTION.md).
+
+- **Format officiel des codes gravés `001-049/312`** : n° de la pièce dans la récolte – fin de la plage de la variété / total de la récolte. Chaque coffret a son code ; les codes existants ne changent pas.
+- **Session client** : après saisie du code, une session signée (cookie HttpOnly commun à toutes les langues) permet de changer de langue sans ressaisie ni nouvelle utilisation comptée.
+- **Validité** : 6 mois par défaut à compter de la première connexion, réglable dans Paramètres, jamais rétroactive.
+- **Fiche rucher** (onglet 1 › Lieux de récolte › « Fiche rucher ») : nom affiché, localisation lisible, relief, environnement, botanique, accès. Jamais de GPS, d'adresse ni d'accès motorisé côté client.
+- **Récolte** : ruches visitées et productrices, miel brut, coffrets, période, description ; bocaux et kilos conditionnés calculés.
+- **Rapports** (onglet 4 › « Lire et valider les résultats ») : coller le texte du PDF ; lecture locale qui reprend les valeurs telles quelles ; publication au client après validation. Visionneuse intégrée dans l'espace client.
+
+### Adjustments of 06/12/2026 (English)
+
+Official engraved code format `001-049/312` (piece number in the harvest – end of the variety range / harvest total, one code per box, existing codes unchanged); signed client session shared by all languages; configurable non-retroactive validity (6 months by default); apiary sheet (never GPS, address or motorised access for clients); hives visited/productive and computed jar and packaged-kg figures; report results read locally from pasted PDF text and published only after validation; embedded PDF viewer. See the register for decisions.

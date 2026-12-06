@@ -21,7 +21,7 @@
 
 import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, copyFileSync, readdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_TEMPLATE } from "./referenceFormat.mjs";
+import { DEFAULT_TEMPLATE, LEGACY_TEMPLATE } from "./referenceFormat.mjs";
 import { DEFAULT_CODE_FORMAT } from "./clientCodes.mjs";
 
 export const DATASETS = ["real", "demo"];
@@ -44,6 +44,8 @@ export function emptyStore() {
       clientCodeFormat: { ...DEFAULT_CODE_FORMAT },
       // Décision 8 : consultation seule par défaut.
       allowDownload: false,
+      // MAY-04 : validité d'un code à compter de la première connexion (mois).
+      codeValidityMonths: 6,
       // Position par défaut du rucher pour le relevé météo (si le GPS du
       // téléphone n'est pas disponible). Vide tant qu'Abdel ne l'a pas réglée.
       weatherPlace: "",
@@ -80,6 +82,10 @@ export function readStore(dataset) {
   for (const key of Object.keys(base)) {
     if (Array.isArray(base[key]) && !Array.isArray(merged[key])) merged[key] = [];
   }
+  // Format officiel 001-049/312 (validé le 06/12/2026) : l'ancien gabarit par
+  // défaut (TR001-089/345), jamais validé, est remplacé pour les PROCHAINES
+  // séries. Les codes déjà générés restent inchangés (chaînes enregistrées).
+  if (merged.settings.referenceTemplate === LEGACY_TEMPLATE && !merged.settings.referenceFormatValidated) merged.settings.referenceTemplate = DEFAULT_TEMPLATE;
   return merged;
 }
 

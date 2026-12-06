@@ -14,6 +14,11 @@ import { suggestColor, autoVarietyCode, normalizeName } from "@/lib/gestion/vari
 import { CLIENT_LANGS, TRANSLATED_LANGS, emailText } from "@/lib/gestion/i18n.mjs";
 import FlagLanguagePicker from "@/components/ui/FlagLanguagePicker";
 import { productionStats, formatPercent, formatKg, formatDuration, ordinalFr, durationMinutes } from "@/lib/gestion/calc.mjs";
+import { SECTORS as APIARY_SECTORS, RELIEFS as APIARY_RELIEFS, ENVIRONMENTS as APIARY_ENVIRONMENTS, ACCESS_MODES as APIARY_ACCESS, DIFFICULTIES as APIARY_DIFFICULTIES } from "@/lib/gestion/apiary.mjs";
+import { parseReportText } from "@/lib/gestion/eurofinsExtract.mjs";
+
+// Format officiel des codes gravés (validé le 06/12/2026) : 001-049/312.
+const officialCode = (start, end, total) => { const w = Math.max(3, String(Math.max(total || 0, end || 0)).length); const pad = (n) => String(Math.max(0, n || 0)).padStart(w, "0"); return `${pad(start)}-${pad(end)}/${pad(total)}`; };
 
 const TABS = [
   // Ordre de travail (06/12) : 1 données terrestres du jour, 2 description de la
@@ -409,7 +414,7 @@ function HarvestGenerator({ harvest, snap, run, onCodes, onView, dataset, onChan
   const pad3 = (n) => String(n).padStart(3, "0");
   const [editing, setEditing] = useState(false);
   const blank = (v) => (v === null || v === undefined ? "" : String(v));
-  const [ed, setEd] = useState(() => ({ siteId: harvest.siteId || "", number: blank(harvest.number), title: blank(harvest.title), date: blank(harvest.date).slice(0, 10), startTime: blank(harvest.startTime), endTime: blank(harvest.endTime), weather: blank(harvest.weather), temperatureC: blank(harvest.temperatureC), humidityPct: blank(harvest.humidityPct) }));
+  const [ed, setEd] = useState(() => ({ siteId: harvest.siteId || "", number: blank(harvest.number), title: blank(harvest.title), date: blank(harvest.date).slice(0, 10), startTime: blank(harvest.startTime), endTime: blank(harvest.endTime), weather: blank(harvest.weather), temperatureC: blank(harvest.temperatureC), humidityPct: blank(harvest.humidityPct), period: blank(harvest.period), publicDescription: blank(harvest.publicDescription), hivesVisited: blank(harvest.production?.hivesVisited), hivesProductive: blank(harvest.production?.hivesProductive), rawHoneyKg: blank(harvest.production?.rawHoneyKg), boxesCount: blank(harvest.production?.boxesCount) }));
   const bindEd = (k) => ({ className: "pcms-input", value: ed[k], onChange: (e) => setEd({ ...ed, [k]: e.target.value }) });
   if (!varieties.length) return <p className="pcms-hint">Ajoutez d&apos;abord des variétés (onglet Variétés).</p>;
   const codesList = series.length > 0 ? (
@@ -461,9 +466,16 @@ function HarvestGenerator({ harvest, snap, run, onCodes, onView, dataset, onChan
               <Field label="Météo"><input {...bindEd("weather")} /></Field>
               <Field label="Température (°C)"><input {...bindEd("temperatureC")} inputMode="decimal" /></Field>
               <Field label="Humidité relative (%)"><input {...bindEd("humidityPct")} inputMode="decimal" /></Field>
+              <Field label="Période de récolte (ex. fin décembre)"><input {...bindEd("period")} /></Field>
+              <Field label="Ruches visitées"><input {...bindEd("hivesVisited")} inputMode="numeric" /></Field>
+              <Field label="Ruches productrices (si connu)"><input {...bindEd("hivesProductive")} inputMode="numeric" /></Field>
+              <Field label="Miel récolté brut (kg)"><input {...bindEd("rawHoneyKg")} inputMode="decimal" /></Field>
+              <Field label="Nombre de coffrets"><input {...bindEd("boxesCount")} inputMode="numeric" /></Field>
             </div>
+            <Field label="Description de la récolte (montrée au client)"><textarea className="pcms-input" rows={3} value={ed.publicDescription} onChange={(e) => setEd({ ...ed, publicDescription: e.target.value })} /></Field>
+            <p className="pcms-hint">Bocaux et kilos conditionnés sont calculés automatiquement à partir des variétés (nombre de bocaux × poids unitaire). Ruches visitées ≠ ruches productrices ; miel brut ≠ miel conditionné.</p>
             {locked && <p className="pcms-hint">Le numéro ne peut plus changer : des codes définitifs l&apos;utilisent.</p>}
-            <button type="button" className="pcms-btn pcms-btn-primary" onClick={() => run("updateHarvest", { id: harvest.id, ...ed, number: Number(ed.number) }, "Récolte modifiée.").then((r) => r && setEditing(false))}>Enregistrer la récolte</button>
+            <button type="button" className="pcms-btn pcms-btn-primary" onClick={() => run("updateHarvest", { id: harvest.id, ...ed, number: Number(ed.number), production: { hivesVisited: ed.hivesVisited, hivesProductive: ed.hivesProductive, rawHoneyKg: ed.rawHoneyKg, boxesCount: ed.boxesCount } }, "Récolte modifiée.").then((r) => r && setEditing(false))}>Enregistrer la récolte</button>
           </div>
         )}
         <label style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -472,7 +484,7 @@ function HarvestGenerator({ harvest, snap, run, onCodes, onView, dataset, onChan
             onChange={(e) => setDeclared(e.target.value.replace(/\D/g, ""))} style={{ maxWidth: 120 }} />
         </label>
         {mismatch && <p className="pcms-error" style={{ margin: "6px 0 0" }}>La somme des variétés ({total}) ne correspond pas au nombre de bocaux récoltés ({declaredN}).</p>}
-        {firstFilled && !mismatch && <p className="pcms-hint" style={{ margin: "6px 0 0" }}>Exemple de code : {firstFilled.code.toUpperCase()}001-{pad3(Number(qty[firstFilled.id]))}/{pad3(total)}</p>}
+        {firstFilled && !mismatch && <p className="pcms-hint" style={{ margin: "6px 0 0" }}>Exemple de code : {officialCode(1, Number(qty[firstFilled.id]), total)}</p>}
       </div>
       <table className="gm-table" style={{ maxWidth: 560 }}>
         <thead><tr><th>Variété</th><th>Nombre de bocaux</th><th>Poids unitaire (g)</th></tr></thead>
@@ -617,7 +629,7 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
   );
 }
 
-// ── Accès client : le CODE PRODUIT (ex. TR001-089/345) + lien vers /client/informations-gestion ──
+// ── Accès client : le CODE GRAVÉ (format officiel 001-049/312) + lien vers /client/informations-gestion ──
 function AccessBox({ codes, onClose }) {
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const link = (c) => `${origin}/client/informations-gestion#code=${encodeURIComponent(c.reference)}`;
@@ -1047,7 +1059,7 @@ function HarvestWizard({ snap, run }) {
                 <td data-label="Nom de la variété"><input className="pcms-input" list="gm-variety-names" value={r.name} placeholder="ex. Fleur jaune" onChange={(e) => setRow(i, { name: e.target.value })} /></td>
                 <td data-label="Nom scientifique"><input className="pcms-input" value={r.scientificName} placeholder="ex. Hypericum lanceolatum" style={{ fontStyle: "italic" }} onChange={(e) => setRow(i, { scientificName: e.target.value })} /></td>
                 <td data-label="Nombre de bocaux"><input className="pcms-input" inputMode="numeric" value={r.quantity} style={{ maxWidth: 110 }} onChange={(e) => setRow(i, { quantity: e.target.value.replace(/\D/g, "") })} /></td>
-                <td data-label="Aperçu du premier code">{p ? <><span className="gm-sw" style={{ background: p.color }} /><span className="gm-pill">{p.code}001-{pad3(q)}/{pad3(total)}</span><span className="gm-cc">{p.colorCode}</span>{p.isNew && <span className="pcms-hint"> nouvelle</span>}</> : <span className="pcms-hint">—</span>}</td>
+                <td data-label="Aperçu du premier code">{p ? <><span className="gm-sw" style={{ background: p.color }} /><span className="gm-pill">{officialCode(rows.slice(0, i).reduce((n, x) => n + (Number(x.quantity) || 0), 0) + 1, rows.slice(0, i + 1).reduce((n, x) => n + (Number(x.quantity) || 0), 0), total)}</span><span className="gm-cc">{p.colorCode}</span>{p.isNew && <span className="pcms-hint"> nouvelle</span>}</> : <span className="pcms-hint">—</span>}</td>
               </tr>
             );
           })}
@@ -1186,6 +1198,7 @@ export default function GestionModule() {
     setVBusy(false);
   }
   const [dF, , bindD] = useForm({ title: "", analysisRef: "", analysisDate: "", laboratory: "Eurofins" });
+  const [resultsDoc, setResultsDoc] = useState(null);
   const [linkF, , bindLink] = useForm({ documentId: "", target: "" });
 
   const stats = useMemo(() => {
@@ -1425,6 +1438,7 @@ export default function GestionModule() {
                 <td>{d.links.length === 0 ? <span className="pcms-hint">aucun périmètre</span> : d.links.map((l) => <div key={l.id}>{scopeOptions.find((o) => o.v === `${l.scopeType}:${l.scopeId}:${l.varietyId || ""}`)?.l || l.scopeType} <button type="button" className="pcms-btn" style={{ fontSize: 12, padding: "2px 8px" }} onClick={() => run("unlinkDocument", { id: l.id })}>retirer</button></div>)}</td>
                 <td>{d.status}</td>
                 <td><a className="pcms-btn" href={`/api/admin/gestion/file?dataset=${dataset}&id=${d.id}`} target="_blank" rel="noreferrer">Consulter</a>
+                  <button type="button" className="pcms-btn" onClick={() => setResultsDoc(resultsDoc === d.id ? null : d.id)}>{d.resultsValidated ? `Résultats (${(d.results || []).length}, validés)` : "Lire et valider les résultats"}</button>
                   <button type="button" className="pcms-btn" onClick={() => run("updateDocument", { id: d.id, status: d.status === "archive" ? "actif" : "archive" })}>{d.status === "archive" ? "Réactiver" : "Archiver"}</button>
                   <label className="pcms-btn" style={{ cursor: "pointer" }}>Remplacer le PDF (v{d.version + 1})
                     <input type="file" accept="application/pdf" style={{ display: "none" }} onChange={async (e) => {
@@ -1438,6 +1452,7 @@ export default function GestionModule() {
                   </label></td></tr>
             ))}
           </tbody></table></div>
+          {resultsDoc && snap.documents.find((x) => x.id === resultsDoc) && <ReportResults key={resultsDoc} doc={snap.documents.find((x) => x.id === resultsDoc)} run={run} onClose={() => setResultsDoc(null)} />}
           <p className="pcms-section-title" style={{ marginTop: 20 }}>Associer un document (jamais automatique)</p>
           <div className="pcms-form-grid">
             <Field label="Document"><select {...bindLink("documentId")} className="pcms-select"><option value="">—</option>{snap.documents.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}</select></Field>
@@ -1468,8 +1483,9 @@ export default function GestionModule() {
 
 // ── Lieux de récolte : adresse + point GPS exact (+ altitude) ──
 function HarvestSites({ sites, harvests, run }) {
-  const empty = { id: "", name: "", address: "", lat: "", lon: "", altitudeM: "", note: "" };
+  const empty = { id: "", name: "", address: "", lat: "", lon: "", altitudeM: "", note: "", apiary: {} };
   const [f, setF] = useState(empty);
+  const [sheet, setSheet] = useState(false);
   const bind = (k) => ({ className: "pcms-input", value: f[k] ?? "", onChange: (e) => setF({ ...f, [k]: e.target.value }) });
   const pasteGps = (txt) => {
     const m = String(txt).match(/(-?\d+(?:[.,]\d+)?)\s*[,; ]\s*(-?\d+(?:[.,]\d+)?)/);
@@ -1483,7 +1499,7 @@ function HarvestSites({ sites, harvests, run }) {
         <div className="gm-scroll"><table className="gm-table"><thead><tr><th>Lieu</th><th>Adresse</th><th>Point GPS</th><th>Altitude</th><th>Récoltes</th><th /></tr></thead><tbody>
           {sites.map((x) => (
             <tr key={x.id}><td>{x.name}</td><td>{x.address}</td><td style={{ fontFamily: "monospace" }}>{x.lat}, {x.lon} <a className="pcms-hint" href={`https://www.openstreetmap.org/?mlat=${x.lat}&mlon=${x.lon}#map=15/${x.lat}/${x.lon}`} target="_blank" rel="noopener noreferrer">carte ↗</a></td><td>{x.altitudeM ?? "—"}{x.altitudeM !== null && x.altitudeM !== undefined ? " m" : ""}</td><td>{harvests.filter((h) => h.siteId === x.id).length}</td>
-              <td><button type="button" className="pcms-btn gm-mini" onClick={() => setF({ ...empty, ...x, altitudeM: x.altitudeM ?? "" })}>Modifier</button>
+              <td><button type="button" className="pcms-btn gm-mini" onClick={() => { setF({ ...empty, ...x, altitudeM: x.altitudeM ?? "", apiary: x.apiary || {} }); setSheet(true); }}>Modifier</button>
                 <button type="button" className="pcms-btn gm-mini" onClick={() => { if (window.confirm(`Supprimer le lieu « ${x.name} » ?`)) run("deleteHarvestSite", { id: x.id }, "Lieu supprimé."); }}>Supprimer</button></td></tr>
           ))}
         </tbody></table></div>
@@ -1496,8 +1512,140 @@ function HarvestSites({ sites, harvests, run }) {
         <Field label="Longitude"><input {...bind("lon")} inputMode="decimal" placeholder="ex. 55.543210" /></Field>
         <Field label="Altitude (m)"><input {...bind("altitudeM")} inputMode="numeric" placeholder="ex. 1200" /></Field>
       </div>
+      <button type="button" className="pcms-btn gm-mini" style={{ margin: "8px 0" }} onClick={() => setSheet(!sheet)}>{sheet ? "Fermer la fiche rucher" : "Fiche rucher (montrée au client) : nom, localisation, relief, environnement, accès"}</button>
+      {sheet && <ApiarySheet value={f.apiary || {}} onChange={(apiary) => setF((o) => ({ ...o, apiary }))} />}
       <button type="button" className="pcms-btn pcms-btn-primary" onClick={() => run("saveHarvestSite", { ...f, id: f.id || undefined }, f.id ? "Lieu modifié." : "Lieu ajouté.").then((r) => r && setF(empty))}>{f.id ? "Enregistrer le lieu" : "Ajouter le lieu"}</button>
       {f.id && <button type="button" className="pcms-btn" onClick={() => setF(empty)}>Annuler</button>}
+    </div>
+  );
+}
+
+// Résultats d'un rapport (MAY-02) : le texte copié depuis le PDF est lu
+// localement (aucun envoi externe) ; tout reste modifiable ; rien n'est
+// montré au client avant « Résultats vérifiés ». Le PDF original fait foi.
+function ReportResults({ doc, run, onClose }) {
+  const [text, setText] = useState("");
+  const [warnings, setWarnings] = useState([]);
+  const [f, setF] = useState({ analysisRef: doc.analysisRef || "", sampleReference: doc.sampleReference || "", product: doc.product || "", laboratory: doc.laboratory || "", receivedDate: doc.receivedDate || "", analysisDate: doc.analysisDate || "", issuedDate: doc.issuedDate || "" });
+  const [rows, setRows] = useState(() => (doc.results || []).map((r) => ({ ...r })));
+  const [ok, setOk] = useState(Boolean(doc.resultsValidated));
+  const read = () => {
+    const r = parseReportText(text);
+    setWarnings(r.warnings);
+    const x = r.fields;
+    setF((o) => ({ analysisRef: x.reportReference || o.analysisRef, sampleReference: x.sampleReference || o.sampleReference, product: x.product || x.lot || o.product, laboratory: x.laboratory || o.laboratory, receivedDate: x.receivedDate || o.receivedDate, analysisDate: x.analysisDate || o.analysisDate, issuedDate: x.issuedDate || o.issuedDate }));
+    setRows(r.results.map((y) => ({ name: y.name, sign: y.sign, value: y.value, uncertainty: y.uncertainty, unit: y.unit, detail: y.detail || "", page: y.page, status: y.status })));
+    setOk(false);
+  };
+  const setRow = (i, k, v) => setRows((list) => list.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const bind = (k) => ({ className: "pcms-input", value: f[k], onChange: (e) => setF({ ...f, [k]: e.target.value }) });
+  return (
+    <div className="gm-box" style={{ marginTop: 16 }}>
+      <p className="pcms-section-title">Résultats du rapport — {doc.title}</p>
+      <p className="pcms-hint">Ouvrez le PDF (Consulter), sélectionnez tout (Ctrl+A), copiez (Ctrl+C) et collez ici. La lecture se fait sur ce serveur, sans intelligence artificielle ni service externe. Aucune valeur n&apos;est inventée : les signes &lt; &gt;, les incertitudes et les unités sont repris tels quels ; une analyse sans valeur reste vide. Vérifiez chaque ligne avec le PDF, qui fait foi.</p>
+      <textarea className="pcms-input" rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder="Coller ici le texte du rapport" />
+      <button type="button" className="pcms-btn" disabled={!text.trim()} onClick={read}>Lire le texte et préremplir</button>
+      {warnings.map((w, i) => <p key={i} className="pcms-hint" style={{ color: "#d9a35f" }}>{w}</p>)}
+      <div className="pcms-form-grid" style={{ marginTop: 10 }}>
+        <Field label="Référence du rapport"><input {...bind("analysisRef")} /></Field>
+        <Field label="Référence de l'échantillon"><input {...bind("sampleReference")} /></Field>
+        <Field label="Produit / lot"><input {...bind("product")} /></Field>
+        <Field label="Laboratoire"><input {...bind("laboratory")} /></Field>
+        <Field label="Date de réception"><input {...bind("receivedDate")} type="date" /></Field>
+        <Field label="Date d'analyse"><input {...bind("analysisDate")} type="date" /></Field>
+        <Field label="Date d'émission"><input {...bind("issuedDate")} type="date" /></Field>
+      </div>
+      <div className="gm-scroll"><table className="gm-table"><thead><tr><th>Analyse</th><th>Signe</th><th>Valeur</th><th>±</th><th>Unité</th><th>Précision</th><th>Page</th><th /></tr></thead><tbody>
+        {rows.map((r, i) => (
+          <tr key={i} style={r.status === "absente" ? { opacity: 0.6 } : undefined}>
+            <td><input className="pcms-input" value={r.name} onChange={(e) => setRow(i, "name", e.target.value)} /></td>
+            <td><select className="pcms-select" value={r.sign || ""} onChange={(e) => setRow(i, "sign", e.target.value)}><option value="" /><option>&lt;</option><option>&gt;</option><option>≤</option><option>≥</option></select></td>
+            <td><input className="pcms-input" style={{ maxWidth: 90 }} value={r.value} placeholder={r.status === "absente" ? "absente" : ""} onChange={(e) => setRow(i, "value", e.target.value)} /></td>
+            <td><input className="pcms-input" style={{ maxWidth: 70 }} value={r.uncertainty || ""} onChange={(e) => setRow(i, "uncertainty", e.target.value)} /></td>
+            <td><input className="pcms-input" style={{ maxWidth: 90 }} value={r.unit || ""} onChange={(e) => setRow(i, "unit", e.target.value)} /></td>
+            <td><input className="pcms-input" value={r.detail || ""} onChange={(e) => setRow(i, "detail", e.target.value)} /></td>
+            <td>{r.page || ""}</td>
+            <td><button type="button" className="pcms-btn gm-mini" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Retirer</button></td>
+          </tr>
+        ))}
+      </tbody></table></div>
+      <button type="button" className="pcms-btn gm-mini" onClick={() => setRows([...rows, { name: "", sign: "", value: "", uncertainty: "", unit: "", detail: "", page: null }])}>Ajouter une ligne</button>
+      <label style={{ display: "flex", gap: 8, alignItems: "center", margin: "10px 0" }}><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />Résultats vérifiés avec le PDF original : les montrer au client</label>
+      <button type="button" className="pcms-btn pcms-btn-primary" onClick={() => run("updateDocument", { id: doc.id, ...f, results: rows, resultsValidated: ok }, ok ? "Résultats enregistrés et publiés dans l'espace client." : "Résultats enregistrés (non publiés).").then((r) => r && onClose())}>Enregistrer</button>
+      <button type="button" className="pcms-btn" onClick={onClose}>Fermer</button>
+    </div>
+  );
+}
+
+// Fiche rucher (MAY-07/08/09) : tout est facultatif ; un champ vide est masqué
+// côté client. Jamais de GPS ni d'adresse côté client ; l'accès motorisé reste interne.
+function ApiarySheet({ value, onChange }) {
+  const v = value || {};
+  const a = v.access || {};
+  const set = (k, x) => onChange({ ...v, [k]: x });
+  const setA = (k, x) => onChange({ ...v, access: { ...a, [k]: x } });
+  const txt = (k, label, ph = "") => <Field label={label}><input className="pcms-input" value={v[k] || ""} placeholder={ph} onChange={(e) => set(k, e.target.value)} /></Field>;
+  const area = (k, label) => <Field label={label}><textarea className="pcms-input" rows={2} value={v[k] || ""} onChange={(e) => set(k, e.target.value)} /></Field>;
+  const multi = (list, dict, onToggle) => (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px", margin: "4px 0 10px" }}>
+      {Object.entries(dict).map(([k, l]) => (
+        <label key={k} style={{ display: "flex", gap: 6, alignItems: "center", minHeight: 32 }}><input type="checkbox" checked={(list || []).includes(k)} onChange={() => onToggle(k)} />{l.fr}</label>
+      ))}
+    </div>
+  );
+  const toggle = (list, k) => ((list || []).includes(k) ? list.filter((x) => x !== k) : [...(list || []), k]);
+  return (
+    <div className="gm-box" style={{ marginBottom: 12 }}>
+      <p className="pcms-hint">Rien n&apos;est inventé : ne remplissez que ce qui est réel. Les champs vides n&apos;apparaissent pas dans l&apos;espace client. Le point GPS et l&apos;adresse ne sont jamais montrés au client.</p>
+      <p className="pcms-section-title">Identité</p>
+      <div className="pcms-form-grid">
+        {txt("displayName", "Nom du rucher affiché au client", "ex. Rucher des Hauts")}
+        <Field label="Statut"><select className="pcms-select" value={v.status || "actif"} onChange={(e) => set("status", e.target.value)}><option value="actif">Actif</option><option value="archive">Archivé</option></select></Field>
+      </div>
+      {area("description", "Description générale")}
+      <p className="pcms-section-title">Localisation (sans point GPS)</p>
+      <div className="pcms-form-grid">
+        {txt("country", "Pays", "ex. France")}
+        {txt("territory", "Île ou territoire", "ex. La Réunion")}
+        <Field label="Secteur"><select className="pcms-select" value={v.sector || ""} onChange={(e) => set("sector", e.target.value)}><option value="">—</option>{Object.entries(APIARY_SECTORS).map(([k, l]) => <option key={k} value={k}>{l.fr}</option>)}</select></Field>
+        {txt("commune", "Commune")}
+        {txt("city", "Ville")}
+        {txt("place", "Lieu-dit")}
+        {txt("area", "Localisation approximative", "ex. au-dessus de la forêt de Bébour")}
+      </div>
+      {area("geoDescription", "Description géographique")}
+      <p className="pcms-section-title">Relief (plusieurs choix possibles)</p>
+      {multi(v.reliefs, APIARY_RELIEFS, (k) => set("reliefs", toggle(v.reliefs, k)))}
+      {txt("reliefOther", "Autre relief")}
+      <p className="pcms-section-title">Environnement naturel (plusieurs choix possibles)</p>
+      {multi(v.environments, APIARY_ENVIRONMENTS, (k) => set("environments", toggle(v.environments, k)))}
+      {txt("environmentOther", "Autre environnement")}
+      <p className="pcms-section-title">Botanique et écologie</p>
+      <div className="pcms-form-grid">
+        {txt("botanicalOrigin", "Origine botanique du miel")}
+      </div>
+      {area("flora", "Flore environnante / essences présentes")}
+      {area("melliferous", "Espèces mellifères")}
+      {area("terroir", "Description du terroir")}
+      {area("ecology", "Particularités écologiques")}
+      {area("natureDescription", "Description de l'environnement naturel")}
+      <p className="pcms-section-title">Accès au rucher</p>
+      {multi(a.modes, APIARY_ACCESS, (k) => setA("modes", toggle(a.modes, k)))}
+      <div className="pcms-form-grid">
+        <Field label="Autre mode d'accès"><input className="pcms-input" value={a.modeOther || ""} onChange={(e) => setA("modeOther", e.target.value)} /></Field>
+        <Field label="Temps de marche (min)"><input className="pcms-input" inputMode="numeric" value={a.walkMinutes ?? ""} onChange={(e) => setA("walkMinutes", e.target.value)} /></Field>
+        <Field label="Distance à pied (km, facultatif)"><input className="pcms-input" inputMode="decimal" value={a.distanceKm ?? ""} onChange={(e) => setA("distanceKm", e.target.value)} /></Field>
+        <Field label="Dénivelé (m, facultatif)"><input className="pcms-input" inputMode="numeric" value={a.dropM ?? ""} onChange={(e) => setA("dropM", e.target.value)} /></Field>
+        <Field label="Difficulté"><select className="pcms-select" value={a.difficulty || ""} onChange={(e) => setA("difficulty", e.target.value)}><option value="">—</option>{Object.entries(APIARY_DIFFICULTIES).map(([k, l]) => <option key={k} value={k}>{l.fr}</option>)}</select></Field>
+        <Field label="Nature du terrain"><input className="pcms-input" value={a.terrain || ""} onChange={(e) => setA("terrain", e.target.value)} /></Field>
+        <Field label="Accès motorisé (interne, jamais affiché)"><select className="pcms-select" value={a.motorized || ""} onChange={(e) => setA("motorized", e.target.value)}><option value="">—</option><option value="possible">Possible</option><option value="limitee">Limité</option><option value="impossible">Impossible</option></select></Field>
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px", margin: "4px 0 10px" }}>
+        {[["slopes", "Pentes"], ["ravines", "Ravines"], ["ramparts", "Remparts"]].map(([k, l]) => <label key={k} style={{ display: "flex", gap: 6, alignItems: "center", minHeight: 32 }}><input type="checkbox" checked={Boolean(a[k])} onChange={(e) => setA(k, e.target.checked)} />{l}</label>)}
+      </div>
+      <Field label="Description des conditions d'accès"><textarea className="pcms-input" rows={2} value={a.description || ""} onChange={(e) => setA("description", e.target.value)} /></Field>
+      <p className="pcms-hint">« Héliportage » n&apos;apparaît chez le client que s&apos;il est coché.</p>
+      {area("extra", "Informations complémentaires (internes)")}
     </div>
   );
 }
@@ -1518,6 +1666,17 @@ function ApiarySettings({ st, run }) {
   );
 }
 
+function ValiditySetting({ months, run }) {
+  const [m, setM] = useState(String(months));
+  return (
+    <div style={{ marginBottom: 18 }}>
+      <Field label="Durée d'accès à compter de la première connexion (mois)"><input className="pcms-input" inputMode="numeric" value={m} onChange={(e) => setM(e.target.value.replace(/\D/g, ""))} style={{ maxWidth: 120 }} /></Field>
+      <p className="pcms-hint">6 mois par défaut. S&apos;applique aux PROCHAINES premières connexions : un client déjà connecté garde la durée en vigueur lors de sa première connexion (jamais rétroactif). Les connexions suivantes ne prolongent jamais la durée.</p>
+      <button type="button" className="pcms-btn" onClick={() => run("updateSettings", { codeValidityMonths: Number(m) }, "Durée de validité enregistrée.")}>Enregistrer la durée</button>
+    </div>
+  );
+}
+
 function Settings({ snap, run, dataset }) {
   const st = snap.settings;
   const [tpl, setTpl] = useState(st.referenceTemplate);
@@ -1526,9 +1685,12 @@ function Settings({ snap, run, dataset }) {
   return (
     <section className="pcms-panel" style={serif}>
       <p className="pcms-panel-title">Paramètres</p>
+      <p className="pcms-section-title">Validité des codes clients</p>
+      <ValiditySetting months={st.codeValidityMonths || 6} run={run} />
       <p className="pcms-section-title">Format de la référence commerciale</p>
       <Field label="Gabarit"><input className="pcms-input" value={tpl} onChange={(e) => setTpl(e.target.value)} disabled={st.referenceFormatValidated} /></Field>
-      <p className="pcms-hint">Jetons : {"{ANNEE} {RECOLTE:2} {VARIETE} {NUM:3} {TOTAL_VARIETE:3} {TOTAL_RECOLTE:3}"}. Décision Abdel (05/12/2026) : référence courte TR001-089/345 ; l&apos;année et la récolte restent dans ce back-office.</p>
+      <p className="pcms-hint">Format officiel validé par Dimitri (06/12/2026) : <b>001-049/312</b> = gabarit {"{NUM_RECOLTE:3}-{FIN_SERIE:3}/{TOTAL_RECOLTE:3}"} (n° de la pièce dans la récolte – dernier n° de la plage de la variété / total de la récolte). Autres jetons : {"{ANNEE} {RECOLTE:2} {VARIETE} {NUM:3} {TOTAL_VARIETE:3} {DEBUT_SERIE:3}"}. Les codes déjà générés ne changent jamais.</p>
+      {tpl !== "{NUM_RECOLTE:3}-{FIN_SERIE:3}/{TOTAL_RECOLTE:3}" && !st.referenceFormatValidated && <button type="button" className="pcms-btn" onClick={() => setTpl("{NUM_RECOLTE:3}-{FIN_SERIE:3}/{TOTAL_RECOLTE:3}")}>Revenir au format officiel 001-049/312</button>}
       <button type="button" className="pcms-btn" disabled={st.referenceFormatValidated} onClick={() => run("updateSettings", { referenceTemplate: tpl }, "Gabarit enregistré.")}>Enregistrer le gabarit</button>
       <p style={{ marginTop: 16 }}>Statut : {st.referenceFormatValidated ? "VALIDÉ — séries définitives autorisées" : "non validé — séries provisoires uniquement"}</p>
       {!st.referenceFormatValidated ? (

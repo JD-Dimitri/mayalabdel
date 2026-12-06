@@ -1,31 +1,31 @@
 import { NextResponse } from "next/server";
-import { verifyClientCode, verifyProductCode } from "@/lib/gestion/service.mjs";
+import { cookies } from "next/headers";
+import { verifyClientCode, verifyProductCode, resumeClientAccess } from "@/lib/gestion/service.mjs";
+import { CLIENT_COOKIE, makeClientSession, readClientSession } from "@/lib/gestion/clientSession.mjs";
 import { makeDocToken } from "@/lib/eurofinsDocs";
 import { hit, clientIp } from "@/lib/rateLimit";
 
 // Espace client /client/informations-gestion (V2 du module /gestion) :
-// le CODE PRODUIT imprimé (ex. TR001-089/345), une fois l'accès donné depuis
+// le CODE GRAVÉ (format officiel 001-049/312), une fois l'accès donné depuis
 // /admin/gestion, donne accès UNIQUEMENT aux informations de son miel
 // (miel, année, récolte, codes produit, images, analyses). Aucune donnée ni
 // action d'administration n'est exposée. Données réelles uniquement.
-export async function POST(request) {
-  const limit = hit(`client-infos:${clientIp(request)}`, { limit: 10, windowMs: 10 * 60 * 1000 });
-  if (!limit.allowed) {
-    return NextResponse.json({ ok: false, reason: "too_many" }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } });
-  }
-  let body;
-  try { body = await request.json(); } catch { return NextResponse.json({ ok: false, reason: "invalid" }, { status: 400 }); }
-  const code = typeof body?.code === "string" ? body.code.trim().slice(0, 64) : "";
-  if (!code) return NextResponse.json({ ok: false, reason: "not_found" }, { status: 422 });
-  // Compatibilité : les anciens codes d'accès MLC-XXXX-XXXX-XXXX restent lus.
-  const choice = typeof body?.choice === "string" ? body.choice.slice(0, 64) : null;
-  const r = /^MLC[-\s]?[A-Z0-9]{4}[-\s]?[A-Z0-9]{4}/i.test(code) ? await verifyClientCode("real", code) : await verifyProductCode("real", code, choice);
-  if (r.ok && r.ambiguous) {
-    return NextResponse.json({ ok: true, ambiguous: true, choices: r.choices }, { headers: { "Cache-Control": "no-store" } });
-  }
-  if (!r.ok) return NextResponse.json({ ok: false, reason: r.reason === "already_used" || r.reason === "expired" ? r.reason : "not_found" }, { status: 200 });
-  return NextResponse.json({
+//
+// MAY-01 (06/12/2026) : le code vérifié ouvre une session signée (cookie
+// HttpOnly, Path=/) commune à toutes les langues. GET relit l'espace sans
+// compter de nouvelle utilisation ; DELETE ferme la session.
+
+const NO_STORE = { "Cache-Control": "no-store" };
+
+function cookieOptions(maxAge) {
+  return { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge };
+}
+
+function publicPayload(r) {
+  return {
     ok: true,
+    // Section VII : première connexion et date de fin d'accès (6 mois).
+    access: r.access ? { firstAccessAt: r.access.firstAccessAt, expiresAt: r.access.expiresAt, validityMonths: r.access.validityMonths } : null,
     // Espace modifié depuis /admin/gestion (accueil, images, informations supplémentaires).
     space: r.space ? {
       welcome: r.space.welcome,
@@ -44,16 +44,73 @@ export async function POST(request) {
       harvestNumber: p.harvestNumber,
       harvestDate: p.harvestDate,
       harvest: p.harvest,
+      apiary: p.apiary || null,
+      production: p.production || null,
       productType: p.productType,
       references: p.references,
       referenceCount: p.referenceCount,
     })),
     documents: r.documents.map((d) => ({
       label: d.title,
-      date: d.analysisDate,
+      date: d.issuedDate || d.analysisDate,
       laboratory: d.laboratory,
+      reference: d.reportReference || "",
+      results: Array.isArray(d.results) ? d.results : [],
       url: `/api/eurofins/pdf?k=${makeDocToken(d.fileName, d.title)}`,
       downloadUrl: d.allowDownload ? `/api/eurofins/pdf?k=${makeDocToken(d.fileName, "dl")}&dl=1` : null,
     })),
-  }, { headers: { "Cache-Control": "no-store" } });
+  };
+}
+
+/** Reprise de l'espace par la session (changement de langue, retour sur la page). */
+export async function GET(request) {
+  const limit = hit(`client-session:${clientIp(request)}`, { limit: 120, windowMs: 10 * 60 * 1000 });
+  if (!limit.allowed) return NextResponse.json({ ok: false, reason: "too_many" }, { status: 429, headers: NO_STORE });
+  const jar = await cookies();
+  const session = readClientSession(jar.get(CLIENT_COOKIE)?.value);
+  if (!session) return NextResponse.json({ ok: false, reason: "no_session" }, { headers: NO_STORE });
+  const r = resumeClientAccess("real", session.kind, session.id);
+  if (!r.ok) {
+    const res = NextResponse.json({ ok: false, reason: r.reason === "expired" ? "expired" : "no_session" }, { headers: NO_STORE });
+    res.cookies.set(CLIENT_COOKIE, "", cookieOptions(0));
+    return res;
+  }
+  return NextResponse.json(publicPayload(r), { headers: NO_STORE });
+}
+
+export async function DELETE() {
+  const res = NextResponse.json({ ok: true }, { headers: NO_STORE });
+  res.cookies.set(CLIENT_COOKIE, "", cookieOptions(0));
+  return res;
+}
+
+export async function POST(request) {
+  const limit = hit(`client-infos:${clientIp(request)}`, { limit: 10, windowMs: 10 * 60 * 1000 });
+  if (!limit.allowed) {
+    return NextResponse.json({ ok: false, reason: "too_many" }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } });
+  }
+  // MAY-10 : le format gravé est prévisible ; en plus de la limite par adresse IP,
+  // un plafond global freine une énumération répartie sur de nombreuses adresses.
+  const global = hit("client-infos:global", { limit: 300, windowMs: 60 * 60 * 1000 });
+  if (!global.allowed) {
+    console.warn("[client-infos] plafond global de tentatives atteint");
+    return NextResponse.json({ ok: false, reason: "too_many" }, { status: 429, headers: { "Retry-After": String(global.retryAfterSec) } });
+  }
+  let body;
+  try { body = await request.json(); } catch { return NextResponse.json({ ok: false, reason: "invalid" }, { status: 400 }); }
+  const code = typeof body?.code === "string" ? body.code.trim().slice(0, 64) : "";
+  if (!code) return NextResponse.json({ ok: false, reason: "not_found" }, { status: 422 });
+  // Compatibilité : les anciens codes d'accès MLC-XXXX-XXXX-XXXX restent lus.
+  const choice = typeof body?.choice === "string" ? body.choice.slice(0, 64) : null;
+  const r = /^MLC[-\s]?[A-Z0-9]{4}[-\s]?[A-Z0-9]{4}/i.test(code) ? await verifyClientCode("real", code) : await verifyProductCode("real", code, choice);
+  if (r.ok && r.ambiguous) {
+    return NextResponse.json({ ok: true, ambiguous: true, choices: r.choices }, { headers: NO_STORE });
+  }
+  if (!r.ok) return NextResponse.json({ ok: false, reason: r.reason === "already_used" || r.reason === "expired" ? r.reason : "not_found" }, { status: 200 });
+  const res = NextResponse.json(publicPayload(r), { headers: NO_STORE });
+  if (r.access?.id) {
+    const s = makeClientSession({ kind: r.access.kind, id: r.access.id }, r.access.expiresAt);
+    res.cookies.set(CLIENT_COOKIE, s.value, cookieOptions(s.maxAge));
+  }
+  return res;
 }

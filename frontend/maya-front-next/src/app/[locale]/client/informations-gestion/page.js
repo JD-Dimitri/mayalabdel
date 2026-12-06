@@ -1,6 +1,6 @@
 "use client";
 
-// Espace client (V2 du module /gestion) : le client saisit son CODE PRODUIT (ex. TR001-089/345) et
+// Espace client (V2 du module /gestion) : le client saisit le CODE GRAVÉ de son coffret (format officiel 001-049/312) et
 // voit UNIQUEMENT les informations de son miel, par miel / année / récolte.
 // Aucun accès à /admin. Le lien envoyé peut porter le code dans le fragment
 // (#code=…), qui n'est jamais transmis au serveur ni journalisé ; il est
@@ -12,6 +12,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import UsedCodeNotice from "@/components/UsedCodeNotice";
 import LanguageSwitcher from "@/components/layout/LanguageSwitcher";
 import { translateWeather, localizedVarietyText } from "@/lib/gestion/i18n.mjs";
+import { APIARY_TEXT, SECTORS, RELIEFS, ENVIRONMENTS, ACCESS_MODES, DIFFICULTIES, labelOf } from "@/lib/gestion/apiary.mjs";
 
 const T = {
   fr: { validity: "Votre code est valable 6 mois à compter de sa première utilisation.", ambiguous: "Ce code existe dans plusieurs récoltes : choisissez celle de votre bocal.", title: "Espace client", intro: "Saisissez le code reçu pour consulter les informations de votre miel.", code: "Votre code", submit: "Consulter", loading: "Vérification…", notFound: "Code inconnu ou inactif.", tooMany: "Trop de tentatives. Réessayez dans quelques minutes.", error: "Service momentanément indisponible.", year: "Année", harvest: "Récolte", harvestNo: "n°", date: "Date", schedule: "Horaires", weather: "Météo", temperature: "Température", humidity: "Humidité", place: "Lieu", altitude: "Altitude", terroir: "Terroir", references: "Vos codes produit", analyses: "Analyses", view: "Consulter", download: "Télécharger", noDoc: "Aucune analyse n’est encore associée à ce miel.", other: "Saisir un autre code", privacy: "Ce code est personnel : ne le partagez pas." },
@@ -30,7 +31,113 @@ function harvestLabel(t, lang, n) {
   return `${t.harvest} ${t.harvestNo} ${n}`;
 }
 
+// Ancienne clé (code gardé dans l'onglet) : effacée, la session est désormais serveur.
 const KEEP = "maya-client-code";
+
+// Section II — chiffres de la récolte (saisis ou calculés ; masqués s'ils sont vides).
+const PROD = {
+  fr: { period: "Période", hivesVisited: "Ruches visitées", hivesProductive: "Ruches productrices", rawHoneyKg: "Miel récolté", packagedKg: "Miel conditionné", jarsTotal: "Bocaux de la récolte", boxesCount: "Coffrets de la récolte", varietyJars: "Bocaux de cette variété", unitWeightG: "Poids d’un bocal", month: "Mois" },
+  en: { period: "Period", hivesVisited: "Hives visited", hivesProductive: "Productive hives", rawHoneyKg: "Honey harvested", packagedKg: "Honey jarred", jarsTotal: "Jars in the harvest", boxesCount: "Boxes in the harvest", varietyJars: "Jars of this variety", unitWeightG: "Jar weight", month: "Month" },
+  ar: { period: "الفترة", hivesVisited: "الخلايا التي تمت زيارتها", hivesProductive: "الخلايا المنتجة", rawHoneyKg: "العسل المحصود", packagedKg: "العسل المعبأ", jarsTotal: "برطمانات الحصاد", boxesCount: "علب الحصاد", varietyJars: "برطمانات هذا الصنف", unitWeightG: "وزن البرطمان", month: "الشهر" },
+  zh: { period: "时期", hivesVisited: "巡查蜂箱", hivesProductive: "产蜜蜂箱", rawHoneyKg: "采收蜂蜜", packagedKg: "装瓶蜂蜜", jarsTotal: "本次采收瓶数", boxesCount: "本次采收礼盒数", varietyJars: "该品种瓶数", unitWeightG: "每瓶重量", month: "月份" },
+  ja: { period: "時期", hivesVisited: "巡回した巣箱", hivesProductive: "採蜜できた巣箱", rawHoneyKg: "採蜜量", packagedKg: "瓶詰め量", jarsTotal: "採蜜全体の瓶数", boxesCount: "採蜜全体の化粧箱数", varietyJars: "この品種の瓶数", unitWeightG: "1瓶の重量", month: "月" },
+  ko: { period: "시기", hivesVisited: "방문한 벌통", hivesProductive: "생산 벌통", rawHoneyKg: "수확한 꿀", packagedKg: "병입한 꿀", jarsTotal: "수확 전체 병 수", boxesCount: "수확 전체 상자 수", varietyJars: "이 품종의 병 수", unitWeightG: "병당 무게", month: "월" },
+};
+const fmtNum = (n, lang) => { try { return new Intl.NumberFormat(LOCALE[lang] || "fr-FR", { maximumFractionDigits: 2 }).format(n); } catch { return String(n); } };
+
+function Row({ label, children, ltr }) {
+  return <div className="ci-row"><b>{label}</b><span dir={ltr ? "ltr" : undefined}>{children}</span></div>;
+}
+
+/** Sections II à V du passeport : production, origine, environnement, accès (champs vides masqués). */
+function Passport({ p, lang }) {
+  const P = PROD[lang] || PROD.fr;
+  const A = APIARY_TEXT[lang] || APIARY_TEXT.fr;
+  const pr = p.production || {};
+  const ap = p.apiary || {};
+  const ac = ap.access || {};
+  const has = (v) => v !== undefined && v !== null && v !== "";
+  const list = (keys, dict, other) => [...(keys || []).map((k) => labelOf(dict, k, lang)), other].filter(Boolean).join(" · ");
+  const origin = [ap.name, ap.territory, ap.sector, ap.commune, ap.city, ap.place, ap.area, ap.altitudeM, ap.botanicalOrigin, ap.terroir, ap.description, ap.geoDescription].some(has);
+  const nature = [ap.reliefs?.length, ap.environments?.length, ap.reliefOther, ap.environmentOther, ap.flora, ap.melliferous, ap.ecology, ap.natureDescription].some((v) => v && has(v));
+  const features = [ac.slopes && A.slopes, ac.ravines && A.ravines, ac.ramparts && A.ramparts].filter(Boolean).join(" · ");
+  return (
+    <>
+      {has(pr.period) && <Row label={P.period}>{pr.period}</Row>}
+      {has(pr.description) && <p className="ci-desc" dir="auto" style={{ marginTop: 8 }}>{pr.description}</p>}
+      {has(pr.hivesVisited) && <Row label={P.hivesVisited} ltr>{fmtNum(pr.hivesVisited, lang)}</Row>}
+      {has(pr.hivesProductive) && <Row label={P.hivesProductive} ltr>{fmtNum(pr.hivesProductive, lang)}</Row>}
+      {has(pr.rawHoneyKg) && <Row label={P.rawHoneyKg} ltr>{fmtNum(pr.rawHoneyKg, lang)} kg</Row>}
+      {has(pr.packagedKg) && <Row label={P.packagedKg} ltr>{fmtNum(pr.packagedKg, lang)} kg</Row>}
+      {has(pr.jarsTotal) && <Row label={P.jarsTotal} ltr>{fmtNum(pr.jarsTotal, lang)}</Row>}
+      {has(pr.boxesCount) && <Row label={P.boxesCount} ltr>{fmtNum(pr.boxesCount, lang)}</Row>}
+      {has(pr.varietyJars) && <Row label={P.varietyJars} ltr>{fmtNum(pr.varietyJars, lang)}</Row>}
+      {has(pr.unitWeightG) && <Row label={P.unitWeightG} ltr>{fmtNum(pr.unitWeightG, lang)} g</Row>}
+      {origin && (
+        <div className="ci-sub">
+          <p className="ci-sub-title">{A.origin}</p>
+          {/* Noms propres des ruchers et lieux-dits : jamais traduits. */}
+          {has(ap.name) && <Row label={A.apiary}>{ap.name}</Row>}
+          {has(ap.territory) && <Row label={A.territory}>{ap.territory}</Row>}
+          {has(ap.sector) && <Row label={A.sector}>{labelOf(SECTORS, ap.sector, lang)}</Row>}
+          {has(ap.commune) && <Row label={A.commune}>{ap.commune}</Row>}
+          {has(ap.city) && <Row label={A.city}>{ap.city}</Row>}
+          {has(ap.place) && <Row label={A.place}>{ap.place}</Row>}
+          {has(ap.area) && <Row label={A.area}>{ap.area}</Row>}
+          {has(ap.altitudeM) && <Row label={A.altitude} ltr>{fmtNum(ap.altitudeM, lang)} {A.m}</Row>}
+          {has(ap.botanicalOrigin) && <Row label={A.botanical}>{ap.botanicalOrigin}</Row>}
+          {has(ap.terroir) && <Row label={A.terroir}>{ap.terroir}</Row>}
+          {has(ap.description) && <p className="ci-desc" dir="auto">{ap.description}</p>}
+          {has(ap.geoDescription) && <p className="ci-desc" dir="auto">{ap.geoDescription}</p>}
+        </div>
+      )}
+      {nature && (
+        <div className="ci-sub">
+          <p className="ci-sub-title">{A.nature}</p>
+          {(ap.reliefs?.length > 0 || has(ap.reliefOther)) && <Row label={A.relief}>{list(ap.reliefs, RELIEFS, ap.reliefOther)}</Row>}
+          {(ap.environments?.length > 0 || has(ap.environmentOther)) && <Row label={A.environment}>{list(ap.environments, ENVIRONMENTS, ap.environmentOther)}</Row>}
+          {has(ap.flora) && <Row label={A.flora}>{ap.flora}</Row>}
+          {has(ap.melliferous) && <Row label={A.melliferous}>{ap.melliferous}</Row>}
+          {has(ap.ecology) && <Row label={A.ecology}>{ap.ecology}</Row>}
+          {has(ap.natureDescription) && <p className="ci-desc" dir="auto">{ap.natureDescription}</p>}
+        </div>
+      )}
+      {Object.keys(ac).length > 0 && (
+        <div className="ci-sub">
+          <p className="ci-sub-title">{A.access}</p>
+          {(ac.modes?.length > 0 || has(ac.modeOther)) && <Row label={A.modes}>{list(ac.modes, ACCESS_MODES, ac.modeOther)}</Row>}
+          {has(ac.walkMinutes) && <Row label={A.walk} ltr>{fmtNum(ac.walkMinutes, lang)} {A.minutes}</Row>}
+          {has(ac.distanceKm) && <Row label={A.distance} ltr>{fmtNum(ac.distanceKm, lang)} {A.km}</Row>}
+          {has(ac.dropM) && <Row label={A.drop} ltr>{fmtNum(ac.dropM, lang)} {A.m}</Row>}
+          {has(ac.difficulty) && <Row label={A.difficulty}>{labelOf(DIFFICULTIES, ac.difficulty, lang)}</Row>}
+          {has(ac.terrain) && <Row label={A.terrain}>{ac.terrain}</Row>}
+          {features && <Row label={A.features}>{features}</Row>}
+          {has(ac.description) && <p className="ci-desc" dir="auto">{ac.description}</p>}
+        </div>
+      )}
+    </>
+  );
+}
+
+// Section VI — rapports d'analyses (visionneuse, téléchargement, résultats vérifiés).
+const REPORT = {
+  fr: { view: "Consulter le rapport", close: "Fermer le rapport", newTab: "Ouvrir dans un nouvel onglet", download: "Télécharger le rapport PDF", ref: "Rapport n°", analysis: "Analyse", result: "Résultat", source: "Valeurs reprises du rapport original du laboratoire, qui fait foi." },
+  en: { view: "View the report", close: "Close the report", newTab: "Open in a new tab", download: "Download the PDF report", ref: "Report no.", analysis: "Analysis", result: "Result", source: "Values taken from the laboratory’s original report, which is authoritative." },
+  ar: { view: "الاطلاع على التقرير", close: "إغلاق التقرير", newTab: "فتح في علامة تبويب جديدة", download: "تنزيل التقرير بصيغة PDF", ref: "تقرير رقم", analysis: "التحليل", result: "النتيجة", source: "قيم مأخوذة من التقرير الأصلي للمختبر، وهو المرجع المعتمد." },
+  zh: { view: "查看报告", close: "关闭报告", newTab: "在新标签页中打开", download: "下载 PDF 报告", ref: "报告编号", analysis: "检测项目", result: "结果", source: "数值取自实验室原始报告，以原始报告为准。" },
+  ja: { view: "報告書を見る", close: "報告書を閉じる", newTab: "新しいタブで開く", download: "PDF報告書をダウンロード", ref: "報告書番号", analysis: "分析項目", result: "結果", source: "数値は分析機関の原本報告書から転記したもので、原本が正式なものです。" },
+  ko: { view: "보고서 보기", close: "보고서 닫기", newTab: "새 탭에서 열기", download: "PDF 보고서 다운로드", ref: "보고서 번호", analysis: "분석 항목", result: "결과", source: "실험실 원본 보고서에서 옮긴 값이며, 원본이 기준입니다." },
+};
+
+// Section VII — validité de l'accès (6 mois à compter de la première connexion).
+const ACCESS = {
+  fr: { title: "Validité de votre accès", text: "Votre espace de traçabilité est accessible pendant six mois à compter de votre première connexion. Durant cette période, vous pouvez consulter et télécharger les informations et rapports d’analyses relatifs à votre miel.", first: "Première connexion", until: "Accessible jusqu’au", download: "Pensez à télécharger vos rapports d’analyses avant cette date." },
+  en: { title: "Validity of your access", text: "Your traceability area is available for six months from your first sign-in. During this period, you can view and download the information and analysis reports for your honey.", first: "First sign-in", until: "Available until", download: "Remember to download your analysis reports before this date." },
+  ar: { title: "صلاحية وصولك", text: "يمكنك الوصول إلى فضاء التتبع لمدة ستة أشهر ابتداءً من أول تسجيل دخول. خلال هذه الفترة، يمكنك الاطلاع على المعلومات وتقارير التحاليل الخاصة بعسلك وتنزيلها.", first: "أول تسجيل دخول", until: "متاح حتى", download: "احرص على تنزيل تقارير التحاليل قبل هذا التاريخ." },
+  zh: { title: "访问有效期", text: "自首次登录起六个月内，您可访问溯源专区，查看并下载与您的蜂蜜相关的信息和检测报告。", first: "首次登录", until: "有效期至", download: "请在此日期前下载您的检测报告。" },
+  ja: { title: "アクセスの有効期限", text: "トレーサビリティページは初回ログインから6か月間ご利用いただけます。この期間中、蜂蜜に関する情報と分析報告書を閲覧・ダウンロードできます。", first: "初回ログイン", until: "有効期限", download: "この日付までに分析報告書をダウンロードしてください。" },
+  ko: { title: "접근 유효 기간", text: "추적 공간은 첫 로그인부터 6개월 동안 이용할 수 있습니다. 이 기간 동안 꿀에 관한 정보와 분석 보고서를 열람하고 다운로드할 수 있습니다.", first: "첫 로그인", until: "이용 가능 기한", download: "이 날짜 전에 분석 보고서를 다운로드하세요." },
+};
 
 // Relief (rayon de 1 km) et climat (12 derniers mois) du lieu de récolte,
 // sans point GPS ni adresse (protection des ruchers).
@@ -72,6 +179,9 @@ export default function ClientInformationsPage() {
     return () => { live = false; };
   }, []);
   const tr = (o) => (o && (o[lang] || o.fr)) || "";
+  const A = ACCESS[lang] || ACCESS.fr;
+  const R = REPORT[lang] || REPORT.fr;
+  const [openDoc, setOpenDoc] = useState(null);
 
   const check = useCallback(async (value, choice = null) => {
     if (!value.trim()) return;
@@ -81,12 +191,9 @@ export default function ClientInformationsPage() {
       const d = await res.json().catch(() => ({}));
       if (d.ok && d.ambiguous) { setChoices({ code: value, list: d.choices || [] }); setStatus("idle"); return; }
       if (d.ok) {
+        // MAY-01 : le serveur a ouvert une session signée (cookie HttpOnly,
+        // commun à toutes les langues) ; le code n'est gardé nulle part côté navigateur.
         setData(d); setChoices(null); setStatus("ok"); setCode("");
-        // Toutes les langues (06/12) : le code vérifié est gardé pour cet onglet
-        // (2 h) ; changer de langue réaffiche aussitôt les informations du miel.
-        // Les données (toutes langues incluses) sont gardées 9 min, durée de validité des liens
-        // des documents : changer de langue ne rappelle pas le serveur (limite anti-essais).
-        try { sessionStorage.setItem(KEEP, JSON.stringify({ code: value, choice, at: Date.now(), data: d })); } catch {}
         return;
       }
       try { sessionStorage.removeItem(KEEP); } catch {}
@@ -108,13 +215,13 @@ export default function ClientInformationsPage() {
     };
     fromHash();
     if (!window.location.hash.includes("code=")) {
-      try {
-        const kept = JSON.parse(sessionStorage.getItem(KEEP) || "null");
-        const age = kept?.code ? Date.now() - kept.at : Infinity;
-        if (kept?.data && age < 9 * 60 * 1000) id = setTimeout(() => { setData(kept.data); setStatus("ok"); }, 0);
-        else if (age < 2 * 3600 * 1000) id = setTimeout(() => check(kept.code, kept.choice || null), 0);
-        else sessionStorage.removeItem(KEEP);
-      } catch {}
+      // Changement de langue / retour sur la page : reprise par la session
+      // serveur, sans ressaisie ni nouvelle utilisation du code.
+      try { sessionStorage.removeItem(KEEP); } catch {}
+      fetch("/api/client/informations", { cache: "no-store" }).then((r) => r.json()).then((d) => {
+        if (d?.ok) { setData(d); setStatus("ok"); }
+        else if (d?.reason === "expired") { setStatus("refused"); setMessage("expired"); }
+      }).catch(() => {});
     }
     window.addEventListener("hashchange", fromHash);
     return () => { window.removeEventListener("hashchange", fromHash); clearTimeout(id); };
@@ -165,6 +272,20 @@ export default function ClientInformationsPage() {
         .ci-doc { display:flex; justify-content:space-between; gap:12px; padding:10px 0; border-top:1px solid rgba(217,163,95,.15); }
         .ci-doc a { color:#d9a35f; }
         .ci-choices { display:flex; flex-direction:column; align-items:center; gap:8px; }
+        .ci-sub { margin-top:14px; }
+        .ci-doc-wrap { border-top:1px solid rgba(217,163,95,.15); padding:4px 0 10px; }
+        .ci-doc-wrap .ci-doc { border-top:0; flex-wrap:wrap; }
+        .ci-doc-meta { display:block; font-size:13px; color:rgba(245,240,232,.6); }
+        .ci-doc-actions { display:flex; gap:12px; flex-wrap:wrap; }
+        .ci-link { background:none; border:0; padding:0; color:#d9a35f; text-decoration:underline; font:inherit; cursor:pointer; min-height:32px; }
+        .ci-viewer { width:100%; height:70vh; border:1px solid rgba(217,163,95,.3); background:#fff; margin:6px 0; }
+        .ci-scroll { overflow-x:auto; }
+        .ci-results { width:100%; border-collapse:collapse; font-size:15px; margin-top:6px; }
+        .ci-results th { text-align:start; color:rgba(217,163,95,.85); font-weight:400; letter-spacing:.12em; text-transform:uppercase; font-size:12px; padding:4px 8px 4px 0; }
+        .ci-results td { border-top:1px solid rgba(217,163,95,.12); padding:5px 8px 5px 0; }
+        .ci-sub-title { color:#d9a35f; letter-spacing:.18em; text-transform:uppercase; font-size:12px; margin:0 0 4px; }
+        .ci-row span { min-width:0; overflow-wrap:anywhere; }
+        @media (max-width:520px) { .ci-row { flex-direction:column; gap:2px; } .ci-row b { min-width:0; } }
         .ci-note { text-align:center; font-size:13px; color:rgba(245,240,232,.45); margin-top:18px; }
       `}</style>
       <div className="ci-wrap">
@@ -176,7 +297,7 @@ export default function ClientInformationsPage() {
             <p className="ci-intro">{t.intro}</p>
             <form className="ci-form" onSubmit={(e) => { e.preventDefault(); check(code); }}>
               <label className="ci-label" htmlFor="ci-code">{t.code}</label>
-              <input id="ci-code" className="ci-input" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} dir="ltr" placeholder="TR001-089/345" />
+              <input id="ci-code" className="ci-input" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} dir="ltr" placeholder="001-049/312" />
               <button type="submit" className="ci-btn" disabled={status === "loading" || !code.trim()}>{status === "loading" ? t.loading : t.submit}</button>
             </form>
             <p className="ci-validity" style={{ textAlign: "center", fontStyle: "italic", fontSize: 14, color: "rgba(245,240,232,.6)", margin: "14px 0 0" }}>{t.validity}</p>
@@ -237,9 +358,10 @@ export default function ClientInformationsPage() {
                     {p.harvest?.temperatureC !== null && p.harvest?.temperatureC !== undefined && <div className="ci-row"><b>{t.temperature}</b><span dir="ltr">{p.harvest.temperatureC} °C</span></div>}
                     {p.harvest?.humidityPct !== null && p.harvest?.humidityPct !== undefined && <div className="ci-row"><b>{t.humidity}</b><span dir="ltr">{p.harvest.humidityPct} %</span></div>}
                     {p.harvest?.place && <div className="ci-row"><b>{t.place}</b><span>{p.harvest.place}</span></div>}
-                    {p.harvest?.altitude && <div className="ci-row"><b>{t.altitude}</b><span>{p.harvest.altitude}</span></div>}
+                    {p.harvest?.altitude && !p.apiary?.altitudeM && <div className="ci-row"><b>{t.altitude}</b><span>{p.harvest.altitude}</span></div>}
                     {p.harvest?.terrain?.relief && <div className="ci-row"><b>{TERRAIN[lang]?.relief || TERRAIN.fr.relief}</b><span>{reliefLine(p.harvest.terrain.relief, lang)}</span></div>}
                     {p.harvest?.terrain?.climate && <div className="ci-row"><b>{TERRAIN[lang]?.climate || TERRAIN.fr.climate}</b><span>{climateLine(p.harvest.terrain.climate, lang)}</span></div>}
+                    <Passport p={p} lang={lang} />
                     {p.references?.length > 0 && <div className="ci-row"><b>{t.references}</b><span className="ci-refs">{p.references.join(", ")}{p.referenceCount > p.references.length ? ` … (${p.referenceCount})` : ""}</span></div>}
                   </div>
                 ))}
@@ -249,16 +371,46 @@ export default function ClientInformationsPage() {
               <p className="ci-title" style={{ textAlign: "start", letterSpacing: ".2em" }}>{t.analyses}</p>
               {data.documents.length === 0 && <p className="ci-desc">{t.noDoc}</p>}
               {data.documents.map((d, i) => (
-                <div key={i} className="ci-doc">
-                  <span>{d.label}{d.date ? ` · ${fmtDate(d.date)}` : ""}</span>
-                  <span style={{ display: "flex", gap: 12 }}>
-                    <a href={d.url} target="_blank" rel="noopener noreferrer">{t.view}</a>
-                    {d.downloadUrl && <a href={d.downloadUrl}>{t.download}</a>}
-                  </span>
+                <div key={i} className="ci-doc-wrap">
+                  <div className="ci-doc">
+                    <span>
+                      {d.label}{d.date ? ` · ${fmtDate(d.date)}` : ""}
+                      {(d.laboratory || d.reference) && <span className="ci-doc-meta">{[d.laboratory, d.reference && `${R.ref} ${d.reference}`].filter(Boolean).join(" · ")}</span>}
+                    </span>
+                    <span className="ci-doc-actions">
+                      <button type="button" className="ci-link" aria-expanded={openDoc === i} onClick={() => setOpenDoc(openDoc === i ? null : i)}>{openDoc === i ? R.close : R.view}</button>
+                      <a href={d.url} target="_blank" rel="noopener noreferrer">{R.newTab}</a>
+                      {d.downloadUrl && <a href={d.downloadUrl}>{R.download}</a>}
+                    </span>
+                  </div>
+                  {/* Visionneuse intégrée ; sur les téléphones qui n'affichent pas les PDF intégrés, le lien « nouvel onglet » prend le relais. */}
+                  {openDoc === i && <iframe className="ci-viewer" src={d.url} title={d.label} />}
+                  {d.results?.length > 0 && (
+                    <div className="ci-scroll">
+                      <table className="ci-results">
+                        <thead><tr><th>{R.analysis}</th><th>{R.result}</th></tr></thead>
+                        <tbody>
+                          {d.results.map((r, k) => (
+                            <tr key={k}><td dir="auto">{r.name}</td><td dir="ltr">{r.sign}{r.value}{r.uncertainty ? ` (± ${r.uncertainty})` : ""}{r.unit ? ` ${r.unit}` : ""}{r.detail ? ` ${r.detail}` : ""}</td></tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      <p className="ci-note" style={{ textAlign: "start" }}>{R.source}</p>
+                    </div>
+                  )}
                 </div>
               ))}
             </section>
-            <p style={{ textAlign: "center" }}><button type="button" className="ci-btn" onClick={() => { setData(null); setChoices(null); setStatus("idle"); }}>{t.other}</button></p>
+            {data.access?.expiresAt && (
+              <section className="ci-honey ci-access">
+                <p className="ci-title" style={{ textAlign: "start", letterSpacing: ".2em" }}>{A.title}</p>
+                <p className="ci-desc">{A.text}</p>
+                {data.access.firstAccessAt && <div className="ci-row"><b>{A.first}</b><span>{fmtDate(data.access.firstAccessAt)}</span></div>}
+                <div className="ci-row"><b>{A.until}</b><span>{fmtDate(data.access.expiresAt)}</span></div>
+                {data.documents.length > 0 && <p className="ci-desc" style={{ marginTop: 10, fontStyle: "italic" }}>{A.download}</p>}
+              </section>
+            )}
+            <p style={{ textAlign: "center" }}><button type="button" className="ci-btn" onClick={() => { fetch("/api/client/informations", { method: "DELETE" }).catch(() => {}); setData(null); setChoices(null); setStatus("idle"); }}>{t.other}</button></p>
           </>
         )}
       </div>
