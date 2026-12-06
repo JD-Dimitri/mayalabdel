@@ -499,7 +499,7 @@ function upsertLine(store, actor, p) {
   const quantity = intOrNull(p.quantity, { min: 0, max: 1e6 }) ?? 0;
   const unitWeightG = numOrNull(p.unitWeightG, { min: 0, max: 1e6 }) ?? 0;
   const fields = {
-    productType: str(p.productType, 80) || "Pot",
+    productType: bocalType(p.productType),
     vintage: str(p.vintage, 20),
     quantity,
     unitWeightG,
@@ -699,7 +699,7 @@ function generateHarvest(store, actor, p) {
   store.lines = store.lines.filter((l) => l.harvestId !== h.id || items.some((it) => it.varietyId === l.varietyId));
   for (const it of items) {
     const existing = store.lines.find((l) => l.harvestId === h.id && l.varietyId === it.varietyId);
-    upsertLine(store, actor, { id: existing?.id, harvestId: h.id, varietyId: it.varietyId, productType: it.productType || existing?.productType || "Pot", quantity: it.quantity, unitWeightG: it.unitWeightG ?? existing?.unitWeightG ?? 0 });
+    upsertLine(store, actor, { id: existing?.id, harvestId: h.id, varietyId: it.varietyId, productType: bocalType(it.productType || existing?.productType), quantity: it.quantity, unitWeightG: it.unitWeightG ?? existing?.unitWeightG ?? 0 });
   }
   const mode = store.settings.referenceFormatValidated ? "definitive" : "provisoire";
   const created = linesOf(store, h.id).map((l) => generateSeries(store, actor, { lineId: l.id, mode }));
@@ -959,6 +959,11 @@ function revokeCode(store, actor, p) {
  * Vérification PUBLIQUE d'un code client. Toute cause de refus renvoie la
  * même réponse (« not_found ») pour ne pas révéler l'existence d'un code.
  */
+/** Contenant (06/12) : « Bocal » par défaut ; l'ancien « Pot » devient « Bocal ». */
+function bocalType(t) {
+  const v = str(t, 80);
+  return !v || /^pots?$/i.test(v) ? "Bocal" : v;
+}
 /** Validité d'un code client : 6 mois à compter de la première utilisation. */
 export const CODE_VALIDITY_MONTHS = 6;
 export function validUntil(firstUsedAt) {
@@ -1561,7 +1566,7 @@ function seedDemo(store, actor, _p, dataset) {
     createHarvest(store, actor, { yearId: y.id, ...h, title: `Tan Rouge — récolte ${h.number}`, status: "realisee", observations: "Données communiquées (Tan Rouge uniquement)." });
   }
   const h3 = createHarvest(store, actor, { yearId: y.id, number: 3, title: "EXEMPLE — rattachement des 345 produits non confirmé", status: "conditionnee", observations: "Tableau de production communiqué ; année et numéro de récolte réels à confirmer (décision 3)." });
-  [89, 56, 98, 102].forEach((q, i) => upsertLine(store, actor, { harvestId: h3.id, varietyId: vs[i].id, productType: "Pot", quantity: q, unitWeightG: 50 }));
+  [89, 56, 98, 102].forEach((q, i) => upsertLine(store, actor, { harvestId: h3.id, varietyId: vs[i].id, productType: "Bocal", quantity: q, unitWeightG: 50 }));
   audit(store, actor, "demo.chargement", "jeu de démonstration");
   return { ok: true };
 }

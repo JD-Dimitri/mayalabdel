@@ -279,8 +279,9 @@ export default function ResidencePage() {
           style={{
             fontStyle: "italic",
             fontWeight: 400,
-            fontSize: isCJK ? "clamp(10px, 2.8vw, 13.33px)" : "clamp(15px, 4.2vw, 20px)",
-            lineHeight: 1.25,
+            // Meme police que le texte de reference (Quintessence, .qb-card-desc).
+            fontSize: currentLang === "zh" ? "clamp(13.13px, 3vw, 16.88px)" : isCJK ? "clamp(12.4px, 2.83vw, 15.94px)" : "clamp(14px, 3.2vw, 18px)",
+            lineHeight: 2,
             color: "rgba(255,255,255,0.85)",
             maxWidth: "680px",
             margin: "0 auto",
@@ -289,7 +290,7 @@ export default function ResidencePage() {
           {t.poem.map((line, i) => (
             // Chaque vers sur sa propre ligne, avec une respiration verticale
             // entre les vers (disposition demandée pour la page Résidence).
-            <span key={i} style={{ display: "block", marginBottom: i < t.poem.length - 1 ? "0.167em" : 0 }}>
+            <span key={i} style={{ display: "block", marginBottom: 0 }}>
               {line}
             </span>
           ))}

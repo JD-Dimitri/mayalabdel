@@ -13,12 +13,12 @@ import LanguageSwitcher from "@/components/layout/LanguageSwitcher";
 import { translateWeather, localizedVarietyText } from "@/lib/gestion/i18n.mjs";
 
 const T = {
-  fr: { ambiguous: "Ce code existe dans plusieurs récoltes : choisissez celle de votre pot.", title: "Espace client", intro: "Saisissez le code reçu pour consulter les informations de votre miel.", code: "Votre code", submit: "Consulter", loading: "Vérification…", notFound: "Code inconnu ou inactif.", tooMany: "Trop de tentatives. Réessayez dans quelques minutes.", error: "Service momentanément indisponible.", year: "Année", harvest: "Récolte", harvestNo: "n°", date: "Date", schedule: "Horaires", weather: "Météo", temperature: "Température", humidity: "Humidité", place: "Lieu", altitude: "Altitude", terroir: "Terroir", references: "Vos codes produit", analyses: "Analyses", view: "Consulter", download: "Télécharger", noDoc: "Aucune analyse n’est encore associée à ce miel.", other: "Saisir un autre code", privacy: "Ce code est personnel : ne le partagez pas." },
-  en: { ambiguous: "This code exists in several harvests: choose the one on your jar.", title: "Client area", intro: "Enter the code you received to view your honey’s information.", code: "Your code", submit: "View", loading: "Checking…", notFound: "Unknown or inactive code.", tooMany: "Too many attempts. Please try again in a few minutes.", error: "Service temporarily unavailable.", year: "Year", harvest: "Harvest", harvestNo: "no.", date: "Date", schedule: "Time", weather: "Weather", temperature: "Temperature", humidity: "Humidity", place: "Place", altitude: "Altitude", terroir: "Terroir", references: "Your product codes", analyses: "Analyses", view: "View", download: "Download", noDoc: "No analysis is linked to this honey yet.", other: "Enter another code", privacy: "This code is personal: do not share it." },
-  ar: { ambiguous: "هذا الرمز موجود في عدة حصادات: اختر حصاد برطمانك.", title: "فضاء العميل", intro: "أدخل الرمز الذي تلقيته للاطلاع على معلومات عسلك.", code: "رمزك", submit: "اطّلاع", loading: "جارٍ التحقق…", notFound: "رمز غير معروف أو غير نشط.", tooMany: "محاولات كثيرة. يرجى المحاولة بعد بضع دقائق.", error: "الخدمة غير متاحة مؤقتًا.", year: "السنة", harvest: "الحصاد", harvestNo: "رقم", date: "التاريخ", schedule: "التوقيت", weather: "الطقس", temperature: "الحرارة", humidity: "الرطوبة", place: "المكان", altitude: "الارتفاع", terroir: "الموطن", references: "رموز منتجاتك", analyses: "التحاليل", view: "اطّلاع", download: "تنزيل", noDoc: "لا يوجد تحليل مرتبط بهذا العسل بعد.", other: "إدخال رمز آخر", privacy: "هذا الرمز شخصي: لا تشاركه.", dir: "rtl" },
-  zh: { ambiguous: "此编号存在于多次采收中：请选择您这瓶蜂蜜的采收。", title: "客户专区", intro: "请输入您收到的代码，查看您的蜂蜜信息。", code: "您的代码", submit: "查看", loading: "正在验证…", notFound: "代码无效或未启用。", tooMany: "尝试次数过多，请几分钟后再试。", error: "服务暂时不可用。", year: "年份", harvest: "采收", harvestNo: "第", date: "日期", schedule: "时间", weather: "天气", temperature: "温度", humidity: "湿度", place: "地点", altitude: "海拔", terroir: "风土", references: "您的产品编号", analyses: "检测报告", view: "查看", download: "下载", noDoc: "该蜂蜜暂无关联的检测报告。", other: "输入其他代码", privacy: "此代码为个人专用，请勿分享。" },
-  ja: { ambiguous: "このコードは複数の採蜜に存在します。お手元の瓶の採蜜を選んでください。", title: "お客様専用ページ", intro: "受け取ったコードを入力して、蜂蜜の情報をご覧ください。", code: "コード", submit: "表示", loading: "確認中…", notFound: "コードが無効です。", tooMany: "試行回数が多すぎます。数分後に再度お試しください。", error: "現在ご利用いただけません。", year: "年", harvest: "採蜜", harvestNo: "第", date: "日付", schedule: "時間", weather: "天気", temperature: "気温", humidity: "湿度", place: "場所", altitude: "標高", terroir: "テロワール", references: "製品コード", analyses: "分析報告", view: "表示", download: "ダウンロード", noDoc: "この蜂蜜に関連する分析はまだありません。", other: "別のコードを入力", privacy: "このコードは個人用です。共有しないでください。" },
-  ko: { ambiguous: "이 코드는 여러 수확에 존재합니다. 병에 해당하는 수확을 선택하세요.", title: "고객 전용 공간", intro: "받으신 코드를 입력하여 꿀 정보를 확인하세요.", code: "코드", submit: "조회", loading: "확인 중…", notFound: "알 수 없거나 비활성화된 코드입니다.", tooMany: "시도 횟수가 너무 많습니다. 몇 분 후 다시 시도하세요.", error: "일시적으로 서비스를 이용할 수 없습니다.", year: "연도", harvest: "수확", harvestNo: "제", date: "날짜", schedule: "시간", weather: "날씨", temperature: "기온", humidity: "습도", place: "장소", altitude: "고도", terroir: "테루아", references: "제품 코드", analyses: "분석 보고서", view: "보기", download: "다운로드", noDoc: "이 꿀에 연결된 분석이 아직 없습니다.", other: "다른 코드 입력", privacy: "이 코드는 개인용입니다. 공유하지 마세요." },
+  fr: { validity: "Votre code est valable 6 mois à compter de sa première utilisation.", ambiguous: "Ce code existe dans plusieurs récoltes : choisissez celle de votre bocal.", title: "Espace client", intro: "Saisissez le code reçu pour consulter les informations de votre miel.", code: "Votre code", submit: "Consulter", loading: "Vérification…", notFound: "Code inconnu ou inactif.", tooMany: "Trop de tentatives. Réessayez dans quelques minutes.", error: "Service momentanément indisponible.", year: "Année", harvest: "Récolte", harvestNo: "n°", date: "Date", schedule: "Horaires", weather: "Météo", temperature: "Température", humidity: "Humidité", place: "Lieu", altitude: "Altitude", terroir: "Terroir", references: "Vos codes produit", analyses: "Analyses", view: "Consulter", download: "Télécharger", noDoc: "Aucune analyse n’est encore associée à ce miel.", other: "Saisir un autre code", privacy: "Ce code est personnel : ne le partagez pas." },
+  en: { validity: "Your code is valid for 6 months from its first use.", ambiguous: "This code exists in several harvests: choose the one on your jar.", title: "Client area", intro: "Enter the code you received to view your honey’s information.", code: "Your code", submit: "View", loading: "Checking…", notFound: "Unknown or inactive code.", tooMany: "Too many attempts. Please try again in a few minutes.", error: "Service temporarily unavailable.", year: "Year", harvest: "Harvest", harvestNo: "no.", date: "Date", schedule: "Time", weather: "Weather", temperature: "Temperature", humidity: "Humidity", place: "Place", altitude: "Altitude", terroir: "Terroir", references: "Your product codes", analyses: "Analyses", view: "View", download: "Download", noDoc: "No analysis is linked to this honey yet.", other: "Enter another code", privacy: "This code is personal: do not share it." },
+  ar: { validity: "رمزك صالح لمدة 6 أشهر ابتداءً من أول استخدام له.", ambiguous: "هذا الرمز موجود في عدة حصادات: اختر حصاد برطمانك.", title: "فضاء العميل", intro: "أدخل الرمز الذي تلقيته للاطلاع على معلومات عسلك.", code: "رمزك", submit: "اطّلاع", loading: "جارٍ التحقق…", notFound: "رمز غير معروف أو غير نشط.", tooMany: "محاولات كثيرة. يرجى المحاولة بعد بضع دقائق.", error: "الخدمة غير متاحة مؤقتًا.", year: "السنة", harvest: "الحصاد", harvestNo: "رقم", date: "التاريخ", schedule: "التوقيت", weather: "الطقس", temperature: "الحرارة", humidity: "الرطوبة", place: "المكان", altitude: "الارتفاع", terroir: "الموطن", references: "رموز منتجاتك", analyses: "التحاليل", view: "اطّلاع", download: "تنزيل", noDoc: "لا يوجد تحليل مرتبط بهذا العسل بعد.", other: "إدخال رمز آخر", privacy: "هذا الرمز شخصي: لا تشاركه.", dir: "rtl" },
+  zh: { validity: "您的编号自首次使用起 6 个月内有效。", ambiguous: "此编号存在于多次采收中：请选择您这瓶蜂蜜的采收。", title: "客户专区", intro: "请输入您收到的代码，查看您的蜂蜜信息。", code: "您的代码", submit: "查看", loading: "正在验证…", notFound: "代码无效或未启用。", tooMany: "尝试次数过多，请几分钟后再试。", error: "服务暂时不可用。", year: "年份", harvest: "采收", harvestNo: "第", date: "日期", schedule: "时间", weather: "天气", temperature: "温度", humidity: "湿度", place: "地点", altitude: "海拔", terroir: "风土", references: "您的产品编号", analyses: "检测报告", view: "查看", download: "下载", noDoc: "该蜂蜜暂无关联的检测报告。", other: "输入其他代码", privacy: "此代码为个人专用，请勿分享。" },
+  ja: { validity: "コードは初回ご利用から6か月間有効です。", ambiguous: "このコードは複数の採蜜に存在します。お手元の瓶の採蜜を選んでください。", title: "お客様専用ページ", intro: "受け取ったコードを入力して、蜂蜜の情報をご覧ください。", code: "コード", submit: "表示", loading: "確認中…", notFound: "コードが無効です。", tooMany: "試行回数が多すぎます。数分後に再度お試しください。", error: "現在ご利用いただけません。", year: "年", harvest: "採蜜", harvestNo: "第", date: "日付", schedule: "時間", weather: "天気", temperature: "気温", humidity: "湿度", place: "場所", altitude: "標高", terroir: "テロワール", references: "製品コード", analyses: "分析報告", view: "表示", download: "ダウンロード", noDoc: "この蜂蜜に関連する分析はまだありません。", other: "別のコードを入力", privacy: "このコードは個人用です。共有しないでください。" },
+  ko: { validity: "코드는 처음 사용한 날부터 6개월간 유효합니다.", ambiguous: "이 코드는 여러 수확에 존재합니다. 병에 해당하는 수확을 선택하세요.", title: "고객 전용 공간", intro: "받으신 코드를 입력하여 꿀 정보를 확인하세요.", code: "코드", submit: "조회", loading: "확인 중…", notFound: "알 수 없거나 비활성화된 코드입니다.", tooMany: "시도 횟수가 너무 많습니다. 몇 분 후 다시 시도하세요.", error: "일시적으로 서비스를 이용할 수 없습니다.", year: "연도", harvest: "수확", harvestNo: "제", date: "날짜", schedule: "시간", weather: "날씨", temperature: "기온", humidity: "습도", place: "장소", altitude: "고도", terroir: "테루아", references: "제품 코드", analyses: "분석 보고서", view: "보기", download: "다운로드", noDoc: "이 꿀에 연결된 분석이 아직 없습니다.", other: "다른 코드 입력", privacy: "이 코드는 개인용입니다. 공유하지 마세요." },
 };
 const LOCALE = { fr: "fr-FR", en: "en-GB", ar: "ar", zh: "zh-CN", ja: "ja-JP", ko: "ko-KR" };
 
@@ -28,6 +28,8 @@ function harvestLabel(t, lang, n) {
   if (lang === "zh" || lang === "ja" || lang === "ko") return `${t.harvestNo}${n} ${t.harvest}`;
   return `${t.harvest} ${t.harvestNo} ${n}`;
 }
+
+const KEEP = "maya-client-code";
 
 export default function ClientInformationsPage() {
   const { currentLang } = useLanguage();
@@ -48,7 +50,16 @@ export default function ClientInformationsPage() {
       const res = await fetch("/api/client/informations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: value, choice }) });
       const d = await res.json().catch(() => ({}));
       if (d.ok && d.ambiguous) { setChoices({ code: value, list: d.choices || [] }); setStatus("idle"); return; }
-      if (d.ok) { setData(d); setChoices(null); setStatus("ok"); setCode(""); return; }
+      if (d.ok) {
+        setData(d); setChoices(null); setStatus("ok"); setCode("");
+        // Toutes les langues (06/12) : le code vérifié est gardé pour cet onglet
+        // (2 h) ; changer de langue réaffiche aussitôt les informations du miel.
+        // Les données (toutes langues incluses) sont gardées 9 min, durée de validité des liens
+        // des documents : changer de langue ne rappelle pas le serveur (limite anti-essais).
+        try { sessionStorage.setItem(KEEP, JSON.stringify({ code: value, choice, at: Date.now(), data: d })); } catch {}
+        return;
+      }
+      try { sessionStorage.removeItem(KEEP); } catch {}
       setStatus("refused");
       setMessage(d.reason === "too_many" ? "tooMany" : d.reason === "already_used" ? "alreadyUsed" : d.reason === "expired" ? "expired" : "notFound");
     } catch {
@@ -66,6 +77,15 @@ export default function ClientInformationsPage() {
       id = setTimeout(() => check(value), 0);
     };
     fromHash();
+    if (!window.location.hash.includes("code=")) {
+      try {
+        const kept = JSON.parse(sessionStorage.getItem(KEEP) || "null");
+        const age = kept?.code ? Date.now() - kept.at : Infinity;
+        if (kept?.data && age < 9 * 60 * 1000) id = setTimeout(() => { setData(kept.data); setStatus("ok"); }, 0);
+        else if (age < 2 * 3600 * 1000) id = setTimeout(() => check(kept.code, kept.choice || null), 0);
+        else sessionStorage.removeItem(KEEP);
+      } catch {}
+    }
     window.addEventListener("hashchange", fromHash);
     return () => { window.removeEventListener("hashchange", fromHash); clearTimeout(id); };
   }, [check]);
@@ -124,6 +144,7 @@ export default function ClientInformationsPage() {
               <input id="ci-code" className="ci-input" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} dir="ltr" placeholder="TR001-089/345" />
               <button type="submit" className="ci-btn" disabled={status === "loading" || !code.trim()}>{status === "loading" ? t.loading : t.submit}</button>
             </form>
+            <p className="ci-validity" style={{ textAlign: "center", fontStyle: "italic", fontSize: 14, color: "rgba(245,240,232,.6)", margin: "14px 0 0" }}>{t.validity}</p>
             {status === "refused" && (message === "alreadyUsed" || message === "expired") && <UsedCodeNotice code={lastCode} lang={lang} expired={message === "expired"} />}
             {status === "refused" && message !== "alreadyUsed" && message !== "expired" && <p className="ci-msg" role="alert">{t[message] || t.notFound}</p>}
             {choices && (

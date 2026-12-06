@@ -52,8 +52,8 @@ export default function CollectionsMillesimesPage() {
         .cm-tagline {
           font-style: italic;
           font-weight: 400;
-          font-size: clamp(15px, 3.5vw, 20px);
-          line-height: 1.95;
+          font-size: clamp(14px, 3.2vw, 18px);
+          line-height: 2;
           color: rgba(248, 244, 236, 0.78);
         }
 
@@ -95,7 +95,7 @@ export default function CollectionsMillesimesPage() {
           font-size: clamp(13.13px, 3vw, 16.88px);
         }
         :lang(zh) .cm-tagline {
-          font-size: clamp(14.06px, 3.28vw, 18.75px);
+          font-size: clamp(13.13px, 3vw, 16.88px);
         }
         :lang(zh) .cm-video-btn {
           font-size: 8.44px;
@@ -109,7 +109,7 @@ export default function CollectionsMillesimesPage() {
           font-size: clamp(12.4px, 2.83vw, 15.94px);
         }
         :lang(ko) .cm-tagline, :lang(ja) .cm-tagline {
-          font-size: clamp(13.28px, 3.1vw, 17.71px);
+          font-size: clamp(12.4px, 2.83vw, 15.94px);
         }
         :lang(ko) .cm-video-btn, :lang(ja) .cm-video-btn {
           font-size: 7.97px;

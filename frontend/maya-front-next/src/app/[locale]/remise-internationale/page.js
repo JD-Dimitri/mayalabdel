@@ -57,7 +57,7 @@ export default function RemiseInternationaleHauteAttentionPage() {
           font-style: italic;
           font-size: clamp(14px, 3.2vw, 18px);
           color: rgba(248, 244, 236, 0.78);
-          line-height: 1.8;
+          line-height: 2;
           margin: 0 0 8px;
         }
 

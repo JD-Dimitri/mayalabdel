@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import nodemailer from "nodemailer";
+import { luxuryEmail, luxuryText } from "@/lib/email/luxury";
 import { cookies } from "next/headers";
 import { verifySession } from "@/lib/admin-auth";
 import { getMessageById } from "@/lib/messages";
@@ -41,25 +42,10 @@ async function checkAuth() {
   return verifySession(cookieStore.get("maya-admin")?.value);
 }
 
-function buildReplyHtml({ prenom, replyText, lang, li }) {
-  const esc = (s) =>
-    String(s)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/\n/g, "<br>");
-
-  return `<!DOCTYPE html>
-<html lang="${lang}"><head><meta charset="UTF-8" /></head>
-<body style="margin:0;padding:0;background:#ffffff;font-family:Georgia,serif;color:#111111;" dir="${li.dir}">
-  <div style="max-width:600px;margin:0 auto;padding:40px 32px;background:#ffffff;border:1px solid #c89a52;">
-    <h1 style="font-size:18px;letter-spacing:.2em;text-transform:uppercase;color:#8a5b16;margin:0 0 4px;">Maya l'abdel®</h1>
-    <p style="font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:#76552a;margin:0 0 32px;">Luxury Honey · Reunion Island</p>
-    <p style="font-size:17px;font-weight:400;color:#111111;line-height:1.75;white-space:pre-wrap;margin:0 0 32px;">${esc(replyText)}</p>
-    <hr style="border:none;border-top:1px solid #d8c29d;margin:0 0 16px;"/>
-    <p style="font-size:11px;color:#6b6257;text-align:center;letter-spacing:.15em;">Maya l'abdel® · Luxury Honey · Reunion Island</p>
-  </div>
-</body></html>`;
+// Gabarit « comme le site » (06/12) : fond noir, logo, Cormorant, or.
+function buildReplyHtml({ replyText, lang, li }) {
+  const align = li?.dir === "rtl" ? "right" : "left";
+  return luxuryEmail({ lang, dir: li?.dir || "ltr", origin: String(process.env.NEXT_PUBLIC_SITE_URL || ""), content: luxuryText(replyText, { align }) });
 }
 
 export async function POST(request) {

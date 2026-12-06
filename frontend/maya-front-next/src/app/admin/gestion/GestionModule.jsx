@@ -146,7 +146,7 @@ function Donut({ stats }) {
   const offsets = stats.rows.map((_, i) => stats.rows.slice(0, i).reduce((sum, r) => sum + (r.pctCount / 100) * C, 0));
   return (
     <div style={{ position: "relative", width: 200, height: 200 }}>
-      <svg width="200" height="200" viewBox="0 0 200 200" role="img" aria-label="Répartition des produits par variété">
+      <svg width="200" height="200" viewBox="0 0 200 200" role="img" aria-label="Répartition des bocaux par variété">
         <circle cx="100" cy="100" r={R} fill="none" stroke="rgba(255,255,255,.06)" strokeWidth="26" />
         {stats.rows.map((r, idx) => {
           const len = (r.pctCount / 100) * C;
@@ -257,7 +257,7 @@ function CodesModal({ dataset, seriesId, onClose, onChanged }) {
             </>
           )}
           <div className="pcms-actions">
-            <button type="button" className="pcms-btn pcms-btn-primary" onClick={() => act("issueCodes", { scopeType: "series", scopeId: s.id, perInstance: true })}>Générer un code client par produit</button>
+            <button type="button" className="pcms-btn pcms-btn-primary" onClick={() => act("issueCodes", { scopeType: "series", scopeId: s.id, perInstance: true })}>Générer un code client par bocal</button>
             <button type="button" className="pcms-btn" onClick={() => act("issueCodes", { scopeType: "series", scopeId: s.id })}>Un code pour toute la série</button>
             <button type="button" className="pcms-btn" onClick={() => setDanger("reset")}>Réinitialiser</button>
             <button type="button" className="pcms-btn pcms-btn-danger" onClick={() => setDanger("delete")}>Tout supprimer</button>
@@ -303,7 +303,7 @@ function CodesModal({ dataset, seriesId, onClose, onChanged }) {
                     </tr>,
                     open === i.id && (
                       <tr key={`${i.id}-d`}><td colSpan={7} className="pcms-hint">
-                        Année {s.snapshot.year} · {ordinalFr(s.snapshot.harvestNumber)} récolte · variété {s.snapshot.varietyCode} · n° {i.serial} · {s.productType} {s.unitWeightG} g · créé le {new Date(i.createdAt).toLocaleDateString("fr-FR")}
+                        Année {s.snapshot.year} · {ordinalFr(s.snapshot.harvestNumber)} récolte · variété {s.snapshot.varietyCode} · n° {i.serial} · {typeLabel(s.productType)} {s.unitWeightG} g · créé le {new Date(i.createdAt).toLocaleDateString("fr-FR")}
                         {i.codes.map((c) => <div key={c.id}>Code {c.hint} : créé le {new Date(c.createdAt).toLocaleDateString("fr-FR")}{c.maxUses ? `, ${c.maxUses} utilisation(s) max` : ""}{c.expiresAt ? `, expire le ${c.expiresAt}` : ""}{c.status === "active" && <button type="button" className="pcms-btn pcms-btn-danger" style={{ marginLeft: 8 }} onClick={() => act("revokeCode", { id: c.id })}>Révoquer</button>}</div>)}
                       </td></tr>
                     ),
@@ -436,11 +436,11 @@ function HarvestGenerator({ harvest, snap, run, onCodes, onView, dataset, onChan
           <input className="pcms-input" inputMode="numeric" disabled={locked} value={declared} placeholder="ex. 345"
             onChange={(e) => setDeclared(e.target.value.replace(/\D/g, ""))} style={{ maxWidth: 120 }} />
         </label>
-        {mismatch && <p className="pcms-error" style={{ margin: "6px 0 0" }}>La somme des variétés ({total}) ne correspond pas au nombre de produits récoltés ({declaredN}).</p>}
+        {mismatch && <p className="pcms-error" style={{ margin: "6px 0 0" }}>La somme des variétés ({total}) ne correspond pas au nombre de bocaux récoltés ({declaredN}).</p>}
         {firstFilled && !mismatch && <p className="pcms-hint" style={{ margin: "6px 0 0" }}>Exemple de code : {firstFilled.code.toUpperCase()}001-{pad3(Number(qty[firstFilled.id]))}/{pad3(total)}</p>}
       </div>
       <table className="gm-table" style={{ maxWidth: 560 }}>
-        <thead><tr><th>Variété</th><th>Nombre de produits</th><th>Poids unitaire (g)</th></tr></thead>
+        <thead><tr><th>Variété</th><th>Nombre de bocaux</th><th>Poids unitaire (g)</th></tr></thead>
         <tbody>
           {varieties.map((v) => (
             <tr key={v.id}>
@@ -591,7 +591,7 @@ function AccessBox({ codes, onClose }) {
   const all = codes.map((c) => `${c.reference} — ${link(c)}`).join("\n");
   return (
     <div className="gm-codes" style={{ fontFamily: "inherit" }}>
-      <p style={{ margin: "0 0 6px", color: "#f4c77c" }}><b>Accès client ouvert{codes.length > 1 ? "s" : ""}</b> — le client saisit son code produit (celui de son pot) sur /client/informations-gestion, ou ouvre le lien.</p>
+      <p style={{ margin: "0 0 6px", color: "#f4c77c" }}><b>Accès client ouvert{codes.length > 1 ? "s" : ""}</b> — le client saisit son code produit (celui de son bocal) sur /client/informations-gestion, ou ouvre le lien.</p>
       <p className="pcms-hint" style={{ margin: "0 0 8px" }}>Il voit uniquement les informations de son miel, jamais l&apos;administration. Un code sans accès donné reste refusé ; « Retirer l&apos;accès » le referme.</p>
       {codes.map((c) => (
         <div key={c.instanceId} className="gm-cl-row">
@@ -727,6 +727,14 @@ function fmtReading(r) {
   // Météo d'un moment précis de récolte : on affiche ce moment (heure de La Réunion), pas l'heure du clic.
   if (r.kind === "moment" && r.observedAt) return `${r.observedAt.slice(8, 10)}/${r.observedAt.slice(5, 7)}/${r.observedAt.slice(0, 4)} ${r.observedAt.slice(11, 16)} (récolte)`;
   return new Date(r.takenAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+}
+/** Contenant (06/12) : « bocal » pour 1, « bocaux » au-delà ; l'ancien « Pot » s'affiche « Bocal ». */
+function bocaux(n) {
+  const k = Number(n) || 0;
+  return `${k} ${k > 1 ? "bocaux" : "bocal"}`;
+}
+function typeLabel(t) {
+  return !t || /^pots?$/i.test(String(t).trim()) ? "Bocal" : t;
 }
 /** Validité d'un code client : 6 mois après la première utilisation (même règle que le serveur). */
 function codeValidUntil(firstUsedAt) {
@@ -932,8 +940,8 @@ function HarvestWizard({ snap, run }) {
 
   const submit = async () => {
     if (!(Number(head.number) >= 1)) { setMsg("Précisez l'ordre de récolte (N° de récolte)."); return; }
-    if (rows.some((r) => !r.name.trim() || !(Number(r.quantity) >= 1))) { setMsg("Chaque variété doit avoir un nom et un nombre de produits."); return; }
-    if (declared && declared !== sum) { setMsg(`La somme des variétés (${sum}) ne correspond pas au nombre de produits récoltés (${declared}).`); return; }
+    if (rows.some((r) => !r.name.trim() || !(Number(r.quantity) >= 1))) { setMsg("Chaque variété doit avoir un nom et un nombre de bocaux."); return; }
+    if (declared && declared !== sum) { setMsg(`La somme des variétés (${sum}) ne correspond pas au nombre de bocaux récoltés (${declared}).`); return; }
     if (existingLocked) { setMsg(`La ${label} a déjà des codes définitifs : passez par « Gérer les codes » dans le tableau.`); return; }
     setMsg("");
     const r = await run("createHarvestWithCodes", { ...head, siteId: head.siteId || undefined, total: sum, weatherReadingId: readingId || undefined, varieties: rows.map((x) => ({ ...x, name: x.name.trim() })) }, `Codes générés : ${label}.`);
@@ -959,14 +967,14 @@ function HarvestWizard({ snap, run }) {
         <Field label="Année"><select className="pcms-select" value={head.year} onChange={(e) => setHead({ ...head, year: e.target.value })}>{yearOptions.map((y) => <option key={y} value={y}>{y}{snap.years.find((x) => x.year === y)?.archived ? " (archivée)" : ""}</option>)}</select></Field>
         <Field label="Ordre de récolte (N°)"><input className="pcms-input" inputMode="numeric" value={head.number} placeholder="ex. 2" onChange={(e) => setHead({ ...head, number: e.target.value.replace(/\D/g, "") })} /></Field>
         <Field label="Nombre de variétés"><input className="pcms-input" type="number" min={1} max={30} value={rows.length} onChange={(e) => setCount(e.target.value)} /></Field>
-        <Field label="Nombre total de produits récoltés (contrôle, facultatif)"><input className="pcms-input" inputMode="numeric" value={head.total} placeholder={sum ? String(sum) : "ex. 100"} onChange={(e) => setHead({ ...head, total: e.target.value.replace(/\D/g, "") })} /></Field>
+        <Field label="Nombre total de bocaux récoltés (contrôle, facultatif)"><input className="pcms-input" inputMode="numeric" value={head.total} placeholder={sum ? String(sum) : "ex. 100"} onChange={(e) => setHead({ ...head, total: e.target.value.replace(/\D/g, "") })} /></Field>
         <Field label="Poids unitaire (g)"><input className="pcms-input" inputMode="decimal" value={head.unitWeightG} onChange={(e) => setHead({ ...head, unitWeightG: e.target.value })} /></Field>
         <Field label="Lieu de récolte (point GPS)"><select className="pcms-select" value={head.siteId} onChange={(e) => setHead({ ...head, siteId: e.target.value })}><option value="">— non précisé —</option>{(snap.harvestSites || []).map((x) => <option key={x.id} value={x.id}>{x.name}{x.altitudeM !== null && x.altitudeM !== undefined ? ` · ${x.altitudeM} m` : ""}</option>)}</select></Field>
       </div>
       {existing && !existingLocked && <p className="pcms-hint">La {label} existe déjà : ses codes provisoires seront remplacés par cette saisie.</p>}
 
       <div className="gm-scroll"><table className="gm-table gm-varform" style={{ marginTop: 8 }}>
-        <thead><tr><th>#</th><th>Nom de la variété</th><th>Nom scientifique</th><th>Nombre de produits</th><th>Aperçu du premier code</th></tr></thead>
+        <thead><tr><th>#</th><th>Nom de la variété</th><th>Nom scientifique</th><th>Nombre de bocaux</th><th>Aperçu du premier code</th></tr></thead>
         <tbody>
           {rows.map((r, i) => {
             const p = previews[i];
@@ -976,7 +984,7 @@ function HarvestWizard({ snap, run }) {
                 <td>{i + 1}</td>
                 <td data-label="Nom de la variété"><input className="pcms-input" list="gm-variety-names" value={r.name} placeholder="ex. Fleur jaune" onChange={(e) => setRow(i, { name: e.target.value })} /></td>
                 <td data-label="Nom scientifique"><input className="pcms-input" value={r.scientificName} placeholder="ex. Hypericum lanceolatum" style={{ fontStyle: "italic" }} onChange={(e) => setRow(i, { scientificName: e.target.value })} /></td>
-                <td data-label="Nombre de produits"><input className="pcms-input" inputMode="numeric" value={r.quantity} style={{ maxWidth: 110 }} onChange={(e) => setRow(i, { quantity: e.target.value.replace(/\D/g, "") })} /></td>
+                <td data-label="Nombre de bocaux"><input className="pcms-input" inputMode="numeric" value={r.quantity} style={{ maxWidth: 110 }} onChange={(e) => setRow(i, { quantity: e.target.value.replace(/\D/g, "") })} /></td>
                 <td data-label="Aperçu du premier code">{p ? <><span className="gm-sw" style={{ background: p.color }} /><span className="gm-pill">{p.code}001-{pad3(q)}/{pad3(total)}</span><span className="gm-cc">{p.colorCode}</span>{p.isNew && <span className="pcms-hint"> nouvelle</span>}</> : <span className="pcms-hint">—</span>}</td>
               </tr>
             );
@@ -985,7 +993,7 @@ function HarvestWizard({ snap, run }) {
         </tbody>
       </table></div>
       <datalist id="gm-variety-names">{snap.varieties.map((v) => <option key={v.id} value={v.name} />)}</datalist>
-      {declared > 0 && declared !== sum && <p className="pcms-error">La somme des variétés ({sum}) ne correspond pas au nombre de produits récoltés ({declared}).</p>}
+      {declared > 0 && declared !== sum && <p className="pcms-error">La somme des variétés ({sum}) ne correspond pas au nombre de bocaux récoltés ({declared}).</p>}
       <button type="button" className="pcms-btn pcms-btn-primary" onClick={submit}>Valider — générer les codes {head.number ? `(${label})` : ""}</button>
       {msg && <p className="pcms-error">{msg}</p>}
       {done && <p className="pcms-notice">Codes générés : {done.label} — {done.total} codes, visibles dans le tableau ci-dessous{done.createdVarieties?.length ? ` · nouvelles variétés : ${done.createdVarieties.map((v) => `${v.name} (${v.code}, couleur ${v.colorCode})`).join(", ")}` : ""}.</p>}
@@ -1027,7 +1035,7 @@ export default function GestionModule() {
 
   const [yearF, , bindYear] = useForm({ year: "" });
   const [hF, setHF, bindH] = useForm({ yearId: "", number: "", date: "", startTime: "", endTime: "", weather: "", temperatureC: "", humidityPct: "", title: "" });
-  const [lF, , bindL] = useForm({ harvestId: "", varietyId: "", productType: "Pot", quantity: "", unitWeightG: "50" });
+  const [lF, , bindL] = useForm({ harvestId: "", varietyId: "", productType: "Bocal", quantity: "", unitWeightG: "50" });
   const [vF, setVF, bindV] = useForm({ code: "", name: "", scientificName: "", colorKey: "", description: "", terroir: "" });
   const [dF, , bindD] = useForm({ title: "", analysisRef: "", analysisDate: "", laboratory: "Eurofins" });
   const [linkF, , bindLink] = useForm({ documentId: "", target: "" });
@@ -1090,7 +1098,7 @@ export default function GestionModule() {
             <a className="pcms-btn" href={`/api/admin/gestion/export?dataset=${dataset}&type=production`}>Exporter la production (CSV)</a>
             <a className="pcms-btn" href={`/api/admin/gestion/export?dataset=${dataset}&type=recoltes`}>Exporter les récoltes (CSV)</a>
           </div>
-          <p className="pcms-hint">Quantité conditionnée = produits × poids unitaire ; elle se distingue de la quantité brute récoltée (fiche récolte).</p>
+          <p className="pcms-hint">Quantité conditionnée = bocaux × poids unitaire ; elle se distingue de la quantité brute récoltée (fiche récolte).</p>
         </section>
       )}
 
@@ -1137,7 +1145,7 @@ export default function GestionModule() {
                     const ys = snap.yearStats.find((s) => s.yearId === y.id);
                     const hs = snap.harvests.filter((h) => h.yearId === y.id).sort((a, b) => a.number - b.number);
                     return [
-                      <tr key={y.id} className="gm-year"><td colSpan={5}>Année {y.year}{y.archived ? " (archivée)" : ""} <span className="pcms-hint"> · {ys?.harvestCount} récolte(s) · {ys?.productCount} produits · {ys?.codeCount} codes ({ys?.codesUsed} utilisés) · {ys?.documentCount} document(s)</span>
+                      <tr key={y.id} className="gm-year"><td colSpan={5}>Année {y.year}{y.archived ? " (archivée)" : ""} <span className="pcms-hint"> · {ys?.harvestCount} récolte(s) · {bocaux(ys?.productCount)} · {ys?.codeCount} codes ({ys?.codesUsed} utilisés) · {ys?.documentCount} document(s)</span>
                         <button type="button" className="pcms-btn" style={{ marginLeft: 10, fontSize: 13, padding: "3px 10px" }} onClick={() => run("updateYear", { id: y.id, archived: !y.archived })}>{y.archived ? "Désarchiver" : "Archiver"}</button></td></tr>,
                       ...hs.flatMap((h) => {
                         const hl = snap.lines.filter((l) => l.harvestId === h.id);
@@ -1148,7 +1156,7 @@ export default function GestionModule() {
                             <td><b>{ordinalFr(h.number)} récolte = {h.number}</b>{h.title && <div className="pcms-hint">{h.title}</div>}</td>
                             <td>{h.date ? new Date(h.date).toLocaleDateString("fr-FR") : "date non renseignée"}{h.startTime && ` · ${h.startTime}–${h.endTime || "?"}`}{h.durationMinutes !== null && ` · ${formatDuration(h.durationMinutes)}`}</td>
                             <td>{[h.weather, h.temperatureC !== null ? `${h.temperatureC} °C` : "", h.humidityPct !== null ? `${h.humidityPct} % HR` : ""].filter(Boolean).join(" · ") || "non renseignée"}</td>
-                            <td>{hst?.totalCount || 0} produits · {formatKg(hst?.totalMassG || 0)}</td>
+                            <td>{bocaux(hst?.totalCount || 0)} · {formatKg(hst?.totalMassG || 0)}</td>
                           </tr>,
                           <tr key={`${h.id}-gen`}>
                             <td colSpan={5} style={{ paddingLeft: 24 }}>
@@ -1206,8 +1214,8 @@ export default function GestionModule() {
             <div className="pcms-form-grid">
               <Field label="Récolte"><select {...bindL("harvestId")} className="pcms-select"><option value="">—</option>{snap.harvests.map((h) => <option key={h.id} value={h.id}>{harvestLabel(h)}</option>)}</select></Field>
               <Field label="Variété"><select {...bindL("varietyId")} className="pcms-select"><option value="">—</option>{snap.varieties.filter((v) => v.status === "active").map((v) => <option key={v.id} value={v.id}>{v.code} — {v.name}</option>)}</select></Field>
-              <Field label="Type de produit"><input {...bindL("productType")} /></Field>
-              <Field label="Nombre de produits"><input {...bindL("quantity")} inputMode="numeric" /></Field>
+              <Field label="Type de produit"><select {...bindL("productType")} className="pcms-select"><option value="Bocal">Bocal (1 bocal, 2 bocaux et plus)</option></select></Field>
+              <Field label="Nombre de bocaux"><input {...bindL("quantity")} inputMode="numeric" /></Field>
               <Field label="Poids unitaire (g)"><input {...bindL("unitWeightG")} inputMode="decimal" /></Field>
             </div>
             <button type="button" className="pcms-btn pcms-btn-primary" onClick={() => run("upsertLine", lF, "Production enregistrée.")}>Enregistrer</button>

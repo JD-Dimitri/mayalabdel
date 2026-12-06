@@ -77,6 +77,7 @@ export function localizedVarietyText(v, field, lang) {
 const ORD_FR = (n) => (n === 1 ? "1re" : `${n}e`);
 export const EMAIL = {
   fr: {
+    title: "Vos codes", validity: "Votre code est valable 6 mois à compter de sa première utilisation.",
     subject: (name, year) => `Votre ${name} Maya l’abdel®${year ? ` — récolte ${year}` : ""}`,
     message: (name, many, harvest) => `Bonjour,\n\nVoici ${many ? "les codes de vos produits" : "le code de votre produit"} ${name}${harvest ? ` (${harvest.year}, ${ORD_FR(harvest.number)} récolte)` : ""}.\n\nBien cordialement,\nMaya l’abdel®`,
     honey: "Miel", code: "Votre code", harvest: (y, n) => `${y} · récolte n° ${n}`,
@@ -84,6 +85,7 @@ export const EMAIL = {
     space: "Votre espace client", defaultSubject: "Vos codes Maya l’abdel®", line: (v, y, n, ref) => `${v} (${y}, récolte ${n}) : ${ref}`,
   },
   en: {
+    title: "Your codes", validity: "Your code is valid for 6 months from its first use.",
     subject: (name, year) => `Your ${name} Maya l’abdel®${year ? ` — ${year} harvest` : ""}`,
     message: (name, many, harvest) => `Hello,\n\nHere ${many ? "are the codes of your products" : "is the code of your product"} ${name}${harvest ? ` (${harvest.year}, harvest no. ${harvest.number})` : ""}.\n\nKind regards,\nMaya l’abdel®`,
     honey: "Honey", code: "Your code", harvest: (y, n) => `${y} · harvest no. ${n}`,
@@ -91,6 +93,7 @@ export const EMAIL = {
     space: "Your client area", defaultSubject: "Your Maya l’abdel® codes", line: (v, y, n, ref) => `${v} (${y}, harvest ${n}): ${ref}`,
   },
   ar: {
+    title: "رموزك", validity: "رمزك صالح لمدة 6 أشهر ابتداءً من أول استخدام له.",
     subject: (name, year) => `عسل ${name} من Maya l’abdel®${year ? ` — حصاد ${year}` : ""}`,
     message: (name, many, harvest) => `مرحبًا،\n\n${many ? "إليك رموز منتجاتك" : "إليك رمز منتجك"} ${name}${harvest ? ` (${harvest.year}، الحصاد رقم ${harvest.number})` : ""}.\n\nمع أطيب التحيات،\nMaya l’abdel®`,
     honey: "العسل", code: "رمزك", harvest: (y, n) => `${y} · الحصاد رقم ${n}`,
@@ -98,6 +101,7 @@ export const EMAIL = {
     space: "فضاء العميل", defaultSubject: "رموزك من Maya l’abdel®", line: (v, y, n, ref) => `${v} (${y}، الحصاد ${n}): ${ref}`,
   },
   zh: {
+    title: "您的编号", validity: "您的编号自首次使用起 6 个月内有效。",
     subject: (name, year) => `您的 Maya l’abdel® ${name}${year ? ` — ${year}年采收` : ""}`,
     message: (name, many, harvest) => `您好，\n\n以下是您的${name}${many ? "各产品编号" : "产品编号"}${harvest ? `（${harvest.year}年，第${harvest.number}次采收）` : ""}。\n\n此致敬礼\nMaya l’abdel®`,
     honey: "蜂蜜", code: "您的编号", harvest: (y, n) => `${y}年 · 第${n}次采收`,
@@ -105,6 +109,7 @@ export const EMAIL = {
     space: "您的客户专区", defaultSubject: "您的 Maya l’abdel® 编号", line: (v, y, n, ref) => `${v}（${y}年，第${n}次采收）：${ref}`,
   },
   ja: {
+    title: "お客様のコード", validity: "コードは初回ご利用から6か月間有効です。",
     subject: (name, year) => `Maya l’abdel® ${name}${year ? ` — ${year}年の採蜜` : ""}`,
     message: (name, many, harvest) => `こんにちは。\n\n${name}の${many ? "製品コード一覧" : "製品コード"}${harvest ? `（${harvest.year}年、第${harvest.number}採蜜）` : ""}をお送りします。\n\n敬具\nMaya l’abdel®`,
     honey: "蜂蜜", code: "コード", harvest: (y, n) => `${y}年 · 第${n}採蜜`,
@@ -112,6 +117,7 @@ export const EMAIL = {
     space: "お客様専用ページ", defaultSubject: "Maya l’abdel® のコード", line: (v, y, n, ref) => `${v}（${y}年、第${n}採蜜）：${ref}`,
   },
   ko: {
+    title: "고객님의 코드", validity: "코드는 처음 사용한 날부터 6개월간 유효합니다.",
     subject: (name, year) => `Maya l’abdel® ${name}${year ? ` — ${year}년 수확` : ""}`,
     message: (name, many, harvest) => `안녕하세요.\n\n${name}${harvest ? `(${harvest.year}년, 제${harvest.number} 수확)` : ""} ${many ? "제품 코드 목록을" : "제품 코드를"} 보내드립니다.\n\n감사합니다.\nMaya l’abdel®`,
     honey: "꿀", code: "코드", harvest: (y, n) => `${y}년 · 제${n} 수확`,

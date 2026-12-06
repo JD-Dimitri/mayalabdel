@@ -8,7 +8,7 @@ import UsedCodeNotice from "@/components/UsedCodeNotice";
 
 // Choix de la récolte quand un même code produit existe dans plusieurs récoltes.
 const CHOICE_TEXT = {
-  fr: { ask: "Ce code existe dans plusieurs récoltes : choisissez celle de votre pot.", year: "Année", harvest: (n) => (n === 1 ? "1re récolte" : `${n}e récolte`) },
+  fr: { ask: "Ce code existe dans plusieurs récoltes : choisissez celle de votre bocal.", year: "Année", harvest: (n) => (n === 1 ? "1re récolte" : `${n}e récolte`) },
   en: { ask: "This code exists in several harvests: choose the one on your jar.", year: "Year", harvest: (n) => `Harvest no. ${n}` },
   ar: { ask: "هذا الرمز موجود في عدة حصادات: اختر حصاد برطمانك.", year: "السنة", harvest: (n) => `الحصاد رقم ${n}` },
   zh: { ask: "此编号存在于多次采收中：请选择您这瓶蜂蜜的采收。", year: "年份", harvest: (n) => `第${n}次采收` },

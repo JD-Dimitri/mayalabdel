@@ -4,6 +4,7 @@ import { isAdmin, sameOrigin, datasetOf } from "@/lib/gestion/http";
 import { parseRecipients } from "@/lib/recipients";
 import { runAction, readDocumentFile, GestionError } from "@/lib/gestion/service.mjs";
 import { langOf, emailText, clientSpacePath, CLIENT_LANGS } from "@/lib/gestion/i18n.mjs";
+import { luxuryEmail, luxuryTitle, luxuryText, luxuryButton, esc, FONT, GOLD, GOLD_LIGHT, CREAM, MUTED, LINE } from "@/lib/email/luxury";
 
 // Envoi par e-mail d'une sélection de codes d'un miel (modale « Voir » de
 // /admin/gestion) : codes produit (le client les saisit dans l'espace client
@@ -20,9 +21,6 @@ import { langOf, emailText, clientSpacePath, CLIENT_LANGS } from "@/lib/gestion/
 const MAX_ATTACH = 15 * 1024 * 1024;
 const ALLOWED = /\.(pdf|png|jpe?g|webp|gif|txt|csv|docx?|xlsx?)$/i;
 
-function esc(value) {
-  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
 
 function transporter() {
   if (!globalThis.__mayaGestionMail) {
@@ -44,19 +42,20 @@ function clientLink(origin, items, lang) {
 }
 
 function html({ message, items, origin, lang }) {
+  // Gabarit « comme le site » (06/12) : fond noir, logo, Cormorant, or.
   const e = emailText(lang);
   const dir = CLIENT_LANGS.find((l) => l.code === lang)?.dir || "ltr";
   const align = dir === "rtl" ? "right" : "left";
   const rows = items.map((it) => `<tr>
-    <td style="padding:9px 10px 9px 0;border-bottom:1px solid #eee1cf;vertical-align:top"><strong>${esc(it.varietyName)}</strong>${it.scientificName ? `<br><em style="color:#76552a">${esc(it.scientificName)}</em>` : ""}<br><span style="color:#76552a;font-size:13px">${esc(e.harvest(it.year, it.harvestNumber))}</span></td>
-    <td dir="ltr" style="padding:9px 0;border-bottom:1px solid #eee1cf;font-family:monospace;font-size:17px;vertical-align:top;text-align:${align}"><strong>${esc(it.reference)}</strong></td></tr>`).join("");
-  return `<!doctype html><html lang="${lang}" dir="${dir}"><body style="margin:0;background:#ffffff;color:#111111;font-family:Georgia,serif"><div style="max-width:680px;margin:0 auto;padding:38px 30px;border:1px solid #d6b07a;background:#ffffff">
-<div style="color:#b76600;font-size:20px;letter-spacing:.2em">MAYA L’ABDEL®</div><div style="margin:5px 0 30px;color:#76552a;font-size:11px;letter-spacing:.28em">LUXURY HONEY · REUNION ISLAND</div>
-${message ? `<p style="font-size:16px;line-height:1.7;white-space:pre-wrap">${esc(message)}</p>` : ""}
-<table role="presentation" dir="${dir}" style="width:100%;border-collapse:collapse;font-size:15px;margin-top:18px"><tr><th style="text-align:${align};color:#76552a;font-weight:400;padding-bottom:6px">${esc(e.honey)}</th><th style="text-align:${align};color:#76552a;font-weight:400;padding-bottom:6px">${esc(e.code)}</th></tr>${rows}</table>
-<p style="margin:28px 0 10px;text-align:center"><a href="${esc(clientLink(origin, items, lang))}" style="display:inline-block;padding:12px 20px;border:1px solid #fe9100;color:#8a4e00;text-decoration:none">${esc(e.button)}</a></p>
-<p style="font-size:13px;color:#665a4d;text-align:center">${esc(e.note)}</p>
-<div style="margin-top:32px;padding-top:18px;border-top:1px solid #dec9aa;color:#665a4d;text-align:center;font-size:11px;letter-spacing:.12em">Maya l’abdel® · Luxury Honey · Reunion Island</div></div></body></html>`;
+    <td style="padding:14px 12px 14px 0;border-bottom:1px solid ${LINE};vertical-align:top;text-align:${align};font-family:${FONT}"><span style="font-size:18px;letter-spacing:.04em;color:${CREAM}">${esc(it.varietyName)}</span>${it.scientificName ? `<br><em style="font-size:15px;color:${MUTED}">${esc(it.scientificName)}</em>` : ""}<br><span style="font-style:italic;font-size:14px;color:${GOLD}">${esc(e.harvest(it.year, it.harvestNumber))}</span></td>
+    <td dir="ltr" style="padding:14px 0;border-bottom:1px solid ${LINE};vertical-align:top;text-align:${dir === "rtl" ? "left" : "right"};font-family:${FONT};font-size:19px;letter-spacing:.08em;font-variant-numeric:lining-nums tabular-nums;font-feature-settings:"lnum" 1,"tnum" 1;color:${GOLD_LIGHT};white-space:nowrap">${esc(it.reference)}</td></tr>`).join("");
+  const content = luxuryTitle(e.title)
+    + (message ? luxuryText(message, { align }) : "")
+    + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="${dir}" style="border-collapse:collapse;margin-top:8px"><tr><th style="text-align:${align};padding:0 0 8px;font-family:${FONT};font-weight:400;font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:${GOLD}">${esc(e.honey)}</th><th style="text-align:${dir === "rtl" ? "left" : "right"};padding:0 0 8px;font-family:${FONT};font-weight:400;font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:${GOLD}">${esc(e.code)}</th></tr>${rows}</table>`
+    + luxuryButton(clientLink(origin, items, lang), e.button)
+    + luxuryText(e.note, { size: 15 })
+    + luxuryText(e.validity, { size: 15 });
+  return luxuryEmail({ lang, dir, origin, content, preheader: e.validity });
 }
 
 export async function POST(request) {

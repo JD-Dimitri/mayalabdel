@@ -146,6 +146,18 @@ A code stays usable for 6 months after its first use, then shows "Code expired!"
 - For a past moment, the hourly Open-Meteo values at the exact GPS point are interpolated to the minute and attached to the harvest.
 - A Windy map centred on the harvest place is embedded, with links to Windy and Météo-France La Réunion.
 
+## Bocal, e-mails de luxe, espace client multilingue, police uniforme (06/12)
+- Le mot « Pot » disparaît : le type de conditionnement est **Bocal** (« 1 bocal », « 2 bocaux » et plus). Toute ancienne valeur « Pot » est lue comme « Bocal ».
+- **Tous les e-mails envoyés** aux destinataires (codes de récolte, envoi de produit, réponse aux messages) utilisent le même gabarit que le site : fond noir, logo, or, Cormorant Garamond. Le gabarit commun est `src/lib/email/luxury.js`. Les codes sont écrits en chiffres alignés, pour rester lisibles. Le mail des codes rappelle : « Votre code est valable 6 mois à compter de sa première utilisation. » (6 langues).
+- **Espace client** : une fois le code saisi, on peut changer de langue sans le ressaisir. Les informations restent dans l'onglet du navigateur (sessionStorage) : 9 minutes sans nouvel appel, puis revérification automatique pendant 2 heures. Un rappel de validité de 6 mois s'affiche sous le formulaire.
+- **Police uniforme** : tous les textes narratifs prennent la taille du texte de référence de Quintessence (`clamp(14px, 3.2vw, 18px)`, interligne 2, réductions chinoises, japonaises et coréennes habituelles). La documentation `cours-architecture.html` est réduite et passe entièrement en Cormorant Garamond.
+
+### Jar, luxury e-mails, multilingual client area, uniform font (EN)
+- The "Pot" wording is replaced by "Bocal" (jar; "1 bocal", "2 bocaux" and more).
+- Every e-mail sent to recipients uses the site's black and gold template (`src/lib/email/luxury.js`). The codes e-mail states the 6-month validity in 6 languages.
+- The client area keeps the verified code in the browser tab, so switching languages does not require typing it again.
+- Narrative text on every page uses the Quintessence reference size and line height. The documentation page fonts are reduced.
+
 ## Reste à faire (ancienne liste)
 1. Tests `node --test tests/gestion/` (30 cas du cahier des charges).
 2. Routes API `src/app/api/admin/gestion/*` (auth `verifySession`, contrôle d'origine, mot de passe pour les actions destructives) et `/api/eurofins/verify` : essai du code client avant le parcours ficheCode/documentCode existant, limitation de tentatives (`src/lib/rateLimit.js`).

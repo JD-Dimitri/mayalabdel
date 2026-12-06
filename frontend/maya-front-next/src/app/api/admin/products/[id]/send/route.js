@@ -5,6 +5,7 @@ import { verifySession } from "@/lib/admin-auth";
 import { parseRecipients } from "@/lib/recipients";
 import { getProduct } from "@/cms/services/productService";
 import { getAccessGrant } from "@/cms/services/accessCodeService";
+import { luxuryEmail, luxuryTitle, luxuryText, luxuryButton, esc, FONT, GOLD, GOLD_LIGHT, CREAM, LINE } from "@/lib/email/luxury";
 
 const COPY = {
   fr: { subject: "Vos codes d’accès Eurofins", intro: "Voici vos codes personnels pour consulter la fiche du miel et ses documents d’analyse Eurofins.", product: "Miel", fiche: "Code client", document: "Code de validation Eurofins", access: "Accéder aux documents Eurofins" },
@@ -14,10 +15,6 @@ const COPY = {
   ja: { subject: "Eurofins アクセスコード", intro: "蜂蜜の情報と Eurofins 分析資料を閲覧するための個人コードです。", product: "蜂蜜", fiche: "顧客コード", document: "Eurofins 検証コード", access: "Eurofins 資料にアクセス" },
   ko: { subject: "Eurofins 액세스 코드", intro: "꿀 정보와 Eurofins 분석 문서를 확인하기 위한 개인 코드입니다.", product: "꿀", fiche: "고객 코드", document: "Eurofins 검증 코드", access: "Eurofins 문서 보기" },
 };
-
-function esc(value) {
-  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
 
 function transporter() {
   if (!globalThis.__mayaMailTransporter) {
@@ -37,17 +34,27 @@ function transporter() {
   return globalThis.__mayaMailTransporter;
 }
 
-function shell(content, lang = "fr") {
-  const dir = COPY[lang]?.dir || "ltr";
-  return `<!doctype html><html lang="${lang}" dir="${dir}"><body style="margin:0;background:#ffffff;color:#111111;font-family:Georgia,serif"><div style="max-width:640px;margin:0 auto;padding:38px 30px;border:1px solid #d6b07a;background:#ffffff"><div style="color:#b76600;font-size:20px;letter-spacing:.2em">MAYA L’ABDEL®</div><div style="margin:5px 0 30px;color:#76552a;font-size:11px;letter-spacing:.28em">LUXURY HONEY · REUNION ISLAND</div>${content}<div style="margin-top:32px;padding-top:18px;border-top:1px solid #dec9aa;color:#665a4d;text-align:center;font-size:11px;letter-spacing:.12em">Maya l’abdel® · Luxury Honey · Reunion Island</div></div></body></html>`;
+// Gabarit « comme le site » (06/12) : fond noir, logo, Cormorant, or.
+function shell(content, lang = "fr", origin = "") {
+  return luxuryEmail({ lang, dir: lang === "ar" ? "rtl" : "ltr", origin, content });
 }
+const cellL = `padding:12px 14px 12px 0;border-bottom:1px solid ${LINE};vertical-align:top;font-family:${FONT};font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:${GOLD}`;
+const cellV = `padding:12px 0;border-bottom:1px solid ${LINE};vertical-align:top;font-family:${FONT};font-style:italic;font-size:16px;line-height:1.7;color:${CREAM};white-space:pre-wrap`;
+const cellCode = `padding:12px 0;border-bottom:1px solid ${LINE};vertical-align:top;font-family:${FONT};font-size:19px;letter-spacing:.08em;font-variant-numeric:lining-nums tabular-nums;font-feature-settings:"lnum" 1,"tnum" 1;color:${GOLD_LIGHT}`;
 
 function codesHtml(product, grant, lang, origin) {
   const t = COPY[lang] || COPY.fr;
-  return shell(`<p style="font-size:17px;line-height:1.7">${esc(t.intro)}</p><table role="presentation" style="width:100%;border-collapse:collapse;font-size:16px"><tr><td style="padding:9px 0;color:#76552a">${esc(t.product)}</td><td style="padding:9px 0"><strong>${esc(product.identification.commercialName)}</strong></td></tr><tr><td style="padding:9px 0;color:#76552a">${esc(t.fiche)}</td><td style="padding:9px 0;font-family:monospace;font-size:18px"><strong>${esc(grant.ficheCode)}</strong></td></tr><tr><td style="padding:9px 0;color:#76552a">${esc(t.document)}</td><td style="padding:9px 0;font-family:monospace;font-size:18px"><strong>${esc(grant.documentCode)}</strong></td></tr></table><p style="margin:28px 0;text-align:center"><a href="${esc(origin)}/acces-analyses-eurofins" style="display:inline-block;padding:12px 20px;border:1px solid #fe9100;color:#8a4e00;text-decoration:none">${esc(t.access)}</a></p>`, lang);
+  const content = luxuryTitle(product.identification.commercialName)
+    + luxuryText(t.intro)
+    + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse">`
+    + `<tr><td style="${cellL}">${esc(t.product)}</td><td style="${cellV}">${esc(product.identification.commercialName)}</td></tr>`
+    + `<tr><td style="${cellL}">${esc(t.fiche)}</td><td dir="ltr" style="${cellCode}">${esc(grant.ficheCode)}</td></tr>`
+    + `<tr><td style="${cellL}">${esc(t.document)}</td><td dir="ltr" style="${cellCode}">${esc(grant.documentCode)}</td></tr></table>`
+    + luxuryButton(`${origin}/acces-analyses-eurofins`, t.access);
+  return shell(content, lang, origin);
 }
 
-function productHtml(product) {
+function productHtml(product, origin) {
   const rows = [
     ["Nom commercial", product.identification.commercialName], ["Type", product.identification.productType],
     ["Référence interne", product.identification.internalReference], ["Numéro produit", product.identification.productNumber],
@@ -58,11 +65,11 @@ function productHtml(product) {
     ["Rapport", product.analysis.reportMetadata.reportNumber], ["Laboratoire", product.analysis.reportMetadata.laboratory],
     ["Accréditation", product.analysis.reportMetadata.accreditation], ["Traçabilité", product.analysis.traceabilityNotes],
   ].filter(([, value]) => value !== "" && value !== null && value !== undefined);
-  const table = rows.map(([label, value]) => `<tr><td style="padding:8px 12px 8px 0;color:#76552a;vertical-align:top">${esc(label)}</td><td style="padding:8px 0;white-space:pre-wrap">${esc(value)}</td></tr>`).join("");
+  const table = rows.map(([label, value]) => `<tr><td style="${cellL}">${esc(label)}</td><td style="${cellV}">${esc(value)}</td></tr>`).join("");
   const parameters = product.analysis.parameters.length
-    ? `<h2 style="margin-top:28px;color:#8a5b16;font-size:18px">Analyses biologiques</h2><table role="presentation" style="width:100%;border-collapse:collapse">${product.analysis.parameters.map((p) => `<tr><td style="padding:7px 8px 7px 0;border-bottom:1px solid #eee1cf">${esc(p.label)}</td><td style="padding:7px 0;border-bottom:1px solid #eee1cf"><strong>${esc(p.value)}</strong> ${esc(p.unit)}</td></tr>`).join("")}</table>`
+    ? `<h2 style="margin:30px 0 10px;font-family:${FONT};font-weight:300;font-size:17px;letter-spacing:.12em;text-transform:uppercase;color:${CREAM};text-align:center">Analyses biologiques</h2><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse">${product.analysis.parameters.map((p) => `<tr><td style="${cellV}">${esc(p.label)}</td><td style="${cellV};text-align:right;font-style:normal;color:${GOLD_LIGHT}">${esc(p.value)} ${esc(p.unit)}</td></tr>`).join("")}</table>`
     : "";
-  return shell(`<h1 style="font-size:24px;color:#111">${esc(product.identification.commercialName)}</h1><table role="presentation" style="width:100%;border-collapse:collapse;font-size:15px">${table}</table>${parameters}`);
+  return shell(luxuryTitle(product.identification.commercialName) + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse">${table}</table>${parameters}`, "fr", origin);
 }
 
 export async function POST(request, context) {
@@ -97,7 +104,7 @@ export async function POST(request, context) {
     text = `${t.product}: ${product.identification.commercialName}\n${t.fiche}: ${grant.ficheCode}\n${t.document}: ${grant.documentCode}\n${origin}/acces-analyses-eurofins`;
   } else if (body.kind === "product") {
     subject = `Maya l’abdel® — Fiche ${product.identification.commercialName}`;
-    html = productHtml(product);
+    html = productHtml(product, String(process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "") || new URL(request.url).origin);
     text = `${product.identification.commercialName}\n${product.presentation.detailedPresentation}\n${product.provenance.origin}`;
   } else {
     return NextResponse.json({ error: "Type d’envoi inconnu." }, { status: 400 });
