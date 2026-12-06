@@ -135,6 +135,9 @@ export async function POST(request) {
   const contexte = get("contexte");
   const message  = get("message");
   const lang     = get("lang") || "fr";
+  // Objet facultatif, liste fermée (cadre « Code déjà utilisé ! » de
+  // /acces-analyses-eurofins et de l'espace client).
+  const objet    = get("objet") === "Contacter La Maison" ? "Contacter La Maison" : "";
 
   if (!nom || !prenom || !email || !message) {
     return NextResponse.json({ error: "Veuillez remplir tous les champs obligatoires." }, { status: 422 });
@@ -149,7 +152,9 @@ export async function POST(request) {
   // Adresse publique : contact@mayalabdel.com — livraison réelle dans la boîte Gmail
   const recipient = process.env.CONTACT_EMAIL || "mayalabdel@gmail.com";
   // Sujet ASCII-safe : pas de ® pour éviter les caractères bizarres dans Outlook
-  const subject   = `[Maya l'abdel] Correspondance de ${prenom} ${nom}`;
+  const subject   = objet
+    ? `[Maya l'abdel] ${objet} - ${prenom} ${nom}`
+    : `[Maya l'abdel] Correspondance de ${prenom} ${nom}`;
 
   const transporter = createTransporter();
 

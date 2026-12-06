@@ -748,6 +748,23 @@ function mailPrepare(store, actor, p) {
  * l'espace client /client/informations-gestion (jamais l'administration).
  * Le code en clair n'est renvoyé qu'ici, une seule fois.
  */
+/** Réactive des codes marqués « Utilisé » (ex. client qui a contacté La Maison). */
+function reactivateCodes(store, actor, p) {
+  const ids = Array.isArray(p.instanceIds) ? p.instanceIds.slice(0, 5000) : [];
+  if (!ids.length) throw new GestionError("Aucun code sélectionné.");
+  const refs = [];
+  for (const id of ids) {
+    const i = need(find(store.instances, id), "Code");
+    if (!i.usedAt) continue;
+    i.previousUses = [...(i.previousUses || []), i.usedAt].slice(-20);
+    i.usedAt = null;
+    i.updatedAt = now();
+    refs.push(i.commercialReference);
+  }
+  audit(store, actor, "code.reactivation", refs.join(", ").slice(0, 300), `${refs.length} code(s)`);
+  return { reactivated: refs.length };
+}
+
 function grantClientAccess(store, actor, p) {
   const ids = Array.isArray(p.instanceIds) ? p.instanceIds.slice(0, 5000) : [];
   if (!ids.length) throw new GestionError("Aucun code sélectionné.");
@@ -908,7 +925,12 @@ export async function verifyClientCode(dataset, input) {
     };
     if (c.status !== "active") return refuse("révoqué");
     if (c.expiresAt && Date.parse(c.expiresAt) + 86400000 <= Date.now()) return refuse("expiré");
-    if (c.maxUses && c.usageCount >= c.maxUses) return refuse("nombre d'utilisations atteint");
+    // Décision du 06/12 : tout code est à usage unique ; une nouvelle saisie
+    // affiche « Code déjà utilisé ! » (contacter La Maison).
+    if (c.usageCount > 0) {
+      audit(store, "public", "code.deja-utilise", c.hint);
+      return { ok: false, reason: "already_used" };
+    }
     c.usageCount += 1;
     c.firstUsedAt = c.firstUsedAt || now();
     c.lastUsedAt = now();
@@ -985,8 +1007,14 @@ export async function verifyProductCode(dataset, input, choice = null) {
   const n = normalizeProductCode(input);
   if (n.length < 5) return { ok: false };
   return withStore(dataset, (store) => {
-    let matches = store.instances.filter((i) => i.status !== "annule" && i.clientAccess && normalizeProductCode(i.commercialReference) === n);
-    if (!matches.length) return { ok: false };
+    const known = store.instances.filter((i) => i.status !== "annule" && i.clientAccess && normalizeProductCode(i.commercialReference) === n);
+    if (!known.length) return { ok: false };
+    // Usage unique (06/12) : un code déjà consulté est marqué « Utilisé ».
+    let matches = known.filter((i) => !i.usedAt);
+    if (!matches.length) {
+      audit(store, "public", "code.deja-utilise", known[0].commercialReference);
+      return { ok: false, reason: "already_used" };
+    }
     const info = (i) => {
       const s = find(store.series, i.seriesId);
       const h = s && find(store.harvests, s.harvestId);
@@ -998,9 +1026,10 @@ export async function verifyProductCode(dataset, input, choice = null) {
     if (!matches.length) return { ok: false };
     if (matches.length > 1) return { ok: true, ambiguous: true, choices: matches.map(info) };
     const i = matches[0];
-    i.lastViewedAt = now();
+    i.usedAt = now();
+    i.lastViewedAt = i.usedAt;
     i.viewCount = (i.viewCount || 0) + 1;
-    audit(store, "public", "espace-client.consultation", i.commercialReference);
+    audit(store, "public", "code.utilisation", i.commercialReference);
     return clientPayload(store, "instance", i.id);
   });
 }
@@ -1388,7 +1417,7 @@ const ACTIONS = {
   generateSeries: (store, actor, p) => generateSeries(store, actor, { ...p, count: undefined, replaces: undefined }),
   deleteProvisionalSeries, closeSeries, reissueSeries, setInstanceStatus, linkSeriesProduct,
   generateHarvest, createHarvestWithCodes,
-  updateInstance, deleteInstances, mailPrepare, mailFinalize, removeVarietyImage, grantClientAccess, attachWeather, deleteWeatherReading,
+  updateInstance, deleteInstances, mailPrepare, mailFinalize, removeVarietyImage, grantClientAccess, reactivateCodes, attachWeather, deleteWeatherReading,
   issueCodes, resetSeriesCodes, deleteSeriesCodes, revokeCode,
   updateDocument, linkDocument, unlinkDocument,
   updateSettings,

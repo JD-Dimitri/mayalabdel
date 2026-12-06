@@ -42,6 +42,7 @@ const css = `
   .gm-bar div { height:100%; border-radius:2px; min-width:2px; }
   .gm-pill { font-family:monospace; color:#f4c77c; }
   .gm-tip { position:fixed; pointer-events:none; background:#161109; border:1px solid rgba(217,163,95,.5); color:#fff; padding:6px 10px; font-size:13px; z-index:400; }
+  .gm-used { display:inline-block; margin-inline-start:8px; padding:0 8px; border:1px solid rgba(224,120,90,.7); border-radius:9999px; color:#f0a085; font-size:12px; letter-spacing:.08em; text-transform:uppercase; }
   .gm-codes { background:rgba(217,163,95,.06); border:1px solid rgba(217,163,95,.4); padding:14px; margin:12px 0; font-family:monospace; font-size:14px; color:#f4c77c; max-height:260px; overflow:auto; }
   .gm-sci { display:block; font-style:italic; font-size:13px; color:rgba(255,255,255,.55); margin-left:20px; }
   .gm-cc { display:inline-block; margin-left:8px; font-size:11px; letter-spacing:.08em; border:1px solid rgba(217,163,95,.45); color:#f4c77c; padding:0 5px; border-radius:3px; vertical-align:middle; }
@@ -278,7 +279,7 @@ function CodesModal({ dataset, seriesId, onClose, onChanged }) {
                           <option value="disponible">disponible</option><option value="distribue">distribué</option><option value="annule">annulé</option>
                         </select>
                       </td>
-                      <td>{i.codes.map((c) => <div key={c.id}>{c.hint} · {c.status === "active" ? "actif" : "révoqué"}</div>)}</td>
+                      <td>{i.codes.map((c) => <div key={c.id}>{c.hint} · {c.status !== "active" ? "révoqué" : c.usageCount > 0 ? <span className="gm-used">Utilisé</span> : "actif"}</div>)}</td>
                       <td>{i.codes.reduce((n, c) => n + c.usageCount, 0)}</td>
                       <td>{last ? new Date(last).toLocaleString("fr-FR") : "—"}</td>
                       <td>{i.documentCount}</td>
@@ -460,7 +461,7 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
         <div className="pcms-modal-head">
           <div style={serif}>
             <p className="pcms-panel-title" style={{ margin: 0 }}>{v ? <VarietyName v={v} /> : s.snapshot.varietyCode}</p>
-            <p className="pcms-hint">{detail.harvest ? `${detail.harvest.year} | ${ordinalFr(detail.harvest.number)} récolte · ` : ""}{live.length} code{live.length > 1 ? "s" : ""} (1 à {s.quantity}){all.length - live.length ? ` · ${all.length - live.length} supprimé(s)` : ""} · {s.status === "provisoire" ? "provisoires" : "définitifs"}</p>
+            <p className="pcms-hint">{detail.harvest ? `${detail.harvest.year} | ${ordinalFr(detail.harvest.number)} récolte · ` : ""}{live.length} code{live.length > 1 ? "s" : ""} (1 à {s.quantity}){all.length - live.length ? ` · ${all.length - live.length} supprimé(s)` : ""}{live.some((i) => i.usedAt) ? ` · ${live.filter((i) => i.usedAt).length} utilisé(s)` : ""} · {s.status === "provisoire" ? "provisoires" : "définitifs"}</p>
           </div>
           <button type="button" className="pcms-modal-close" onClick={onClose} aria-label="Fermer">×</button>
         </div>
@@ -473,6 +474,7 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
             <button type="button" className="pcms-btn gm-mini" disabled={!selected.length} onClick={() => remove(selected.map((i) => i.id))}>Supprimer la sélection</button>
             <button type="button" className="pcms-btn gm-mini" disabled={!selected.length} onClick={async () => { const r = await act("grantClientAccess", { instanceIds: selected.map((i) => i.id) }); if (r) setAccess(r.codes); }}>Donner accès client à la sélection</button>
             <button type="button" className="pcms-btn gm-mini" disabled={!selected.some((i) => i.clientAccess)} onClick={() => act("grantClientAccess", { instanceIds: selected.filter((i) => i.clientAccess).map((i) => i.id), value: false }, "Accès client retiré.")}>Retirer l&apos;accès client</button>
+            <button type="button" className="pcms-btn gm-mini" disabled={!selected.some((i) => i.usedAt)} onClick={() => act("reactivateCodes", { instanceIds: selected.filter((i) => i.usedAt).map((i) => i.id) }, "Codes réactivés.")}>Réactiver la sélection</button>
             <label className="pcms-hint" style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={showDeleted} onChange={(e) => setShowDeleted(e.target.checked)} /> afficher les supprimés</label>
           </div>
           {error && <p className="pcms-error">{error}</p>}
@@ -491,6 +493,7 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
                   {i.lastSentAt ? ` · envoyé le ${new Date(i.lastSentAt).toLocaleDateString("fr-FR")}` : ""}
                   {i.originalReference ? ` · à l'origine ${i.originalReference}` : ""}
                   {!off && i.clientAccess ? " · accès client ✓" : ""}
+                  {i.usedAt && <span className="gm-used" title={`Utilisé le ${new Date(i.usedAt).toLocaleString("fr-FR")}`}>Utilisé</span>}
                 </span>
                 {!off && (
                   <span className="gm-cl-actions">
@@ -499,6 +502,7 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
                     <button type="button" className="pcms-btn" onClick={() => setMailFor([i])}>Envoyer par e-mail</button>
                     <button type="button" className="pcms-btn" onClick={async () => { const r = await act("grantClientAccess", { instanceIds: [i.id] }); if (r) setAccess(r.codes); }}>{i.clientAccess ? "Accès client ✓ (lien)" : "Donner accès client"}</button>
                     {i.clientAccess && <button type="button" className="pcms-btn" onClick={() => act("grantClientAccess", { instanceIds: [i.id], value: false }, "Accès client retiré.")}>Retirer l&apos;accès</button>}
+                    {i.usedAt && <button type="button" className="pcms-btn" onClick={() => act("reactivateCodes", { instanceIds: [i.id] }, `${i.commercialReference} réactivé : il peut de nouveau être saisi une fois.`)}>Réactiver</button>}
                   </span>
                 )}
                 {edit?.id === i.id && (

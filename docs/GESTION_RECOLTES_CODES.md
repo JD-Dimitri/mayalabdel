@@ -75,6 +75,16 @@
 ### Client code = product code (EN)
 The client now enters exactly the product code printed on the jar (e.g. `TR001-089/345`). Because codes are sequential, a code only opens the client space once access has been granted from /admin/gestion ("Give client access") or after a successful e-mail send; "Remove access" or deleting the code closes it. If the same code exists in two harvests, the client picks theirs (honey · year · harvest). Legacy `MLC-…` codes still work.
 
+## Tout code est à usage unique : « Code déjà utilisé ! » (06/12)
+- Tout code (code produit `TR001-089/345`, code fiche, code document, ancien code `MLC-…`) ne s'ouvre **qu'une fois** ; il est alors marqué **« Utilisé »** dans /admin/gestion (badge sur la ligne, total « n utilisé(s) » dans l'en-tête de la modale « Voir ») et dans la gestion des codes fiche.
+- Nouvelle saisie du même code sur **/acces-analyses-eurofins** (ou dans l'espace client) : message **« Code déjà utilisé ! »** dans un petit cadre discret : **[Veuillez contacter La Maison]** (cliquable) et **« Déjà client ? Oui (o) / Non (n) »** (boutons ou touches o / n). **Oui** → page Correspondance privée (`/correspondance-privee`). **Non** ou le lien → petit formulaire d'objet **« Contacter La Maison »** (prénom, nom, e-mail, message), envoyé par l'API de contact du site avec le code concerné ; objet du mail : « [Maya l'abdel] Contacter La Maison - Prénom Nom ». 6 langues.
+- **Réactiver** (par code ou pour la sélection) : La Maison rouvre un code pour une nouvelle saisie unique (ex. après contact du client) ; l'historique des utilisations est conservé.
+- Le code produit est aussi accepté sur /acces-analyses-eurofins (accès donné requis, choix de la récolte si le code existe dans plusieurs récoltes).
+- Tests : 16/16.
+
+### Single-use codes (EN)
+Every code opens only once and is then flagged "Used" in /admin/gestion. Entering it again on /acces-analyses-eurofins (or in the client space) shows "Code already used!" in a small discreet frame: [Please contact La Maison] and "Already a client? Yes (o) / No (n)". Yes → Private correspondence page; No → a short contact form with the subject "Contacter La Maison". La Maison can "Reactivate" a code for one more use.
+
 ## En attente du « GO I18N »
 - Traduction complète, sur le modèle des ronds drapeaux du site, de l'espace client (déjà en 6 langues, à valider) et des **e-mails envoyés** (objet, message, gabarit) : choix de la langue du destinataire dans la modale d'envoi.
 

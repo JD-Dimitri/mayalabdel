@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { validateFicheCode } from "@/cms/services/accessCodeService";
-import { verifyClientCode } from "@/lib/gestion/service.mjs";
+import { verifyClientCode, verifyProductCode } from "@/lib/gestion/service.mjs";
 import { makeDocToken } from "@/lib/eurofinsDocs";
 import { hit, clientIp } from "@/lib/rateLimit";
 
@@ -34,7 +34,13 @@ export async function POST(request) {
   // Parcours cible : CODE CLIENT unique (module /gestion), vérifié en premier.
   // S'il ne correspond à aucun code client, le parcours historique
   // (code fiche puis code document) reste appliqué tel quel.
-  const client = await verifyClientCode("real", code);
+  // Puis le CODE PRODUIT (ex. TR001-089/345) dont l'accès a été donné.
+  // Tout code est à usage unique : une 2e saisie renvoie « already_used ».
+  const choice = typeof body.choice === "string" ? body.choice.slice(0, 64) : null;
+  let client = await verifyClientCode("real", code);
+  if (!client.ok && client.reason !== "already_used") client = await verifyProductCode("real", code, choice);
+  if (client.reason === "already_used") return NextResponse.json({ ok: false, reason: "already_used" }, { status: 200 });
+  if (client.ok && client.ambiguous) return NextResponse.json({ ok: true, kind: "choice", choices: client.choices });
   if (client.ok) {
     return NextResponse.json({
       ok: true,

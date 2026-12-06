@@ -4,6 +4,17 @@ import { useState } from "react";
 import { useLanguage } from "@/context/LanguageContext";
 import { translations } from "@/data/translations";
 import withBrand from "@/components/ui/withBrand";
+import UsedCodeNotice from "@/components/UsedCodeNotice";
+
+// Choix de la récolte quand un même code produit existe dans plusieurs récoltes.
+const CHOICE_TEXT = {
+  fr: { ask: "Ce code existe dans plusieurs récoltes : choisissez celle de votre pot.", year: "Année", harvest: (n) => (n === 1 ? "1re récolte" : `${n}e récolte`) },
+  en: { ask: "This code exists in several harvests: choose the one on your jar.", year: "Year", harvest: (n) => `Harvest no. ${n}` },
+  ar: { ask: "هذا الرمز موجود في عدة حصادات: اختر حصاد برطمانك.", year: "السنة", harvest: (n) => `الحصاد رقم ${n}` },
+  zh: { ask: "此编号存在于多次采收中：请选择您这瓶蜂蜜的采收。", year: "年份", harvest: (n) => `第${n}次采收` },
+  ja: { ask: "このコードは複数の採蜜に存在します。お手元の瓶の採蜜を選んでください。", year: "年", harvest: (n) => `第${n}採蜜` },
+  ko: { ask: "이 코드는 여러 수확에 존재합니다. 병에 해당하는 수확을 선택하세요.", year: "연도", harvest: (n) => `제${n} 수확` },
+};
 
 const REASON_KEY = {
   not_found: "notFound",
@@ -38,8 +49,10 @@ export default function AccesAnalysesEurofinsPage() {
   const [docReason, setDocReason] = useState(null);
   const [documents, setDocuments] = useState([]);
 
-  async function handleSubmit(event) {
-    event.preventDefault();
+  const [choices, setChoices] = useState(null);
+
+  async function handleSubmit(event, choice = null) {
+    event?.preventDefault();
     if (!code.trim()) return;
 
     setStatus("loading");
@@ -47,7 +60,7 @@ export default function AccesAnalysesEurofinsPage() {
       const res = await fetch("/api/eurofins/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code }),
+        body: JSON.stringify({ code, choice }),
       });
 
       if (res.status === 429) {
@@ -67,6 +80,12 @@ export default function AccesAnalysesEurofinsPage() {
         return;
       }
 
+      if (data.kind === "choice") {
+        setChoices(data.choices || []);
+        setStatus("idle");
+        return;
+      }
+      setChoices(null);
       if (data.kind === "client") {
         setClient({ products: data.products || [], documents: data.documents || [] });
         setStatus("client");
@@ -400,7 +419,7 @@ export default function AccesAnalysesEurofinsPage() {
               className="ae-input"
               type="text"
               value={code}
-              onChange={(e) => setCode(e.target.value)}
+              onChange={(e) => { setCode(e.target.value); setChoices(null); if (status === "refused") setStatus("idle"); }}
               placeholder={t.codePlaceholder}
               autoComplete="off"
             />
@@ -410,9 +429,23 @@ export default function AccesAnalysesEurofinsPage() {
           </form>
         )}
 
-        {status === "refused" && (
+        {status === "refused" && reason === "already_used" && <UsedCodeNotice code={code} lang={currentLang} />}
+        {status === "refused" && reason !== "already_used" && (
           <p className="ae-message error">{t[REASON_KEY[reason] || "notFound"]}</p>
         )}
+        {choices && status !== "fiche" && status !== "client" && (() => {
+          const ct = CHOICE_TEXT[currentLang] || CHOICE_TEXT.fr;
+          return (
+            <div className="ae-message" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
+              <span>{ct.ask}</span>
+              {choices.map((c) => (
+                <button key={c.choice} type="button" className="ae-btn" onClick={() => handleSubmit(null, c.choice)}>
+                  {c.variety} · {ct.year} {c.year}{c.harvestNumber ? ` · ${ct.harvest(c.harvestNumber)}` : ""}
+                </button>
+              ))}
+            </div>
+          );
+        })()}
         {status === "error" && <p className="ae-message error">{t.error}</p>}
 
         {status === "fiche" && fiche && (
@@ -468,7 +501,8 @@ export default function AccesAnalysesEurofinsPage() {
               </form>
             )}
 
-            {docStatus === "refused" && (
+            {docStatus === "refused" && docReason === "already_used" && <UsedCodeNotice code={documentCode} lang={currentLang} />}
+            {docStatus === "refused" && docReason !== "already_used" && (
               <p className="ae-message error">{t[REASON_KEY[docReason] || "notFound"]}</p>
             )}
             {docStatus === "error" && <p className="ae-message error">{t.error}</p>}

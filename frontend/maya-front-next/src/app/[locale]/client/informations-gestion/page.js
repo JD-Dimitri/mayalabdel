@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useLanguage } from "@/context/LanguageContext";
+import UsedCodeNotice from "@/components/UsedCodeNotice";
 
 const T = {
   fr: { ambiguous: "Ce code existe dans plusieurs récoltes : choisissez celle de votre pot.", title: "Espace client", intro: "Saisissez le code reçu pour consulter les informations de votre miel.", code: "Votre code", submit: "Consulter", loading: "Vérification…", notFound: "Code inconnu ou inactif.", tooMany: "Trop de tentatives. Réessayez dans quelques minutes.", error: "Service momentanément indisponible.", year: "Année", harvest: "Récolte", harvestNo: "n°", date: "Date", schedule: "Horaires", weather: "Météo", temperature: "Température", humidity: "Humidité", place: "Lieu", altitude: "Altitude", terroir: "Terroir", references: "Vos codes produit", analyses: "Analyses", view: "Consulter", download: "Télécharger", noDoc: "Aucune analyse n’est encore associée à ce miel.", other: "Saisir un autre code", privacy: "Ce code est personnel : ne le partagez pas." },
@@ -33,20 +34,21 @@ export default function ClientInformationsPage() {
   const [code, setCode] = useState("");
   const [status, setStatus] = useState("idle"); // idle | loading | ok | refused
   const [message, setMessage] = useState("");
+  const [lastCode, setLastCode] = useState("");
   const [data, setData] = useState(null);
 
   const [choices, setChoices] = useState(null); // { code, list } si le code existe dans plusieurs récoltes
 
   const check = useCallback(async (value, choice = null) => {
     if (!value.trim()) return;
-    setStatus("loading"); setMessage("");
+    setStatus("loading"); setMessage(""); setLastCode(value);
     try {
       const res = await fetch("/api/client/informations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: value, choice }) });
       const d = await res.json().catch(() => ({}));
       if (d.ok && d.ambiguous) { setChoices({ code: value, list: d.choices || [] }); setStatus("idle"); return; }
       if (d.ok) { setData(d); setChoices(null); setStatus("ok"); setCode(""); return; }
       setStatus("refused");
-      setMessage(d.reason === "too_many" ? "tooMany" : "notFound");
+      setMessage(d.reason === "too_many" ? "tooMany" : d.reason === "already_used" ? "alreadyUsed" : "notFound");
     } catch {
       setStatus("refused"); setMessage("error");
     }
@@ -117,7 +119,8 @@ export default function ClientInformationsPage() {
               <input id="ci-code" className="ci-input" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} dir="ltr" placeholder="TR001-089/345" />
               <button type="submit" className="ci-btn" disabled={status === "loading" || !code.trim()}>{status === "loading" ? t.loading : t.submit}</button>
             </form>
-            {status === "refused" && <p className="ci-msg" role="alert">{t[message] || t.notFound}</p>}
+            {status === "refused" && message === "alreadyUsed" && <UsedCodeNotice code={lastCode} lang={lang} />}
+            {status === "refused" && message !== "alreadyUsed" && <p className="ci-msg" role="alert">{t[message] || t.notFound}</p>}
             {choices && (
               <div className="ci-choices">
                 <p className="ci-intro" style={{ margin: "22px 0 10px" }}>{t.ambiguous}</p>

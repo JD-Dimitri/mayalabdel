@@ -95,7 +95,7 @@ test("14-20 PDF, code client, refus, expiration, révocation", async () => {
   assert.equal((await svc.verifyClientCode("real", codes[1].code)).ok, false);
   const one = await run("issueCodes", { scopeType: "series", scopeId: globalThis.__series, maxUses: 1 });
   assert.equal((await svc.verifyClientCode("real", one.codes[0].code)).ok, true);
-  assert.equal((await svc.verifyClientCode("real", one.codes[0].code)).ok, false);
+  assert.equal((await svc.verifyClientCode("real", one.codes[0].code)).reason, "already_used", "usage unique");
   const snap = svc.snapshot("real");
   assert.ok(snap.clientCodes.every((c) => !("codeHash" in c)));
   assert.ok(!JSON.stringify(snap).includes(codes[0].code));
@@ -237,6 +237,11 @@ test("V2 : accès client dédié et images des miels", async () => {
   assert.equal(p.images[0].file, img.file);
   assert.equal(p.references[0], d.instances[0].commercialReference);
   assert.equal(JSON.stringify(r).includes("codeHash"), false);
+  // Usage unique : seconde saisie -> « Code déjà utilisé ! », marqué Utilisé.
+  assert.equal((await svc.verifyProductCode("real", ref)).reason, "already_used");
+  assert.ok(svc.seriesDetail("real", res.series[0].id).instances[0].usedAt);
+  // Réactivation par La Maison : le code s'ouvre de nouveau une fois.
+  assert.equal((await svc.runAction("real", "test", "reactivateCodes", { instanceIds: [d.instances[0].id] })).reactivated, 1);
   // Même code dans une autre récolte : le client choisit la sienne.
   const res2 = await svc.runAction("real", "test", "createHarvestWithCodes", { year: 2031, number: 1, total: 2, varieties: [{ name: "Baie Rose", quantity: 2 }] });
   const d2 = svc.seriesDetail("real", res2.series[0].id);
@@ -247,11 +252,16 @@ test("V2 : accès client dédié et images des miels", async () => {
   assert.deepEqual(amb.choices.map((c) => c.year).sort(), [2029, 2031]);
   const pick = await svc.verifyProductCode("real", ref, amb.choices.find((c) => c.year === 2031).choice);
   assert.equal(pick.products[0].year, 2031);
-  // Retirer l'accès / supprimer le code : refermé.
-  await svc.runAction("real", "test", "grantClientAccess", { instanceIds: [d2.instances[0].id], value: false });
+  // Le 2031 est utilisé : seul le 2029 reste ouvert (plus de choix à faire).
   assert.equal((await svc.verifyProductCode("real", ref)).products[0].year, 2029);
+  assert.equal((await svc.verifyProductCode("real", ref)).reason, "already_used");
+  // Supprimer le code : refermé (non trouvé, pas « déjà utilisé »).
+  await svc.runAction("real", "test", "reactivateCodes", { instanceIds: [d.instances[0].id, d2.instances[0].id] });
+  await svc.runAction("real", "test", "grantClientAccess", { instanceIds: [d2.instances[0].id], value: false });
   await svc.runAction("real", "test", "deleteInstances", { ids: [d.instances[0].id] });
-  assert.equal((await svc.verifyProductCode("real", ref)).ok, false);
+  const gone = await svc.verifyProductCode("real", ref);
+  assert.equal(gone.ok, false);
+  assert.equal(gone.reason, undefined);
   await svc.runAction("real", "test", "removeVarietyImage", { varietyId: vId, imageId: img.id });
   assert.throws(() => svc.readVarietyImage("real", img.file), /introuvable/);
 });
