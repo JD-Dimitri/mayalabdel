@@ -10,6 +10,7 @@ import { serif, pcmsStyleSheet } from "@/cms/components/ProductForm/formStyles";
 import ProduitsGestion from "./ProduitsGestion";
 import { suggestColor, autoVarietyCode, normalizeName } from "@/lib/gestion/varietyColors.mjs";
 import { CLIENT_LANGS, TRANSLATED_LANGS, emailText } from "@/lib/gestion/i18n.mjs";
+import FlagLanguagePicker from "@/components/ui/FlagLanguagePicker";
 import { productionStats, formatPercent, formatKg, formatDuration, ordinalFr, durationMinutes } from "@/lib/gestion/calc.mjs";
 
 const TABS = [
@@ -43,7 +44,7 @@ const css = `
   .gm-bar div { height:100%; border-radius:2px; min-width:2px; }
   .gm-pill { font-family:monospace; color:#f4c77c; }
   .gm-tip { position:fixed; pointer-events:none; background:#161109; border:1px solid rgba(217,163,95,.5); color:#fff; padding:6px 10px; font-size:13px; z-index:400; }
-  .gm-langs { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 12px; }
+  .gm-langs { display:flex; align-items:center; gap:10px; margin:0 0 6px; min-height:28px; }
   .gm-flag { width:30px; height:30px; padding:0; border-radius:9999px; overflow:hidden; border:1px solid rgba(217,163,95,.55); background:#000; box-shadow:0 0 8px rgba(217,163,95,.3); cursor:pointer; opacity:.55; transition:transform .3s, opacity .3s; }
   .gm-flag img { width:100%; height:100%; object-fit:cover; border-radius:9999px; display:block; }
   .gm-flag:hover { opacity:.9; transform:scale(1.06); }
@@ -322,7 +323,8 @@ function HarvestWeather({ harvest, snap, dataset, onChanged }) {
   const onSite = reading && reading.kind !== "historique";
   const has = harvest.weather || (harvest.temperatureC !== null && harvest.temperatureC !== undefined);
   const origin = onSite ? "relevée sur place" : reading ? `reconstituée · ${reading.source.replace(/^Open-Meteo \((.*)\)$/, "Open-Meteo, $1")} · ${reading.period}` : has ? "saisie à la main" : "";
-  const rucherOk = snap.settings?.weatherLat !== null && snap.settings?.weatherLat !== undefined && snap.settings?.weatherLon !== null && snap.settings?.weatherLon !== undefined;
+  const site = (snap.harvestSites || []).find((x) => x.id === harvest.siteId);
+  const rucherOk = !!site || (snap.settings?.weatherLat !== null && snap.settings?.weatherLat !== undefined && snap.settings?.weatherLon !== null && snap.settings?.weatherLon !== undefined);
   const reconstruct = async () => {
     if (has && !reading && !window.confirm("Remplacer la météo saisie à la main par la météo réelle reconstituée (archives Open-Meteo) ?")) return;
     setBusy(true); setMsg(null);
@@ -336,15 +338,15 @@ function HarvestWeather({ harvest, snap, dataset, onChanged }) {
   };
   return (
     <div className="gm-hw">
-      <span className="gm-hw-label">Météo de la récolte :</span>{" "}
+      <span className="gm-hw-label">Météo de la récolte{site ? ` (${site.name})` : ""} :</span>{" "}
       {has ? <span>{harvest.weather}{harvest.temperatureC !== null && harvest.temperatureC !== undefined ? ` · ${harvest.temperatureC} °C` : ""}{harvest.humidityPct !== null && harvest.humidityPct !== undefined ? ` · ${harvest.humidityPct} % HR` : ""} <span className="pcms-hint">({origin})</span></span> : <span className="pcms-hint">non renseignée</span>}
       {!onSite && (
         <button type="button" className="pcms-btn gm-mini" disabled={busy || !harvest.date || !rucherOk} onClick={reconstruct}
-          title={!harvest.date ? "Renseignez d'abord la date (Modifier la récolte)" : !rucherOk ? "Réglez la position du rucher dans Paramètres" : "Archives horaires Open-Meteo du jour et des heures de récolte"}>
+          title={!harvest.date ? "Renseignez d'abord la date (Modifier la récolte)" : !rucherOk ? "Choisissez le lieu de récolte (Modifier la récolte)" : `Archives horaires Open-Meteo du jour et des heures de récolte, au point GPS de ${site ? site.name : "la position par défaut"}`}>
           {busy ? "Recherche…" : reading ? "Reconstituer de nouveau" : "Météo reconstituée (après coup)"}
         </button>
       )}
-      {!onSite && (!harvest.date || !rucherOk) && <span className="pcms-hint"> — {!harvest.date ? "date de récolte à renseigner" : "position du rucher à régler (Paramètres)"}</span>}
+      {!onSite && (!harvest.date || !rucherOk) && <span className="pcms-hint"> — {!harvest.date ? "date de récolte à renseigner" : "lieu de récolte à choisir (Modifier la récolte)"}</span>}
       {msg?.ok && <p className="pcms-notice" style={{ margin: "4px 0 0" }}>{msg.ok}</p>}
       {msg?.err && <p className="pcms-error" style={{ margin: "4px 0 0" }}>{msg.err}</p>}
     </div>
@@ -368,7 +370,7 @@ function HarvestGenerator({ harvest, snap, run, onCodes, onView, dataset, onChan
   const pad3 = (n) => String(n).padStart(3, "0");
   const [editing, setEditing] = useState(false);
   const blank = (v) => (v === null || v === undefined ? "" : String(v));
-  const [ed, setEd] = useState(() => ({ number: blank(harvest.number), title: blank(harvest.title), date: blank(harvest.date).slice(0, 10), startTime: blank(harvest.startTime), endTime: blank(harvest.endTime), weather: blank(harvest.weather), temperatureC: blank(harvest.temperatureC), humidityPct: blank(harvest.humidityPct) }));
+  const [ed, setEd] = useState(() => ({ siteId: harvest.siteId || "", number: blank(harvest.number), title: blank(harvest.title), date: blank(harvest.date).slice(0, 10), startTime: blank(harvest.startTime), endTime: blank(harvest.endTime), weather: blank(harvest.weather), temperatureC: blank(harvest.temperatureC), humidityPct: blank(harvest.humidityPct) }));
   const bindEd = (k) => ({ className: "pcms-input", value: ed[k], onChange: (e) => setEd({ ...ed, [k]: e.target.value }) });
   if (!varieties.length) return <p className="pcms-hint">Ajoutez d&apos;abord des variétés (onglet Variétés).</p>;
   const codesList = series.length > 0 ? (
@@ -414,6 +416,7 @@ function HarvestGenerator({ harvest, snap, run, onCodes, onView, dataset, onChan
               <Field label="N° de récolte"><input {...bindEd("number")} inputMode="numeric" disabled={locked} /></Field>
               <Field label="Intitulé"><input {...bindEd("title")} /></Field>
               <Field label="Date"><input {...bindEd("date")} type="date" /></Field>
+              <Field label="Lieu de récolte (point GPS)"><select className="pcms-select" value={ed.siteId} onChange={(e) => setEd({ ...ed, siteId: e.target.value })}><option value="">— non précisé —</option>{(snap.harvestSites || []).map((x) => <option key={x.id} value={x.id}>{x.name}{x.altitudeM !== null && x.altitudeM !== undefined ? ` · ${x.altitudeM} m` : ""}</option>)}</select></Field>
               <Field label="Heure de début"><input {...bindEd("startTime")} type="time" /></Field>
               <Field label="Heure de fin"><input {...bindEd("endTime")} type="time" /></Field>
               <Field label="Météo"><input {...bindEd("weather")} /></Field>
@@ -647,16 +650,11 @@ function MailModal({ dataset, items, variety, harvest, documents, onClose, onSen
         </div>
         <div className="pcms-code-scroll" style={serif}>
           <p className="gm-pill" style={{ margin: "0 0 10px" }}>{items.slice(0, 12).map((i) => i.commercialReference).join(" · ")}{items.length > 12 ? ` … (+${items.length - 12})` : ""}</p>
-          <div className="gm-langs" role="radiogroup" aria-label="Langue de l'e-mail">
+          <div className="gm-langs">
             <span className="pcms-hint">Langue de l&apos;e-mail :</span>
-            {CLIENT_LANGS.map((l) => (
-              <button key={l.code} type="button" role="radio" aria-checked={lang === l.code} title={l.label} aria-label={l.label} className={`gm-flag${lang === l.code ? " is-on" : ""}`} onClick={() => chooseLang(l.code)}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={l.flag} alt="" />
-              </button>
-            ))}
-            <span className="pcms-hint">{CLIENT_LANGS.find((l) => l.code === lang)?.label} — objet, message, gabarit et lien de l&apos;espace client traduits.</span>
+            <FlagLanguagePicker value={lang} onChange={chooseLang} label="Langue de l'e-mail" />
           </div>
+          <p className="pcms-hint" style={{ margin: "0 0 12px" }}>{CLIENT_LANGS.find((l) => l.code === lang)?.label} — objet, message, gabarit et lien de l&apos;espace client traduits.</p>
           <div className="pcms-form-grid">
             <Field label="E-mail du client"><input className="pcms-input" type="email" autoFocus value={to} placeholder="client@exemple.com" onChange={(e) => setTo(e.target.value)} /></Field>
             <Field label="Objet"><input className="pcms-input" value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
@@ -728,7 +726,9 @@ function readingSummary(r) {
   return `${fmtReading(r)} — ${r.weather}, ${r.temperatureC} °C, ${r.humidityPct ?? "?"} % HR${r.place ? ` — ${r.place}` : ""}`;
 }
 function WeatherCapture({ snap, dataset, run, onChanged }) {
-  const [useGps, setUseGps] = useState(true);
+  const sites = snap.harvestSites || [];
+  const [siteId, setSiteId] = useState(sites[0]?.id || "");
+  const [useGps, setUseGps] = useState(!sites.length);
   const [place, setPlace] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -739,7 +739,7 @@ function WeatherCapture({ snap, dataset, run, onChanged }) {
     return h ? `${y?.year} | ${ordinalFr(h.number)} récolte` : "";
   };
   const send = async (coords) => {
-    const res = await fetch("/api/admin/gestion/weather", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dataset, place, ...(coords || {}) }) });
+    const res = await fetch("/api/admin/gestion/weather", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dataset, place, ...(coords ? coords : siteId ? { siteId } : {}) }) });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(d.error || "Relevé impossible.");
     return d.reading;
@@ -757,7 +757,7 @@ function WeatherCapture({ snap, dataset, run, onChanged }) {
             { enableHighAccuracy: false, timeout: 15000, maximumAge: 120000 },
           );
         });
-        if (!coords) gpsNote = " (position du téléphone indisponible : position du rucher utilisée)";
+        if (!coords) gpsNote = " (position du téléphone indisponible : lieu de récolte choisi utilisé)";
       }
       const r = await send(coords);
       setMsg({ ok: true, text: `Météo enregistrée${gpsNote} : ${readingSummary(r)}.` });
@@ -772,12 +772,13 @@ function WeatherCapture({ snap, dataset, run, onChanged }) {
       <p className="pcms-panel-title">1. Météo au moment de la récolte</p>
       <p className="gm-weather-help">Le jour de la récolte, <b>sur place et au moment même de la récolte</b>, cliquez (ou touchez sur le téléphone) le bouton <b>« Enregistrer les informations météo »</b>. La météo est relevée en direct (service Open-Meteo) puis <b>consignée avec la date et l&apos;heure</b>. Ensuite, lors de la saisie de la récolte (formulaire ci-dessous), choisissez ce relevé : la météo de la fiche sera exactement celle du moment de la récolte.</p>
       <div className="gm-weather-row">
-        <label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={useGps} onChange={(e) => setUseGps(e.target.checked)} /> Utiliser la position du téléphone</label>
+        <Field label="Lieu de récolte (point GPS exact)"><select className="pcms-select" value={siteId} disabled={useGps} onChange={(e) => setSiteId(e.target.value)}><option value="">— position par défaut —</option>{sites.map((x) => <option key={x.id} value={x.id}>{x.name}{x.altitudeM !== null && x.altitudeM !== undefined ? ` · ${x.altitudeM} m` : ""}</option>)}</select></Field>
+        <label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={useGps} onChange={(e) => setUseGps(e.target.checked)} /> Utiliser plutôt la position du téléphone</label>
         <input className="pcms-input" style={{ maxWidth: 260 }} value={place} placeholder="Lieu (facultatif), ex. Rucher des Hauts" onChange={(e) => setPlace(e.target.value)} />
       </div>
       <button type="button" className="gm-weather-btn" disabled={busy} onClick={record}>{busy ? "Relevé en cours…" : "Enregistrer les informations météo"}</button>
       {msg && <p className={msg.ok ? "pcms-notice" : "pcms-error"}>{msg.text}</p>}
-      {!useGps && snap.settings.weatherLat === null && <p className="pcms-hint">Sans position du téléphone, réglez d&apos;abord la position du rucher dans Paramètres.</p>}
+      {!useGps && !siteId && snap.settings.weatherLat === null && <p className="pcms-hint">Ajoutez d&apos;abord le lieu de récolte (adresse et point GPS) dans Paramètres → Lieux de récolte.</p>}
       {readings.length > 0 && (
         <div className="gm-scroll" style={{ marginTop: 14 }}>
           <table className="gm-table gm-weather-table">
@@ -786,7 +787,7 @@ function WeatherCapture({ snap, dataset, run, onChanged }) {
               {readings.map((r) => (
                 <tr key={r.id}>
                   <td data-label="Relevé du">{fmtReading(r)}</td>
-                  <td data-label="Lieu">{r.place || (r.positionSource === "gps" ? "position du téléphone" : "rucher")}<div className="pcms-hint">{r.lat}, {r.lon}</div></td>
+                  <td data-label="Lieu">{r.place || (r.positionSource === "gps" ? "position du téléphone" : "rucher")}<div className="pcms-hint">{r.lat}, {r.lon}{r.altitudeM !== null && r.altitudeM !== undefined ? ` · ${r.altitudeM} m` : ""}{r.kind === "historique" ? " · reconstituée" : ""}</div></td>
                   <td data-label="Ciel">{r.weather}</td>
                   <td data-label="Temp.">{r.temperatureC} °C</td>
                   <td data-label="Humidité">{r.humidityPct ?? "—"} %</td>
@@ -816,7 +817,7 @@ function HarvestWizard({ snap, run }) {
   const minYear = Math.min(2015, ...snap.years.map((y) => y.year));
   const yearOptions = [];
   for (let y = thisYear + 1; y >= minYear; y -= 1) yearOptions.push(y);
-  const [head, setHead] = useState({ year: String(thisYear), number: "", total: "", unitWeightG: "50" });
+  const [head, setHead] = useState({ year: String(thisYear), number: "", total: "", unitWeightG: "50", siteId: (snap.harvestSites || [])[0]?.id || "" });
   const [readingId, setReadingId] = useState("");
   const freeReadings = (snap.weatherReadings || []).filter((r) => !r.harvestId);
   const [rows, setRows] = useState([emptyRow()]);
@@ -865,7 +866,7 @@ function HarvestWizard({ snap, run }) {
     if (declared && declared !== sum) { setMsg(`La somme des variétés (${sum}) ne correspond pas au nombre de produits récoltés (${declared}).`); return; }
     if (existingLocked) { setMsg(`La ${label} a déjà des codes définitifs : passez par « Gérer les codes » dans le tableau.`); return; }
     setMsg("");
-    const r = await run("createHarvestWithCodes", { ...head, total: sum, weatherReadingId: readingId || undefined, varieties: rows.map((x) => ({ ...x, name: x.name.trim() })) }, `Codes générés : ${label}.`);
+    const r = await run("createHarvestWithCodes", { ...head, siteId: head.siteId || undefined, total: sum, weatherReadingId: readingId || undefined, varieties: rows.map((x) => ({ ...x, name: x.name.trim() })) }, `Codes générés : ${label}.`);
     if (r) {
       setDone({ ...r, label });
       setHead({ ...head, number: String(Number(head.number) + 1), total: "" });
@@ -890,6 +891,7 @@ function HarvestWizard({ snap, run }) {
         <Field label="Nombre de variétés"><input className="pcms-input" type="number" min={1} max={30} value={rows.length} onChange={(e) => setCount(e.target.value)} /></Field>
         <Field label="Nombre total de produits récoltés (contrôle, facultatif)"><input className="pcms-input" inputMode="numeric" value={head.total} placeholder={sum ? String(sum) : "ex. 100"} onChange={(e) => setHead({ ...head, total: e.target.value.replace(/\D/g, "") })} /></Field>
         <Field label="Poids unitaire (g)"><input className="pcms-input" inputMode="decimal" value={head.unitWeightG} onChange={(e) => setHead({ ...head, unitWeightG: e.target.value })} /></Field>
+        <Field label="Lieu de récolte (point GPS)"><select className="pcms-select" value={head.siteId} onChange={(e) => setHead({ ...head, siteId: e.target.value })}><option value="">— non précisé —</option>{(snap.harvestSites || []).map((x) => <option key={x.id} value={x.id}>{x.name}{x.altitudeM !== null && x.altitudeM !== undefined ? ` · ${x.altitudeM} m` : ""}</option>)}</select></Field>
       </div>
       {existing && !existingLocked && <p className="pcms-hint">La {label} existe déjà : ses codes provisoires seront remplacés par cette saisie.</p>}
 
@@ -1249,12 +1251,48 @@ export default function GestionModule() {
   );
 }
 
+// ── Lieux de récolte : adresse + point GPS exact (+ altitude) ──
+function HarvestSites({ sites, harvests, run }) {
+  const empty = { id: "", name: "", address: "", lat: "", lon: "", altitudeM: "", note: "" };
+  const [f, setF] = useState(empty);
+  const bind = (k) => ({ className: "pcms-input", value: f[k] ?? "", onChange: (e) => setF({ ...f, [k]: e.target.value }) });
+  const pasteGps = (txt) => {
+    const m = String(txt).match(/(-?\d+(?:[.,]\d+)?)\s*[,; ]\s*(-?\d+(?:[.,]\d+)?)/);
+    if (m) setF((o) => ({ ...o, lat: m[1].replace(",", "."), lon: m[2].replace(",", ".") }));
+  };
+  return (
+    <div style={{ marginTop: 24 }}>
+      <p className="pcms-section-title">Lieux de récolte (adresse et point GPS)</p>
+      <p className="pcms-hint">La météo — relevé en direct ou météo reconstituée après coup — est demandée au <b>point GPS exact</b> du lieu où le miel est récolté (service Open-Meteo). Indiquez aussi l&apos;<b>altitude</b> : à La Réunion, quelques centaines de mètres changent fortement température et humidité. Ces informations restent dans l&apos;administration : jamais montrées aux clients.</p>
+      {sites.length > 0 && (
+        <div className="gm-scroll"><table className="gm-table"><thead><tr><th>Lieu</th><th>Adresse</th><th>Point GPS</th><th>Altitude</th><th>Récoltes</th><th /></tr></thead><tbody>
+          {sites.map((x) => (
+            <tr key={x.id}><td>{x.name}</td><td>{x.address}</td><td style={{ fontFamily: "monospace" }}>{x.lat}, {x.lon} <a className="pcms-hint" href={`https://www.openstreetmap.org/?mlat=${x.lat}&mlon=${x.lon}#map=15/${x.lat}/${x.lon}`} target="_blank" rel="noopener noreferrer">carte ↗</a></td><td>{x.altitudeM ?? "—"}{x.altitudeM !== null && x.altitudeM !== undefined ? " m" : ""}</td><td>{harvests.filter((h) => h.siteId === x.id).length}</td>
+              <td><button type="button" className="pcms-btn gm-mini" onClick={() => setF({ ...empty, ...x, altitudeM: x.altitudeM ?? "" })}>Modifier</button>
+                <button type="button" className="pcms-btn gm-mini" onClick={() => { if (window.confirm(`Supprimer le lieu « ${x.name} » ?`)) run("deleteHarvestSite", { id: x.id }, "Lieu supprimé."); }}>Supprimer</button></td></tr>
+          ))}
+        </tbody></table></div>
+      )}
+      <div className="pcms-form-grid">
+        <Field label="Nom du lieu"><input {...bind("name")} placeholder="ex. Rucher de la Plaine" /></Field>
+        <Field label="Adresse"><input {...bind("address")} placeholder="ex. chemin, commune, code postal" /></Field>
+        <Field label="Point GPS (coller « latitude, longitude »)"><input className="pcms-input" placeholder="ex. -21.123456, 55.543210" onChange={(e) => pasteGps(e.target.value)} /></Field>
+        <Field label="Latitude"><input {...bind("lat")} inputMode="decimal" placeholder="ex. -21.123456" /></Field>
+        <Field label="Longitude"><input {...bind("lon")} inputMode="decimal" placeholder="ex. 55.543210" /></Field>
+        <Field label="Altitude (m)"><input {...bind("altitudeM")} inputMode="numeric" placeholder="ex. 1200" /></Field>
+      </div>
+      <button type="button" className="pcms-btn pcms-btn-primary" onClick={() => run("saveHarvestSite", { ...f, id: f.id || undefined }, f.id ? "Lieu modifié." : "Lieu ajouté.").then((r) => r && setF(empty))}>{f.id ? "Enregistrer le lieu" : "Ajouter le lieu"}</button>
+      {f.id && <button type="button" className="pcms-btn" onClick={() => setF(empty)}>Annuler</button>}
+    </div>
+  );
+}
+
 function ApiarySettings({ st, run }) {
   const [f, setF] = useState({ weatherPlace: st.weatherPlace || "", weatherLat: st.weatherLat ?? "", weatherLon: st.weatherLon ?? "" });
   return (
     <div style={{ marginTop: 24 }}>
-      <p className="pcms-section-title">Position du rucher (relevé météo)</p>
-      <p className="pcms-hint">Utilisée par « Enregistrer les informations météo » quand la position du téléphone n&apos;est pas disponible. Les coordonnées sont arrondies à environ 1 km avant l&apos;envoi au service météo (Open-Meteo).</p>
+      <p className="pcms-section-title">Position par défaut (si aucun lieu de récolte n&apos;est choisi)</p>
+      <p className="pcms-hint">Utilisée seulement quand ni lieu de récolte ni position du téléphone ne sont disponibles. Préférez les lieux de récolte ci-dessus.</p>
       <div className="pcms-form-grid">
         <Field label="Nom du lieu"><input className="pcms-input" value={f.weatherPlace} placeholder="ex. Rucher des Hauts" onChange={(e) => setF({ ...f, weatherPlace: e.target.value })} /></Field>
         <Field label="Latitude"><input className="pcms-input" inputMode="decimal" value={f.weatherLat} placeholder="ex. -21.11" onChange={(e) => setF({ ...f, weatherLat: e.target.value })} /></Field>
@@ -1296,6 +1334,7 @@ function Settings({ snap, run, dataset }) {
       <button type="button" className="pcms-btn" onClick={() => run("updateSettings", { clientCodeFormat: fmt }, "Format du code client enregistré.")}>Enregistrer</button>
       <p className="pcms-section-title" style={{ marginTop: 24 }}>PDF côté client (décision 8)</p>
       <label className="pcms-checkbox-label"><input type="checkbox" checked={st.allowDownload} onChange={(e) => run("updateSettings", { allowDownload: e.target.checked })} /> Autoriser le téléchargement (sinon consultation seule)</label>
+      <HarvestSites sites={snap.harvestSites || []} harvests={snap.harvests} run={run} />
       <ApiarySettings st={st} run={run} />
       {dataset === "demo" && <p className="pcms-hint" style={{ marginTop: 16 }}>Espace démo : réinitialisation possible via « Historique » après validation du mot de passe (action protégée).</p>}
     </section>

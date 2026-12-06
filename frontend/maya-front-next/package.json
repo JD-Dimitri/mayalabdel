@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:gestion": "node --test tests/gestion/gestion.test.mjs"
+    "test:gestion": "node --test tests/gestion/gestion.test.mjs",
+    "test:surveillance": "node --test tests/surveillance/surveillance.test.mjs"
   },
   "dependencies": {
     "next": "16.2.7",

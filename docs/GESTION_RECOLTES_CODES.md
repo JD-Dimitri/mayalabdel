@@ -85,6 +85,20 @@ The client now enters exactly the product code printed on the jar (e.g. `TR001-0
 ### Single-use codes (EN)
 Every code opens only once and is then flagged "Used" in /admin/gestion. Entering it again on /acces-analyses-eurofins (or in the client space) shows "Code already used!" in a small discreet frame: [Please contact La Maison] and "Already a client? Yes (o) / No (n)". Yes → Private correspondence page; No → a short contact form with the subject "Contacter La Maison". La Maison can "Reactivate" a code for one more use.
 
+## Lieux de récolte : météo au point GPS exact (06/12)
+- **Service utilisé** : **Open-Meteo** (open-meteo.com), un service météo gratuit et sans clé qui regroupe les modèles des services météorologiques nationaux. Deux appels :
+  - relevé **en direct** : `api.open-meteo.com/v1/forecast`, conditions actuelles ;
+  - météo **reconstituée** : `archive-api.open-meteo.com/v1/archive`, archives horaires depuis 1940 (les jours récents passent par les heures passées de l'API de prévision).
+- **Paramètres → Lieux de récolte** : nom, adresse, **point GPS** (on peut coller « latitude, longitude ») et **altitude**, avec un lien vers la carte. La météo est demandée **au point exact**, sans arrondi, et l'altitude est transmise : le service corrige alors température et humidité selon l'altitude, ce qui compte beaucoup à La Réunion.
+- Chaque récolte se rattache à son lieu : dans le formulaire de récolte (champ « Lieu de récolte ») et dans « Modifier la récolte ».
+- **Relevé en direct** : le lieu de récolte est choisi par défaut ; la position du téléphone reste possible.
+- **Météo reconstituée** : elle utilise le lieu de la récolte.
+- Les lieux et les points GPS ne sont **jamais montrés aux clients** (protection des ruchers). Un lieu utilisé par une récolte ne peut pas être supprimé.
+- La « position par défaut » ne sert plus qu'en dernier recours.
+
+## Rond drapeau de l'e-mail (06/12)
+- La fenêtre « Envoyer par e-mail » utilise un **rond drapeau identique à celui du site** : même taille, même bordure or, même halo, même animation, fermeture après 10 s. Un clic le déploie **à l'horizontale sur PC** et **à la verticale sur mobile**. Il change seulement la langue de l'e-mail, pas celle du site. Composant : `src/components/ui/FlagLanguagePicker.jsx`.
+
 ## Météo APRÈS la saisie de la récolte (06/12)
 - Sous chaque récolte, ligne **« Météo de la récolte »** : valeur et origine (*relevée sur place*, *reconstituée*, *saisie à la main*, ou *non renseignée*).
 - Bouton **« Météo reconstituée (après coup) »** : quand la récolte a été saisie plus tard sans relevé sur place, le serveur interroge les **archives horaires Open-Meteo** (depuis 1940 ; pour les jours récents, les heures passées de l'API de prévision) pour **le jour et les heures de la récolte** (heure de début → heure de fin ; 9 h–12 h par défaut), à la **position du rucher** (Paramètres). Ciel dominant, température et humidité moyennes, pluie cumulée, vent, nébulosité ; le tout est rattaché à la fiche avec la mention « reconstituée » et la période.

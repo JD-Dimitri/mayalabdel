@@ -277,7 +277,7 @@ test("météo : relevé en direct consigné puis rattaché à la récolte", asyn
     // Sans position : refus explicite.
     await assert.rejects(svc.recordWeather("real", "test", {}), /Position inconnue/);
     const r = await svc.recordWeather("real", "test", { lat: -21.123456, lon: 55.536789, place: "Rucher test" });
-    assert.ok(calledUrl.includes("latitude=-21.12") && calledUrl.includes("longitude=55.54"), "position arrondie à ~1 km");
+    assert.ok(calledUrl.includes("latitude=-21.123456") && calledUrl.includes("longitude=55.536789"), "point GPS exact");
     assert.equal(r.weather, "Partiellement nuageux");
     assert.equal(r.temperatureC, 27.4);
     // Position du rucher utilisée quand le téléphone ne la donne pas.
@@ -368,6 +368,41 @@ test("météo POST-SAISIE : reconstituée depuis les archives pour les heures de
     const live = await svc.recordWeather("real", "test", {});
     await svc.runAction("real", "test", "attachWeather", { readingId: live.id, harvestId: res.harvestId });
     await assert.rejects(svc.reconstructWeather("real", "test", { harvestId: res.harvestId }), /relevée sur place/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("lieux de récolte : météo demandée au point GPS exact du lieu (direct et reconstituée)", async () => {
+  const realFetch = globalThis.fetch;
+  const urls = [];
+  const hours = Array.from({ length: 24 }, (_, h) => `2025-05-05T${String(h).padStart(2, "0")}:00`);
+  globalThis.fetch = async (url) => {
+    urls.push(String(url));
+    if (String(url).includes("current=")) return { ok: true, json: async () => ({ timezone: "Indian/Reunion", current: { time: "2025-05-05T09:00", temperature_2m: 14.2, relative_humidity_2m: 88, weather_code: 3 } }) };
+    return { ok: true, json: async () => ({ timezone: "Indian/Reunion", hourly: { time: hours, temperature_2m: hours.map(() => 13), relative_humidity_2m: hours.map(() => 90), weather_code: hours.map(() => 3) } }) };
+  };
+  try {
+    await assert.rejects(svc.runAction("real", "test", "saveHarvestSite", { name: "Sans GPS" }), /Point GPS requis/);
+    const site = await svc.runAction("real", "test", "saveHarvestSite", { name: "Rucher de la Plaine", address: "Chemin test, 97418", lat: "-21.1834567", lon: "55.5912345", altitudeM: "1550" });
+    // Relevé en direct depuis le lieu choisi : point exact + altitude transmise.
+    const live = await svc.recordWeather("real", "test", { siteId: site.id });
+    assert.ok(urls.at(-1).includes("latitude=-21.183457&longitude=55.591235&elevation=1550"), urls.at(-1));
+    assert.equal(live.positionSource, "lieu");
+    assert.equal(live.place, "Rucher de la Plaine");
+    // Récolte rattachée au lieu : la reconstitution utilise ce point.
+    const res = await svc.runAction("real", "test", "createHarvestWithCodes", { year: 2025, number: 5, total: 1, siteId: site.id, varieties: [{ name: "Fleur Jaune", quantity: 1 }] });
+    await svc.runAction("real", "test", "updateHarvest", { id: res.harvestId, date: "2025-05-05", startTime: "09:00", endTime: "10:00" });
+    const out = await svc.reconstructWeather("real", "test", { harvestId: res.harvestId });
+    assert.ok(urls.at(-1).includes("latitude=-21.183457&longitude=55.591235&elevation=1550"));
+    assert.equal(out.reading.positionSource, "lieu");
+    assert.match(svc.snapshot("real").harvests.find((h) => h.id === res.harvestId).weatherNotes, /Rucher de la Plaine/);
+    // Lieu utilisé : suppression refusée ; jamais exposé au client.
+    await assert.rejects(svc.runAction("real", "test", "deleteHarvestSite", { id: site.id }), /rattachées/);
+    const det = svc.seriesDetail("real", res.series[0].id);
+    await svc.runAction("real", "test", "grantClientAccess", { instanceIds: [det.instances[0].id] });
+    const client = await svc.verifyProductCode("real", det.instances[0].commercialReference);
+    assert.equal(JSON.stringify(client).includes("55.591"), false, "le point GPS ne sort pas vers le client");
   } finally {
     globalThis.fetch = realFetch;
   }

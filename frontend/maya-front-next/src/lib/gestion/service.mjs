@@ -243,6 +243,7 @@ export function snapshot(dataset) {
     yearStats,
     colorPalette: COLORS,
     weatherReadings: (store.weatherReadings || []).slice(0, 200),
+    harvestSites: store.harvestSites || [],
     harvestStats,
   };
 }
@@ -408,6 +409,49 @@ function harvestFields(p, existing = {}) {
     },
   };
 }
+// ── Lieux de récolte (point GPS exact, 06/12) ─────────────────────────────
+// Adresse et point GPS du lieu où le miel est récolté : la météo (relevé en
+// direct ou reconstituée) est demandée à CE point précis. Jamais affichés au
+// client (protection des ruchers).
+function siteIdOf(store, id) {
+  if (!id) return null;
+  return need((store.harvestSites || []).find((x) => x.id === id), "Lieu de récolte").id;
+}
+function saveHarvestSite(store, actor, p) {
+  store.harvestSites = Array.isArray(store.harvestSites) ? store.harvestSites : [];
+  const name = str(p.name, 120);
+  if (!name) throw new GestionError("Nom du lieu requis.");
+  const lat = numOrNull(p.lat, { min: -90, max: 90 });
+  const lon = numOrNull(p.lon, { min: -180, max: 180 });
+  if (lat === null || lon === null) throw new GestionError("Point GPS requis : latitude et longitude (ex. -21.1234, 55.5678).");
+  const fields = { name, address: str(p.address, 300), lat: round6(lat), lon: round6(lon), altitudeM: intOrNull(p.altitudeM, { min: -100, max: 4000 }), note: str(p.note, 300), updatedAt: now() };
+  let site = p.id ? need(store.harvestSites.find((x) => x.id === p.id), "Lieu de récolte") : null;
+  if (site) Object.assign(site, fields);
+  else { site = { id: randomUUID(), ...fields, createdAt: now() }; store.harvestSites.push(site); }
+  audit(store, actor, p.id ? "lieu.modification" : "lieu.creation", name);
+  return site;
+}
+function deleteHarvestSite(store, actor, p) {
+  const site = need((store.harvestSites || []).find((x) => x.id === p.id), "Lieu de récolte");
+  if (store.harvests.some((h) => h.siteId === site.id)) throw new GestionError("Des récoltes sont rattachées à ce lieu : changez-les d'abord.", 409);
+  store.harvestSites = store.harvestSites.filter((x) => x.id !== site.id);
+  audit(store, actor, "lieu.suppression", site.name);
+  return { ok: true };
+}
+/** Position météo : lieu choisi > lieu de la récolte > position par défaut (Paramètres). */
+function weatherPosition(store, { siteId = null, harvest = null } = {}) {
+  const sites = store.harvestSites || [];
+  const site = (siteId && sites.find((x) => x.id === siteId)) || (harvest?.siteId && sites.find((x) => x.id === harvest.siteId)) || null;
+  if (site) return { lat: site.lat, lon: site.lon, altitudeM: site.altitudeM, positionSource: "lieu", place: site.name, siteId: site.id };
+  const st = store.settings;
+  const lat = numOrNull(st.weatherLat, { min: -90, max: 90 });
+  const lon = numOrNull(st.weatherLon, { min: -180, max: 180 });
+  if (lat === null || lon === null) return null;
+  return { lat: round6(lat), lon: round6(lon), altitudeM: null, positionSource: "rucher", place: st.weatherPlace || "", siteId: null };
+}
+const round6 = (n) => Math.round(Number(n) * 1e6) / 1e6;
+const elevationParam = (alt) => (alt !== null && alt !== undefined ? `&elevation=${alt}` : "");
+
 function createHarvest(store, actor, p) {
   const y = need(find(store.years, p.yearId), "Année");
   const number = intOrNull(p.number, { min: 1, max: 99 });
@@ -415,7 +459,7 @@ function createHarvest(store, actor, p) {
   if (store.harvests.some((h) => h.yearId === y.id && h.number === number)) {
     throw new GestionError(`La récolte n°${number} existe déjà pour ${y.year}.`, 409);
   }
-  const h = { id: randomUUID(), yearId: y.id, number, ...harvestFields(p), createdAt: now(), updatedAt: now() };
+  const h = { id: randomUUID(), yearId: y.id, number, ...harvestFields(p), siteId: siteIdOf(store, p.siteId), createdAt: now(), updatedAt: now() };
   store.harvests.push(h);
   audit(store, actor, "recolte.creation", `${y.year} R${number}`);
   return h;
@@ -433,6 +477,7 @@ function updateHarvest(store, actor, p) {
     }
   }
   Object.assign(h, harvestFields(p, h), { updatedAt: now() });
+  if (p.siteId !== undefined) h.siteId = siteIdOf(store, p.siteId);
   const y = find(store.years, h.yearId);
   audit(store, actor, "recolte.modification", `${y?.year} R${h.number}`);
   return h;
@@ -1242,20 +1287,24 @@ const WMO_FR = {
 export function weatherLabel(code) {
   return WMO_FR[code] ?? "Conditions inconnues";
 }
-const round2 = (n) => Math.round(Number(n) * 100) / 100;
 export async function recordWeather(dataset, actor, p = {}) {
-  const st = readStore(dataset).settings;
-  let lat = p.lat ?? null;
-  let lon = p.lon ?? null;
-  let positionSource = "gps";
-  if (lat === null || lon === null || lat === "" || lon === "") {
-    lat = st.weatherLat; lon = st.weatherLon; positionSource = "rucher";
+  const store0 = readStore(dataset);
+  const st = store0.settings;
+  let pos;
+  const phoneLat = numOrNull(p.lat, { min: -90, max: 90 });
+  const phoneLon = numOrNull(p.lon, { min: -180, max: 180 });
+  if (p.siteId) {
+    pos = weatherPosition(store0, { siteId: siteIdOf(store0, p.siteId) });
+  } else if (phoneLat !== null && phoneLon !== null && p.lat !== "" && p.lon !== "") {
+    pos = { lat: round6(phoneLat), lon: round6(phoneLon), altitudeM: null, positionSource: "gps", place: "", siteId: null };
+  } else {
+    pos = weatherPosition(store0);
   }
-  lat = numOrNull(lat, { min: -90, max: 90 });
-  lon = numOrNull(lon, { min: -180, max: 180 });
-  if (lat === null || lon === null) throw new GestionError("Position inconnue : autorisez la localisation du téléphone, ou réglez la position du rucher dans Paramètres.");
-  lat = round2(lat); lon = round2(lon);
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,surface_pressure&timezone=auto`;
+  if (!pos) throw new GestionError("Position inconnue : choisissez un lieu de récolte (Paramètres → Lieux de récolte) ou autorisez la localisation du téléphone.");
+  const { lat, lon, positionSource } = pos;
+  // Point GPS exact du lieu (et son altitude si connue : le modèle corrige
+  // température et humidité selon l'altitude, décisif à La Réunion).
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}${elevationParam(pos.altitudeM)}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,surface_pressure&timezone=auto`;
   let data;
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(12000), headers: { Accept: "application/json" } });
@@ -1270,7 +1319,7 @@ export async function recordWeather(dataset, actor, p = {}) {
     store.weatherReadings = Array.isArray(store.weatherReadings) ? store.weatherReadings : [];
     const r = {
       id: randomUUID(), takenAt: now(), observedAt: str(c.time, 20), timezone: str(data.timezone, 60),
-      lat, lon, positionSource, place: str(p.place, 160) || (positionSource === "rucher" ? st.weatherPlace : ""),
+      lat, lon, positionSource, siteId: pos.siteId, altitudeM: pos.altitudeM ?? null, place: str(p.place, 160) || pos.place || (positionSource === "rucher" ? st.weatherPlace : ""),
       source: "Open-Meteo", weatherCode: c.weather_code ?? null, weather: weatherLabel(c.weather_code),
       temperatureC: c.temperature_2m, apparentC: c.apparent_temperature ?? null, humidityPct: c.relative_humidity_2m ?? null,
       precipitationMm: c.precipitation ?? null, cloudCoverPct: c.cloud_cover ?? null, windKmh: c.wind_speed_10m ?? null,
@@ -1309,10 +1358,9 @@ export async function reconstructWeather(dataset, actor, p = {}) {
   const today = Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
   if (day > today) throw new GestionError("La date de la récolte est dans le futur : la météo ne peut pas encore être reconstituée.", 422);
   if (day < Date.parse("1940-01-01T00:00:00Z")) throw new GestionError("Date trop ancienne pour les archives météo (1940 minimum).", 422);
-  const st = store0.settings;
-  const lat = numOrNull(st.weatherLat, { min: -90, max: 90 });
-  const lon = numOrNull(st.weatherLon, { min: -180, max: 180 });
-  if (lat === null || lon === null) throw new GestionError("Réglez d'abord la position du rucher (onglet Paramètres) : elle sert à retrouver la météo du jour de la récolte.", 422);
+  const pos = weatherPosition(store0, { harvest: h0 });
+  if (!pos) throw new GestionError("Choisissez d'abord le lieu de récolte de cette récolte (point GPS, Paramètres → Lieux de récolte) : il sert à retrouver la météo du jour.", 422);
+  const { lat, lon } = pos;
   const hourOf = (t, d) => { const m = /^(\d{1,2}):/.exec(String(t || "")); return m ? Math.min(23, Number(m[1])) : d; };
   const startH = hourOf(h0.startTime, 9);
   const endH = Math.max(startH, hourOf(h0.endTime, h0.startTime ? startH : 12));
@@ -1320,7 +1368,7 @@ export async function reconstructWeather(dataset, actor, p = {}) {
   // de prévision donne aussi les heures passées.
   const recent = (today - day) / 86400000 <= 60;
   const base = recent ? "https://api.open-meteo.com/v1/forecast" : "https://archive-api.open-meteo.com/v1/archive";
-  const url = `${base}?latitude=${round2(lat)}&longitude=${round2(lon)}&start_date=${date}&end_date=${date}&hourly=${HOURLY}&timezone=auto`;
+  const url = `${base}?latitude=${lat}&longitude=${lon}${elevationParam(pos.altitudeM)}&start_date=${date}&end_date=${date}&hourly=${HOURLY}&timezone=auto`;
   let data;
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { Accept: "application/json" } });
@@ -1343,7 +1391,7 @@ export async function reconstructWeather(dataset, actor, p = {}) {
     const h = need(find(store.harvests, p.harvestId), "Récolte");
     const r = {
       id: randomUUID(), kind: "historique", takenAt: now(), observedAt: `${date}T${pad(startH)}:00`, period: `${pad(startH)}:00–${pad(endH)}:59`,
-      timezone: str(data.timezone, 60), lat: round2(lat), lon: round2(lon), positionSource: "rucher", place: st.weatherPlace || "",
+      timezone: str(data.timezone, 60), lat, lon, positionSource: pos.positionSource, siteId: pos.siteId, altitudeM: pos.altitudeM ?? null, place: pos.place || "",
       source: recent ? "Open-Meteo (heures passées)" : "Open-Meteo (archives)", weatherCode: code, weather: weatherLabel(code),
       temperatureC: avg(temps), apparentC: avg(pick("apparent_temperature")), humidityPct: avg(pick("relative_humidity_2m")),
       precipitationMm: rain.length ? Math.round(rain.reduce((a, b) => a + b, 0) * 10) / 10 : null, cloudCoverPct: avg(pick("cloud_cover")),
@@ -1354,7 +1402,7 @@ export async function reconstructWeather(dataset, actor, p = {}) {
     store.weatherReadings = store.weatherReadings.filter((x) => !(x.harvestId === h.id && x.kind === "historique"));
     store.weatherReadings.unshift(r);
     attachWeather(store, actor, { readingId: r.id, harvestId: h.id });
-    h.weatherNotes = [`Météo reconstituée (${r.source}) pour le ${date}, ${r.period}, position du rucher`,
+    h.weatherNotes = [`Météo reconstituée (${r.source}) pour le ${date}, ${r.period}, ${pos.positionSource === "lieu" ? `lieu de récolte « ${pos.place} »` : "position par défaut"}`,
       r.windKmh !== null ? `vent ${r.windKmh} km/h` : "", r.precipitationMm !== null ? `pluie ${r.precipitationMm} mm` : "",
       r.cloudCoverPct !== null ? `nébulosité ${r.cloudCoverPct} %` : ""].filter(Boolean).join(" · ");
     audit(store, actor, "meteo.reconstitution", `${date} ${r.period}`, `${r.weather} ${r.temperatureC} °C`);
@@ -1484,7 +1532,8 @@ function createHarvestWithCodes(store, actor, p) {
   if (h && store.series.some((s) => s.harvestId === h.id && s.status !== "provisoire" && s.status !== "remplacee")) {
     throw new GestionError(`La ${number === 1 ? "1re" : `${number}e`} récolte ${yearN} a déjà des codes définitifs : utilisez « Gérer les codes » pour une réédition.`, 409);
   }
-  if (!h) h = createHarvest(store, actor, { yearId: y.id, number });
+  if (!h) h = createHarvest(store, actor, { yearId: y.id, number, siteId: p.siteId });
+  else if (p.siteId) h.siteId = siteIdOf(store, p.siteId);
   const created = [];
   const items = rows.map((r) => {
     let v = store.varieties.find((x) => normalizeName(x.name) === r.key || x.code === r.name.toUpperCase());
@@ -1513,7 +1562,7 @@ const ACTIONS = {
   generateSeries: (store, actor, p) => generateSeries(store, actor, { ...p, count: undefined, replaces: undefined }),
   deleteProvisionalSeries, closeSeries, reissueSeries, setInstanceStatus, linkSeriesProduct,
   generateHarvest, createHarvestWithCodes,
-  updateInstance, deleteInstances, mailPrepare, mailFinalize, removeVarietyImage, grantClientAccess, reactivateCodes, attachWeather, deleteWeatherReading,
+  updateInstance, deleteInstances, mailPrepare, mailFinalize, removeVarietyImage, grantClientAccess, reactivateCodes, saveHarvestSite, deleteHarvestSite, attachWeather, deleteWeatherReading,
   issueCodes, resetSeriesCodes, deleteSeriesCodes, revokeCode,
   updateDocument, linkDocument, unlinkDocument,
   updateSettings,
