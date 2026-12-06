@@ -34,8 +34,10 @@
 - Codes provisoires tant que le format n'est pas validé ; une fois les codes définitifs, les quantités ne sont plus modifiables depuis le formulaire (réédition via « Gérer les codes »).
 - Tests : 11/11.
 
+- 06/12 : bouton « Modifier la récolte » (date, horaires, météo, température, humidité, intitulé ; numéro figé dès qu'il existe des codes définitifs), bouton « Remplacer le PDF » dans Analyses Eurofins (nouvelle version, l'ancienne est conservée), tableau des récoltes lisible sur mobile (blocs empilés, sans défilement horizontal).
+
 ### Harvest form (EN)
-Under each harvest row: harvest details, the "number of products harvested (/xxx)" field, per-variety quantities and a GENERATE button that creates the codes for that year and harvest only. A mismatch between the declared total and the per-variety sum blocks generation.
+Under each harvest row: harvest details, the "number of products harvested (/xxx)" field, per-variety quantities and a GENERATE button that creates the codes for that year and harvest only. A mismatch between the declared total and the per-variety sum blocks generation. Since 06/12: "Edit harvest" button, "Replace PDF" button (new version, previous kept), mobile-friendly harvest table.
 
 ## Reste à faire (ancienne liste)
 1. Tests `node --test tests/gestion/` (30 cas du cahier des charges).

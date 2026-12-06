@@ -42,7 +42,11 @@ const css = `
   .gm-pill { font-family:monospace; color:#f4c77c; }
   .gm-tip { position:fixed; pointer-events:none; background:#161109; border:1px solid rgba(217,163,95,.5); color:#fff; padding:6px 10px; font-size:13px; z-index:400; }
   .gm-codes { background:rgba(217,163,95,.06); border:1px solid rgba(217,163,95,.4); padding:14px; margin:12px 0; font-family:monospace; font-size:14px; color:#f4c77c; max-height:260px; overflow:auto; }
-  @media (max-width:640px){ .gm-table { font-size:13px; } .pcms-panel { padding:16px; } }
+  @media (max-width:640px){ .gm-table { font-size:13px; } .pcms-panel { padding:16px; }
+    .gm-rec > thead { display:none; } .gm-rec > tbody > tr, .gm-rec > tbody > tr > td { display:block; width:100%; }
+    .gm-rec > tbody > tr > td { padding:4px 8px !important; border:0; } .gm-rec > tbody > tr > td:empty { display:none; }
+    .gm-rec > tbody > tr.gm-harvest { padding:8px 0; border-top:1px solid rgba(217,163,95,.3); }
+    .gm-harvest-form { max-width:100% !important; } .gm-codes { grid-template-columns:repeat(auto-fill,minmax(128px,1fr)) !important; font-size:12px; } }
 `;
 
 async function api(dataset, action, payload, extra = {}) {
@@ -278,6 +282,10 @@ function HarvestGenerator({ harvest, snap, run, onCodes }) {
   const mismatch = declaredN > 0 && declaredN !== total;
   const firstFilled = varieties.find((v) => Number(qty[v.id]) > 0);
   const pad3 = (n) => String(n).padStart(3, "0");
+  const [editing, setEditing] = useState(false);
+  const blank = (v) => (v === null || v === undefined ? "" : String(v));
+  const [ed, setEd] = useState(() => ({ number: blank(harvest.number), title: blank(harvest.title), date: blank(harvest.date).slice(0, 10), startTime: blank(harvest.startTime), endTime: blank(harvest.endTime), weather: blank(harvest.weather), temperatureC: blank(harvest.temperatureC), humidityPct: blank(harvest.humidityPct) }));
+  const bindEd = (k) => ({ className: "pcms-input", value: ed[k], onChange: (e) => setEd({ ...ed, [k]: e.target.value }) });
   if (!varieties.length) return <p className="pcms-hint">Ajoutez d&apos;abord des variétés (onglet Variétés).</p>;
   return (
     <div style={{ margin: "6px 0 18px" }}>
@@ -290,7 +298,24 @@ function HarvestGenerator({ harvest, snap, run, onCodes }) {
           {harvest.weather ? ` · ${harvest.weather}` : ""}
           {harvest.temperatureC !== null && harvest.temperatureC !== undefined ? ` · ${harvest.temperatureC} °C` : ""}
           {harvest.humidityPct !== null && harvest.humidityPct !== undefined ? ` · ${harvest.humidityPct} % HR` : ""}
+          <button type="button" className="pcms-btn" style={{ marginLeft: 10, fontSize: 13, padding: "3px 10px" }} onClick={() => setEditing(!editing)}>{editing ? "Fermer" : "Modifier la récolte"}</button>
         </p>
+        {editing && (
+          <div style={{ margin: "0 0 12px" }}>
+            <div className="pcms-form-grid">
+              <Field label="N° de récolte"><input {...bindEd("number")} inputMode="numeric" disabled={locked} /></Field>
+              <Field label="Intitulé"><input {...bindEd("title")} /></Field>
+              <Field label="Date"><input {...bindEd("date")} type="date" /></Field>
+              <Field label="Heure de début"><input {...bindEd("startTime")} type="time" /></Field>
+              <Field label="Heure de fin"><input {...bindEd("endTime")} type="time" /></Field>
+              <Field label="Météo"><input {...bindEd("weather")} /></Field>
+              <Field label="Température (°C)"><input {...bindEd("temperatureC")} inputMode="decimal" /></Field>
+              <Field label="Humidité relative (%)"><input {...bindEd("humidityPct")} inputMode="decimal" /></Field>
+            </div>
+            {locked && <p className="pcms-hint">Le numéro ne peut plus changer : des codes définitifs l&apos;utilisent.</p>}
+            <button type="button" className="pcms-btn pcms-btn-primary" onClick={() => run("updateHarvest", { id: harvest.id, ...ed, number: Number(ed.number) }, "Récolte modifiée.").then((r) => r && setEditing(false))}>Enregistrer la récolte</button>
+          </div>
+        )}
         <label style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <span style={{ fontWeight: 700 }}>NOMBRE DE PRODUITS RÉCOLTÉS (/xxx)</span>
           <input className="pcms-input" inputMode="numeric" disabled={locked} value={declared} placeholder="ex. 345"
@@ -441,7 +466,7 @@ export default function GestionModule() {
               <p className="pcms-analysis-empty">Aucune année. {dataset === "demo" ? <button type="button" className="pcms-btn" onClick={() => run("seedDemo", {}, "Démo chargée.")}>Charger la démo</button> : <button type="button" className="pcms-btn" onClick={() => run("importCommunicatedTanRouge", {}, "Récoltes Tan Rouge 1 et 2 importées (à vérifier).")}>Importer les récoltes Tan Rouge communiquées (à vérifier)</button>}</p>
             )}
             <div className="gm-scroll">
-              <table className="gm-table">
+              <table className="gm-table gm-rec">
                 <thead><tr><th>Année</th><th>N° de récolte</th><th>Date · horaires · durée</th><th>Météo</th><th>Production</th></tr></thead>
                 <tbody>
                   {snap.years.map((y) => {
@@ -569,7 +594,17 @@ export default function GestionModule() {
                 <td>{d.links.length === 0 ? <span className="pcms-hint">aucun périmètre</span> : d.links.map((l) => <div key={l.id}>{scopeOptions.find((o) => o.v === `${l.scopeType}:${l.scopeId}:${l.varietyId || ""}`)?.l || l.scopeType} <button type="button" className="pcms-btn" style={{ fontSize: 12, padding: "2px 8px" }} onClick={() => run("unlinkDocument", { id: l.id })}>retirer</button></div>)}</td>
                 <td>{d.status}</td>
                 <td><a className="pcms-btn" href={`/api/admin/gestion/file?dataset=${dataset}&id=${d.id}`} target="_blank" rel="noreferrer">Consulter</a>
-                  <button type="button" className="pcms-btn" onClick={() => run("updateDocument", { id: d.id, status: d.status === "archive" ? "actif" : "archive" })}>{d.status === "archive" ? "Réactiver" : "Archiver"}</button></td></tr>
+                  <button type="button" className="pcms-btn" onClick={() => run("updateDocument", { id: d.id, status: d.status === "archive" ? "actif" : "archive" })}>{d.status === "archive" ? "Réactiver" : "Archiver"}</button>
+                  <label className="pcms-btn" style={{ cursor: "pointer" }}>Remplacer le PDF (v{d.version + 1})
+                    <input type="file" accept="application/pdf" style={{ display: "none" }} onChange={async (e) => {
+                      const file = e.target.files[0]; e.target.value = "";
+                      if (!file || !window.confirm(`Remplacer « ${d.title} » par ${file.name} ? L'ancienne version est conservée.`)) return;
+                      const fd = new FormData(); fd.append("file", file); fd.append("dataset", dataset); fd.append("replaceId", d.id);
+                      const res = await fetch("/api/admin/gestion/documents", { method: "POST", body: fd });
+                      const data = await res.json();
+                      if (!res.ok) setError(data.error); else { setNotice(`Nouvelle version enregistrée (v${data.document?.version ?? d.version + 1}).`); reload(); }
+                    }} />
+                  </label></td></tr>
             ))}
           </tbody></table></div>
           <p className="pcms-section-title" style={{ marginTop: 20 }}>Associer un document (jamais automatique)</p>
