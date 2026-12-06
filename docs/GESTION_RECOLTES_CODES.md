@@ -85,6 +85,16 @@ The client now enters exactly the product code printed on the jar (e.g. `TR001-0
 ### Single-use codes (EN)
 Every code opens only once and is then flagged "Used" in /admin/gestion. Entering it again on /acces-analyses-eurofins (or in the client space) shows "Code already used!" in a small discreet frame: [Please contact La Maison] and "Already a client? Yes (o) / No (n)". Yes → Private correspondence page; No → a short contact form with the subject "Contacter La Maison". La Maison can "Reactivate" a code for one more use.
 
+## Météo APRÈS la saisie de la récolte (06/12)
+- Sous chaque récolte, ligne **« Météo de la récolte »** : valeur et origine (*relevée sur place*, *reconstituée*, *saisie à la main*, ou *non renseignée*).
+- Bouton **« Météo reconstituée (après coup) »** : quand la récolte a été saisie plus tard sans relevé sur place, le serveur interroge les **archives horaires Open-Meteo** (depuis 1940 ; pour les jours récents, les heures passées de l'API de prévision) pour **le jour et les heures de la récolte** (heure de début → heure de fin ; 9 h–12 h par défaut), à la **position du rucher** (Paramètres). Ciel dominant, température et humidité moyennes, pluie cumulée, vent, nébulosité ; le tout est rattaché à la fiche avec la mention « reconstituée » et la période.
+- Garde-fous : date de récolte requise ; position du rucher requise ; **un relevé fait sur place n'est jamais remplacé** ; une météo saisie à la main n'est remplacée qu'après confirmation ; « Reconstituer de nouveau » remplace l'ancienne reconstitution sans doublon.
+- Important : la justesse dépend de la position du rucher réglée dans Paramètres.
+- Tests : 18/18.
+
+### Weather after data entry (EN)
+Each harvest shows its weather and where it comes from. "Reconstructed weather (after the fact)" fetches Open-Meteo hourly archives for the harvest date and hours at the apiary position, and attaches the result labelled "reconstructed". An on-site reading is never replaced.
+
 ## Traduction (« GO I18N », 06/12) : espace client et e-mails en 6 langues
 - **Espace client** `/client/informations-gestion` : le rond drapeau du site (même composant `LanguageSwitcher`) est affiché en haut de la page, en plus de celui de l'en-tête. Tout est traduit (FR, EN, AR de droite à gauche, ZH, JA, KO) : libellés, météo (libellés Open-Meteo traduits), description et terroir du miel, cadre « Code déjà utilisé ! ». Le nom du miel et le nom scientifique ne se traduisent pas.
 - **Traductions des miels** : onglet Variétés → « Modifier » → bloc « Traductions pour le client » (terroir et description par langue, avec le drapeau). Une langue laissée vide affiche le français.

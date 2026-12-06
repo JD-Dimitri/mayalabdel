@@ -328,3 +328,47 @@ test("GO I18N : espace client et e-mails dans les 6 langues", async () => {
   assert.equal(i18n.localizedVarietyText(v, "terroir", "en"), "Hauts", "vide -> français");
   assert.equal(i18n.localizedVarietyText(v, "description", "ja"), "Un miel doux.");
 });
+
+test("météo POST-SAISIE : reconstituée depuis les archives pour les heures de récolte", async () => {
+  const realFetch = globalThis.fetch;
+  let calledUrl = "";
+  const hours = Array.from({ length: 24 }, (_, h) => `2025-03-10T${String(h).padStart(2, "0")}:00`);
+  globalThis.fetch = async (url) => {
+    calledUrl = String(url);
+    return { ok: true, json: async () => ({ timezone: "Indian/Reunion", hourly: {
+      time: hours,
+      temperature_2m: hours.map((_, h) => (h >= 8 && h <= 10 ? 20 + h : 5)),
+      relative_humidity_2m: hours.map(() => 70), apparent_temperature: hours.map(() => 25),
+      precipitation: hours.map((_, h) => (h === 9 ? 1.2 : 0)), weather_code: hours.map((_, h) => (h >= 8 && h <= 10 ? 61 : 0)),
+      cloud_cover: hours.map(() => 50), wind_speed_10m: hours.map(() => 10), wind_direction_10m: hours.map(() => 90), surface_pressure: hours.map(() => 1010),
+    } }) };
+  };
+  try {
+    const res = await svc.runAction("real", "test", "createHarvestWithCodes", { year: 2025, number: 4, total: 1, varieties: [{ name: "Fleur Jaune", quantity: 1 }] });
+    // Sans date : refus explicite.
+    await assert.rejects(svc.reconstructWeather("real", "test", { harvestId: res.harvestId }), /date de la récolte/);
+    await svc.runAction("real", "test", "updateHarvest", { id: res.harvestId, date: "2025-03-10", startTime: "08:15", endTime: "10:40" });
+    const out = await svc.reconstructWeather("real", "test", { harvestId: res.harvestId });
+    assert.ok(calledUrl.startsWith("https://archive-api.open-meteo.com/v1/archive"), "date ancienne -> archives");
+    assert.ok(calledUrl.includes("start_date=2025-03-10&end_date=2025-03-10"));
+    assert.equal(out.reading.kind, "historique");
+    assert.equal(out.reading.period, "08:00–10:59");
+    assert.equal(out.reading.temperatureC, 29, "moyenne des heures 8, 9, 10 uniquement");
+    assert.equal(out.reading.weather, "Pluie faible");
+    assert.equal(out.reading.precipitationMm, 1.2);
+    const h = svc.snapshot("real").harvests.find((x) => x.id === res.harvestId);
+    assert.equal(h.weather, "Pluie faible");
+    assert.equal(h.weatherReadingId, out.reading.id);
+    assert.match(h.weatherNotes, /reconstituée/);
+    // Reconstituer de nouveau remplace l'ancienne reconstitution (pas de doublon).
+    await svc.reconstructWeather("real", "test", { harvestId: res.harvestId });
+    assert.equal(svc.snapshot("real").weatherReadings.filter((r) => r.harvestId === res.harvestId).length, 1);
+    // Un relevé fait sur place n'est jamais remplacé.
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ timezone: "Indian/Reunion", current: { time: "2025-03-10T09:00", temperature_2m: 26, relative_humidity_2m: 60, weather_code: 1 } }) });
+    const live = await svc.recordWeather("real", "test", {});
+    await svc.runAction("real", "test", "attachWeather", { readingId: live.id, harvestId: res.harvestId });
+    await assert.rejects(svc.reconstructWeather("real", "test", { harvestId: res.harvestId }), /relevée sur place/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

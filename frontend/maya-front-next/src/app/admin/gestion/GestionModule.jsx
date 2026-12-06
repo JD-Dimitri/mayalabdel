@@ -51,6 +51,8 @@ const css = `
   .gm-tr { margin:12px 0; } .gm-tr summary { cursor:pointer; color:#d9a35f; }
   .gm-tr-row { display:grid; grid-template-columns:34px 1fr 2fr; gap:10px; align-items:start; padding:8px 0; border-top:1px solid rgba(217,163,95,.12); }
   @media (max-width:700px) { .gm-tr-row { grid-template-columns:34px 1fr; } .gm-tr-row > :last-child { grid-column:1 / -1; } }
+  .gm-hw { margin:8px 0 0; padding:6px 10px; border-left:2px solid rgba(217,163,95,.5); font-size:15px; display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .gm-hw-label { color:#d9a35f; }
   .gm-used { display:inline-block; margin-inline-start:8px; padding:0 8px; border:1px solid rgba(224,120,90,.7); border-radius:9999px; color:#f0a085; font-size:12px; letter-spacing:.08em; text-transform:uppercase; }
   .gm-codes { background:rgba(217,163,95,.06); border:1px solid rgba(217,163,95,.4); padding:14px; margin:12px 0; font-family:monospace; font-size:14px; color:#f4c77c; max-height:260px; overflow:auto; }
   .gm-sci { display:block; font-style:italic; font-size:13px; color:rgba(255,255,255,.55); margin-left:20px; }
@@ -312,7 +314,44 @@ function CodesModal({ dataset, seriesId, onClose, onChanged }) {
 }
 
 // ── Générateur d'une récolte : nombre de produits par variété -> GÉNÉRER ──
-function HarvestGenerator({ harvest, snap, run, onCodes, onView }) {
+// ── Météo de la récolte : relevé sur place, ou reconstituée APRÈS la saisie ──
+function HarvestWeather({ harvest, snap, dataset, onChanged }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const reading = (snap.weatherReadings || []).find((r) => r.id === harvest.weatherReadingId);
+  const onSite = reading && reading.kind !== "historique";
+  const has = harvest.weather || (harvest.temperatureC !== null && harvest.temperatureC !== undefined);
+  const origin = onSite ? "relevée sur place" : reading ? `reconstituée · ${reading.source.replace(/^Open-Meteo \((.*)\)$/, "Open-Meteo, $1")} · ${reading.period}` : has ? "saisie à la main" : "";
+  const rucherOk = snap.settings?.weatherLat !== null && snap.settings?.weatherLat !== undefined && snap.settings?.weatherLon !== null && snap.settings?.weatherLon !== undefined;
+  const reconstruct = async () => {
+    if (has && !reading && !window.confirm("Remplacer la météo saisie à la main par la météo réelle reconstituée (archives Open-Meteo) ?")) return;
+    setBusy(true); setMsg(null);
+    try {
+      const res = await fetch("/api/admin/gestion/weather", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dataset, mode: "reconstruct", harvestId: harvest.id }) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) setMsg({ err: d.error || "Reconstitution impossible." });
+      else { setMsg({ ok: `Météo reconstituée : ${d.reading.weather}, ${d.reading.temperatureC} °C, ${d.reading.humidityPct} % HR (${d.reading.period}).` }); await onChanged(); }
+    } catch { setMsg({ err: "Reconstitution impossible (réseau)." }); }
+    setBusy(false);
+  };
+  return (
+    <div className="gm-hw">
+      <span className="gm-hw-label">Météo de la récolte :</span>{" "}
+      {has ? <span>{harvest.weather}{harvest.temperatureC !== null && harvest.temperatureC !== undefined ? ` · ${harvest.temperatureC} °C` : ""}{harvest.humidityPct !== null && harvest.humidityPct !== undefined ? ` · ${harvest.humidityPct} % HR` : ""} <span className="pcms-hint">({origin})</span></span> : <span className="pcms-hint">non renseignée</span>}
+      {!onSite && (
+        <button type="button" className="pcms-btn gm-mini" disabled={busy || !harvest.date || !rucherOk} onClick={reconstruct}
+          title={!harvest.date ? "Renseignez d'abord la date (Modifier la récolte)" : !rucherOk ? "Réglez la position du rucher dans Paramètres" : "Archives horaires Open-Meteo du jour et des heures de récolte"}>
+          {busy ? "Recherche…" : reading ? "Reconstituer de nouveau" : "Météo reconstituée (après coup)"}
+        </button>
+      )}
+      {!onSite && (!harvest.date || !rucherOk) && <span className="pcms-hint"> — {!harvest.date ? "date de récolte à renseigner" : "position du rucher à régler (Paramètres)"}</span>}
+      {msg?.ok && <p className="pcms-notice" style={{ margin: "4px 0 0" }}>{msg.ok}</p>}
+      {msg?.err && <p className="pcms-error" style={{ margin: "4px 0 0" }}>{msg.err}</p>}
+    </div>
+  );
+}
+
+function HarvestGenerator({ harvest, snap, run, onCodes, onView, dataset, onChanged }) {
   const varieties = snap.varieties.filter((v) => v.status === "active");
   const lineOf = (vid) => snap.lines.find((l) => l.harvestId === harvest.id && l.varietyId === vid);
   const [qty, setQty] = useState(() => Object.fromEntries(varieties.map((v) => [v.id, lineOf(v.id)?.quantity || ""])));
@@ -355,6 +394,7 @@ function HarvestGenerator({ harvest, snap, run, onCodes, onView }) {
   return (
     <div style={{ margin: "6px 0 18px" }}>
       {codesList}
+      <HarvestWeather harvest={harvest} snap={snap} dataset={dataset} onChanged={onChanged} />
       <button type="button" className="pcms-btn gm-mini" style={{ margin: "8px 0" }} onClick={() => setOpenList(!openList)}>{openList ? "Fermer la modification" : "Modifier cette récolte (détails, quantités)"}</button>
       {openList && (<>
       <div className="gm-harvest-form" style={{ border: "1px solid rgba(212,175,55,.35)", borderRadius: 8, padding: "10px 14px", marginBottom: 10, maxWidth: 560 }}>
@@ -1040,7 +1080,7 @@ export default function GestionModule() {
                           </tr>,
                           <tr key={`${h.id}-gen`}>
                             <td colSpan={5} style={{ paddingLeft: 24 }}>
-                              <HarvestGenerator key={hl.map((l) => `${l.varietyId}:${l.quantity}`).join("|")} harvest={h} snap={snap} run={run} onCodes={setCodesFor} onView={setViewFor} />
+                              <HarvestGenerator key={hl.map((l) => `${l.varietyId}:${l.quantity}`).join("|")} harvest={h} snap={snap} run={run} onCodes={setCodesFor} onView={setViewFor} dataset={dataset} onChanged={reload} />
                             </td>
                           </tr>,
                         ];

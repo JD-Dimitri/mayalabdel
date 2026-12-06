@@ -1282,6 +1282,86 @@ export async function recordWeather(dataset, actor, p = {}) {
     return r;
   });
 }
+/**
+ * Météo POST-SAISIE (06/12) : quand la récolte est saisie après coup sans
+ * relevé sur place, la météo réelle du jour et des heures de récolte est
+ * reconstituée depuis les archives horaires Open-Meteo, à la position du
+ * rucher (Paramètres), puis rattachée à la fiche avec la mention
+ * « reconstituée ». Un relevé fait sur place n'est jamais remplacé.
+ */
+const HOURLY = "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,surface_pressure";
+const avg = (xs) => { const v = xs.filter((x) => typeof x === "number"); return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null; };
+function dominantCode(codes) {
+  const n = new Map();
+  for (const c of codes) if (typeof c === "number") n.set(c, (n.get(c) || 0) + 1);
+  let best = null;
+  for (const [c, k] of n) if (best === null || k > n.get(best) || (k === n.get(best) && c > best)) best = c;
+  return best;
+}
+export async function reconstructWeather(dataset, actor, p = {}) {
+  const store0 = readStore(dataset);
+  const h0 = need(find(store0.harvests, p.harvestId), "Récolte");
+  const current = h0.weatherReadingId && (store0.weatherReadings || []).find((x) => x.id === h0.weatherReadingId);
+  if (current && current.kind !== "historique") throw new GestionError("Cette récolte a déjà une météo relevée sur place : elle est conservée comme preuve.", 409);
+  const date = String(h0.date || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new GestionError("Renseignez d'abord la date de la récolte (Modifier la récolte).", 422);
+  const day = Date.parse(`${date}T00:00:00Z`);
+  const today = Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
+  if (day > today) throw new GestionError("La date de la récolte est dans le futur : la météo ne peut pas encore être reconstituée.", 422);
+  if (day < Date.parse("1940-01-01T00:00:00Z")) throw new GestionError("Date trop ancienne pour les archives météo (1940 minimum).", 422);
+  const st = store0.settings;
+  const lat = numOrNull(st.weatherLat, { min: -90, max: 90 });
+  const lon = numOrNull(st.weatherLon, { min: -180, max: 180 });
+  if (lat === null || lon === null) throw new GestionError("Réglez d'abord la position du rucher (onglet Paramètres) : elle sert à retrouver la météo du jour de la récolte.", 422);
+  const hourOf = (t, d) => { const m = /^(\d{1,2}):/.exec(String(t || "")); return m ? Math.min(23, Number(m[1])) : d; };
+  const startH = hourOf(h0.startTime, 9);
+  const endH = Math.max(startH, hourOf(h0.endTime, h0.startTime ? startH : 12));
+  // Archives (délai de quelques jours) ; pour les jours récents, l'API
+  // de prévision donne aussi les heures passées.
+  const recent = (today - day) / 86400000 <= 60;
+  const base = recent ? "https://api.open-meteo.com/v1/forecast" : "https://archive-api.open-meteo.com/v1/archive";
+  const url = `${base}?latitude=${round2(lat)}&longitude=${round2(lon)}&start_date=${date}&end_date=${date}&hourly=${HOURLY}&timezone=auto`;
+  let data;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    data = await res.json();
+  } catch {
+    throw new GestionError("Service météo injoignable pour le moment : réessayez dans quelques instants.", 502);
+  }
+  const H = data?.hourly;
+  if (!H || !Array.isArray(H.time)) throw new GestionError("Archives météo indisponibles pour cette date.", 502);
+  const idx = H.time.map((t, i) => ({ h: Number(String(t).slice(11, 13)), i })).filter((x) => x.h >= startH && x.h <= endH).map((x) => x.i);
+  const pick = (k) => idx.map((i) => H[k]?.[i]);
+  const temps = pick("temperature_2m").filter((x) => typeof x === "number");
+  if (!temps.length) throw new GestionError("Archives météo incomplètes pour ces heures : réessayez plus tard.", 502);
+  const code = dominantCode(pick("weather_code"));
+  const rain = pick("precipitation").filter((x) => typeof x === "number");
+  const pad = (n) => String(n).padStart(2, "0");
+  return withStore(dataset, (store) => {
+    store.weatherReadings = Array.isArray(store.weatherReadings) ? store.weatherReadings : [];
+    const h = need(find(store.harvests, p.harvestId), "Récolte");
+    const r = {
+      id: randomUUID(), kind: "historique", takenAt: now(), observedAt: `${date}T${pad(startH)}:00`, period: `${pad(startH)}:00–${pad(endH)}:59`,
+      timezone: str(data.timezone, 60), lat: round2(lat), lon: round2(lon), positionSource: "rucher", place: st.weatherPlace || "",
+      source: recent ? "Open-Meteo (heures passées)" : "Open-Meteo (archives)", weatherCode: code, weather: weatherLabel(code),
+      temperatureC: avg(temps), apparentC: avg(pick("apparent_temperature")), humidityPct: avg(pick("relative_humidity_2m")),
+      precipitationMm: rain.length ? Math.round(rain.reduce((a, b) => a + b, 0) * 10) / 10 : null, cloudCoverPct: avg(pick("cloud_cover")),
+      windKmh: avg(pick("wind_speed_10m")), windDirDeg: avg(pick("wind_direction_10m")), pressureHpa: avg(pick("surface_pressure")),
+      note: "Météo reconstituée après la récolte", harvestId: null, createdBy: actor,
+    };
+    // Une reconstitution précédente est remplacée (jamais un relevé sur place).
+    store.weatherReadings = store.weatherReadings.filter((x) => !(x.harvestId === h.id && x.kind === "historique"));
+    store.weatherReadings.unshift(r);
+    attachWeather(store, actor, { readingId: r.id, harvestId: h.id });
+    h.weatherNotes = [`Météo reconstituée (${r.source}) pour le ${date}, ${r.period}, position du rucher`,
+      r.windKmh !== null ? `vent ${r.windKmh} km/h` : "", r.precipitationMm !== null ? `pluie ${r.precipitationMm} mm` : "",
+      r.cloudCoverPct !== null ? `nébulosité ${r.cloudCoverPct} %` : ""].filter(Boolean).join(" · ");
+    audit(store, actor, "meteo.reconstitution", `${date} ${r.period}`, `${r.weather} ${r.temperatureC} °C`);
+    return { reading: r, harvestId: h.id };
+  });
+}
+
 /** Rattache un relevé à une récolte : la météo de la fiche devient celle du relevé. */
 function attachWeather(store, actor, p) {
   const r = need((store.weatherReadings || []).find((x) => x.id === p.readingId), "Relevé météo");
