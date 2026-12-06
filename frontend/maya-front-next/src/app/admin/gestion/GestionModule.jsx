@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { serif, pcmsStyleSheet } from "@/cms/components/ProductForm/formStyles";
 import ProduitsGestion from "./ProduitsGestion";
 import { suggestColor, autoVarietyCode, normalizeName } from "@/lib/gestion/varietyColors.mjs";
+import { CLIENT_LANGS, TRANSLATED_LANGS, emailText } from "@/lib/gestion/i18n.mjs";
 import { productionStats, formatPercent, formatKg, formatDuration, ordinalFr, durationMinutes } from "@/lib/gestion/calc.mjs";
 
 const TABS = [
@@ -42,6 +43,14 @@ const css = `
   .gm-bar div { height:100%; border-radius:2px; min-width:2px; }
   .gm-pill { font-family:monospace; color:#f4c77c; }
   .gm-tip { position:fixed; pointer-events:none; background:#161109; border:1px solid rgba(217,163,95,.5); color:#fff; padding:6px 10px; font-size:13px; z-index:400; }
+  .gm-langs { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 12px; }
+  .gm-flag { width:30px; height:30px; padding:0; border-radius:9999px; overflow:hidden; border:1px solid rgba(217,163,95,.55); background:#000; box-shadow:0 0 8px rgba(217,163,95,.3); cursor:pointer; opacity:.55; transition:transform .3s, opacity .3s; }
+  .gm-flag img { width:100%; height:100%; object-fit:cover; border-radius:9999px; display:block; }
+  .gm-flag:hover { opacity:.9; transform:scale(1.06); }
+  .gm-flag.is-on { opacity:1; border-color:#f4c77c; box-shadow:0 0 12px rgba(244,199,124,.6); }
+  .gm-tr { margin:12px 0; } .gm-tr summary { cursor:pointer; color:#d9a35f; }
+  .gm-tr-row { display:grid; grid-template-columns:34px 1fr 2fr; gap:10px; align-items:start; padding:8px 0; border-top:1px solid rgba(217,163,95,.12); }
+  @media (max-width:700px) { .gm-tr-row { grid-template-columns:34px 1fr; } .gm-tr-row > :last-child { grid-column:1 / -1; } }
   .gm-used { display:inline-block; margin-inline-start:8px; padding:0 8px; border:1px solid rgba(224,120,90,.7); border-radius:9999px; color:#f0a085; font-size:12px; letter-spacing:.08em; text-transform:uppercase; }
   .gm-codes { background:rgba(217,163,95,.06); border:1px solid rgba(217,163,95,.4); padding:14px; margin:12px 0; font-family:monospace; font-size:14px; color:#f4c77c; max-height:260px; overflow:auto; }
   .gm-sci { display:block; font-style:italic; font-size:13px; color:rgba(255,255,255,.55); margin-left:20px; }
@@ -557,10 +566,18 @@ function AccessBox({ codes, onClose }) {
 
 // ── Modale d'envoi par e-mail (codes produit, lien espace client, documents, fichiers) ──
 function MailModal({ dataset, items, variety, harvest, documents, onClose, onSent }) {
-  const name = variety?.name || "votre miel";
+  const name = variety?.name || "Maya l’abdel®";
+  // GO I18N : langue de l'e-mail choisie par les ronds drapeaux (même modèle
+  // que le site). Objet et message sont pré-remplis dans cette langue.
+  const [lang, setLang] = useState("fr");
   const [to, setTo] = useState(items.length === 1 ? items[0].clientEmail || "" : "");
-  const [subject, setSubject] = useState(`Votre ${name} Maya l’abdel®${harvest ? ` — récolte ${harvest.year}` : ""}`);
-  const [message, setMessage] = useState(`Bonjour,\n\nVoici ${items.length > 1 ? "les codes de vos produits" : "le code de votre produit"} ${name}${harvest ? ` (${harvest.year}, ${ordinalFr(harvest.number)} récolte)` : ""}.\n\nBien cordialement,\nMaya l’abdel®`);
+  const [subject, setSubject] = useState(() => emailText("fr").subject(name, harvest?.year));
+  const [message, setMessage] = useState(() => emailText("fr").message(name, items.length > 1, harvest));
+  const chooseLang = (l) => {
+    setLang(l);
+    setSubject(emailText(l).subject(name, harvest?.year));
+    setMessage(emailText(l).message(name, items.length > 1, harvest));
+  };
   const [markDistributed, setMarkDistributed] = useState(true);
   const [docIds, setDocIds] = useState(() => new Set());
   const [files, setFiles] = useState([]);
@@ -571,13 +588,13 @@ function MailModal({ dataset, items, variety, harvest, documents, onClose, onSen
     setBusy(true); setError("");
     const fd = new FormData();
     fd.append("dataset", dataset);
-    fd.append("payload", JSON.stringify({ instanceIds: items.map((i) => i.id), to, subject, message, newAccessCode: false, markDistributed, documentIds: [...docIds] }));
+    fd.append("payload", JSON.stringify({ instanceIds: items.map((i) => i.id), to, subject, message, lang, newAccessCode: false, markDistributed, documentIds: [...docIds] }));
     for (const f of files) fd.append("files", f);
     try {
       const res = await fetch("/api/admin/gestion/mail", { method: "POST", body: fd });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) setError(data.error || "Envoi impossible.");
-      else onSent(`E-mail envoyé à ${data.to} (${data.sent} code${data.sent > 1 ? "s" : ""}${data.withAccessCode ? ", accès client ouvert" : ""}).`);
+      else onSent(`E-mail envoyé à ${data.to} (${data.sent} code${data.sent > 1 ? "s" : ""}${data.withAccessCode ? ", accès client ouvert" : ""}${data.lang && data.lang !== "fr" ? `, en ${CLIENT_LANGS.find((l) => l.code === data.lang)?.label}` : ""}).`);
     } catch { setError("Envoi impossible (réseau)."); }
     setBusy(false);
   };
@@ -590,11 +607,21 @@ function MailModal({ dataset, items, variety, harvest, documents, onClose, onSen
         </div>
         <div className="pcms-code-scroll" style={serif}>
           <p className="gm-pill" style={{ margin: "0 0 10px" }}>{items.slice(0, 12).map((i) => i.commercialReference).join(" · ")}{items.length > 12 ? ` … (+${items.length - 12})` : ""}</p>
+          <div className="gm-langs" role="radiogroup" aria-label="Langue de l'e-mail">
+            <span className="pcms-hint">Langue de l&apos;e-mail :</span>
+            {CLIENT_LANGS.map((l) => (
+              <button key={l.code} type="button" role="radio" aria-checked={lang === l.code} title={l.label} aria-label={l.label} className={`gm-flag${lang === l.code ? " is-on" : ""}`} onClick={() => chooseLang(l.code)}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={l.flag} alt="" />
+              </button>
+            ))}
+            <span className="pcms-hint">{CLIENT_LANGS.find((l) => l.code === lang)?.label} — objet, message, gabarit et lien de l&apos;espace client traduits.</span>
+          </div>
           <div className="pcms-form-grid">
             <Field label="E-mail du client"><input className="pcms-input" type="email" autoFocus value={to} placeholder="client@exemple.com" onChange={(e) => setTo(e.target.value)} /></Field>
             <Field label="Objet"><input className="pcms-input" value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
           </div>
-          <Field label="Message"><textarea className="pcms-input" rows={6} value={message} onChange={(e) => setMessage(e.target.value)} /></Field>
+          <Field label="Message"><textarea className="pcms-input" rows={6} dir={lang === "ar" ? "rtl" : "ltr"} value={message} onChange={(e) => setMessage(e.target.value)} /></Field>
           <p className="pcms-hint" style={{ margin: "10px 0" }}>L&apos;e-mail contient le code produit et le lien vers l&apos;espace client /client/informations-gestion ; l&apos;accès client de ces codes est ouvert dès que l&apos;envoi réussit.</p>
           <label style={{ display: "flex", gap: 8, alignItems: "center", margin: "0 0 10px" }}><input type="checkbox" checked={markDistributed} onChange={(e) => setMarkDistributed(e.target.checked)} /> Marquer comme distribué après l&apos;envoi</label>
           <p className="pcms-section-title" style={{ marginTop: 12 }}>Joindre aussi</p>
@@ -1083,7 +1110,7 @@ export default function GestionModule() {
           <div className="gm-scroll"><table className="gm-table"><thead><tr><th>Code</th><th>Nom</th><th>Nom scientifique</th><th>Images</th><th>Statut</th><th /></tr></thead><tbody>
             {snap.varieties.map((v) => (
               <tr key={v.id}><td><span className="gm-sw" style={{ background: v.color }} />{v.code}{v.colorCode && <span className="gm-cc">{v.colorCode}</span>}{v.used && <span className="pcms-hint"> (figé)</span>}</td><td>{v.name}{v.nameHistory?.length > 0 && <div className="pcms-hint">anciens noms : {v.nameHistory.map((n) => n.name).join(", ")}</div>}</td><td><i>{v.scientificName}</i></td><td><VarietyImages dataset={dataset} v={v} run={run} onChanged={reload} setError={setError} /></td><td>{v.status === "active" ? "active" : "archivée"}</td>
-                <td><button type="button" className="pcms-btn" onClick={() => setVF({ id: v.id, code: v.code, name: v.name, scientificName: v.scientificName, colorKey: v.colorKey, description: v.description || "", terroir: v.terroir || "" })}>Modifier</button>
+                <td><button type="button" className="pcms-btn" onClick={() => setVF({ id: v.id, code: v.code, name: v.name, scientificName: v.scientificName, colorKey: v.colorKey, description: v.description || "", terroir: v.terroir || "", translations: v.translations || {} })}>Modifier</button>
                   <button type="button" className="pcms-btn" onClick={() => run("updateVariety", { id: v.id, status: v.status === "active" ? "archived" : "active" })}>{v.status === "active" ? "Archiver" : "Réactiver"}</button></td></tr>
             ))}
           </tbody></table></div>
@@ -1096,7 +1123,24 @@ export default function GestionModule() {
             <Field label="Description (affichée au client)"><input {...bindV("description")} /></Field>
             <Field label="Couleur (vide = automatique selon le nom)"><select {...bindV("colorKey")} className="pcms-select"><option value="">Automatique</option>{(snap.colorPalette || []).map((c) => { const owner = snap.varieties.find((x) => x.colorKey === c.key && x.id !== vF.id && x.status !== "archived"); return <option key={c.key} value={c.key} disabled={!!owner}>{c.label} ({c.code}){owner ? ` — prise par ${owner.name}` : ""}</option>; })}</select></Field>
           </div>
-          <button type="button" className="pcms-btn pcms-btn-primary" onClick={() => run(vF.id ? "updateVariety" : "createVariety", vF, "Variété enregistrée.").then((r) => r && setVF({ code: "", name: "", scientificName: "", colorKey: "", description: "", terroir: "" }))}>Enregistrer</button>
+          <details className="gm-tr">
+            <summary>Traductions pour le client (espace client et e-mails) — {TRANSLATED_LANGS.filter((l) => vF.translations?.[l]?.description || vF.translations?.[l]?.terroir).length}/5 langue(s)</summary>
+            <p className="pcms-hint">Le français ci-dessus reste la référence ; une langue laissée vide affiche le texte français. Le nom du miel et le nom scientifique ne se traduisent pas.</p>
+            {TRANSLATED_LANGS.map((l) => {
+              const info = CLIENT_LANGS.find((x) => x.code === l);
+              const cur = vF.translations?.[l] || {};
+              const setTr = (field, value) => setVF((o) => ({ ...o, translations: { ...(o.translations || {}), [l]: { ...((o.translations || {})[l] || {}), [field]: value } } }));
+              return (
+                <div key={l} className="gm-tr-row" dir={info.dir}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <span className="gm-flag is-on" style={{ cursor: "default" }}><img src={info.flag} alt={info.label} /></span>
+                  <Field label={`Terroir — ${info.label}`}><input className="pcms-input" value={cur.terroir || ""} onChange={(e) => setTr("terroir", e.target.value)} /></Field>
+                  <Field label={`Description — ${info.label}`}><textarea className="pcms-input" rows={2} value={cur.description || ""} onChange={(e) => setTr("description", e.target.value)} /></Field>
+                </div>
+              );
+            })}
+          </details>
+          <button type="button" className="pcms-btn pcms-btn-primary" onClick={() => run(vF.id ? "updateVariety" : "createVariety", vF, "Variété enregistrée.").then((r) => r && setVF({ code: "", name: "", scientificName: "", colorKey: "", description: "", terroir: "", translations: {} }))}>Enregistrer</button>
         </section>
       )}
 

@@ -331,6 +331,7 @@ function createVariety(store, actor, p) {
     id: randomUUID(), code, name,
     scientificName: str(p.scientificName, 160), botanicalOrigin: str(p.botanicalOrigin, 200),
     description: str(p.description, 3000), terroir: str(p.terroir, 300),
+    translations: cleanTranslations(p.translations),
     photoUrl: str(p.photoUrl, 300).startsWith("/") ? str(p.photoUrl, 300) : "",
     status: "active", nameHistory: [], createdAt: now(), updatedAt: now(),
   };
@@ -361,6 +362,7 @@ function updateVariety(store, actor, p) {
   for (const [k, max] of [["scientificName", 160], ["botanicalOrigin", 200], ["description", 3000], ["terroir", 300]]) {
     if (p[k] !== undefined) v[k] = str(p[k], max);
   }
+  if (p.translations !== undefined) v.translations = cleanTranslations(p.translations);
   if (p.colorKey && p.colorKey !== v.colorKey) applyColor(v, pickColor(store, v, p.colorKey));
   if (p.photoUrl !== undefined) v.photoUrl = str(p.photoUrl, 300).startsWith("/") ? str(p.photoUrl, 300) : "";
   if (p.status !== undefined) v.status = p.status === "archived" ? "archived" : "active";
@@ -939,6 +941,19 @@ export async function verifyClientCode(dataset, input) {
   });
 }
 
+/** Traductions client d'un miel : { en: { description, terroir }, ar: … } (GO I18N). */
+const I18N_LANGS = ["en", "ar", "zh", "ja", "ko"];
+function cleanTranslations(t) {
+  const out = {};
+  if (!t || typeof t !== "object") return out;
+  for (const l of I18N_LANGS) {
+    const d = str(t[l]?.description, 3000);
+    const te = str(t[l]?.terroir, 300);
+    if (d || te) out[l] = { description: d, terroir: te };
+  }
+  return out;
+}
+
 /** Informations visibles par le client pour un périmètre (miel, année, récolte, codes, images, analyses). */
 function clientPayload(store, scopeType, scopeId) {
   const paths = pathsForScope(store, scopeType, scopeId);
@@ -953,6 +968,7 @@ function clientPayload(store, scopeType, scopeId) {
       variety: v ? v.name : "",
       scientificName: v ? v.scientificName : "",
       description: v ? v.description || "" : "",
+      translations: v ? cleanTranslations(v.translations) : {},
       terroir: v ? v.terroir || "" : "",
       color: v ? v.color || "" : "",
       images: v ? (v.images || []).map((x) => ({ file: x.file, alt: x.alt || v.name })) : [],

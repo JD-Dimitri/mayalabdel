@@ -31,6 +31,7 @@ export async function POST(request) {
       scientificName: p.scientificName,
       description: p.description,
       terroir: p.terroir,
+      translations: p.translations,
       color: p.color,
       images: p.images.map((x) => ({ alt: x.alt, url: `/api/eurofins/image?f=${encodeURIComponent(x.file)}` })),
       year: p.year,

@@ -306,3 +306,25 @@ test("météo : relevé en direct consigné puis rattaché à la récolte", asyn
     globalThis.fetch = realFetch;
   }
 });
+
+test("GO I18N : espace client et e-mails dans les 6 langues", async () => {
+  const i18n = await import("../../src/lib/gestion/i18n.mjs");
+  assert.deepEqual(i18n.CLIENT_LANGS.map((l) => l.code), ["fr", "en", "ar", "zh", "ja", "ko"]);
+  for (const l of i18n.CLIENT_LANGS) {
+    const e = i18n.emailText(l.code);
+    for (const k of ["honey", "code", "button", "note", "space", "defaultSubject"]) assert.ok(e[k], `${l.code}.${k}`);
+    assert.ok(e.subject("Tan Rouge", 2026).includes("Tan Rouge"));
+    assert.ok(e.message("Tan Rouge", false, { year: 2026, number: 2 }).includes("2026"));
+  }
+  assert.equal(i18n.clientSpacePath("fr"), "/client/informations-gestion");
+  assert.equal(i18n.clientSpacePath("ja"), "/ja/client/informations-gestion");
+  assert.equal(i18n.clientSpacePath("xx"), "/client/informations-gestion", "langue inconnue -> français");
+  assert.equal(i18n.translateWeather("Partiellement nuageux", "en"), "Partly cloudy");
+  assert.equal(i18n.translateWeather("Texte libre", "ko"), "Texte libre", "texte inconnu laissé tel quel");
+  // Traductions d'un miel : saisies dans Variétés, transmises à l'espace client, repli français.
+  const v = await svc.runAction("real", "test", "createVariety", { name: "Miel Test I18N", description: "Un miel doux.", terroir: "Hauts", translations: { en: { description: "A gentle honey.", terroir: "" }, xx: { description: "ignoré" } } });
+  assert.deepEqual(Object.keys(v.translations), ["en"]);
+  assert.equal(i18n.localizedVarietyText(v, "description", "en"), "A gentle honey.");
+  assert.equal(i18n.localizedVarietyText(v, "terroir", "en"), "Hauts", "vide -> français");
+  assert.equal(i18n.localizedVarietyText(v, "description", "ja"), "Un miel doux.");
+});

@@ -9,6 +9,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useLanguage } from "@/context/LanguageContext";
 import UsedCodeNotice from "@/components/UsedCodeNotice";
+import LanguageSwitcher from "@/components/layout/LanguageSwitcher";
+import { translateWeather, localizedVarietyText } from "@/lib/gestion/i18n.mjs";
 
 const T = {
   fr: { ambiguous: "Ce code existe dans plusieurs récoltes : choisissez celle de votre pot.", title: "Espace client", intro: "Saisissez le code reçu pour consulter les informations de votre miel.", code: "Votre code", submit: "Consulter", loading: "Vérification…", notFound: "Code inconnu ou inactif.", tooMany: "Trop de tentatives. Réessayez dans quelques minutes.", error: "Service momentanément indisponible.", year: "Année", harvest: "Récolte", harvestNo: "n°", date: "Date", schedule: "Horaires", weather: "Météo", temperature: "Température", humidity: "Humidité", place: "Lieu", altitude: "Altitude", terroir: "Terroir", references: "Vos codes produit", analyses: "Analyses", view: "Consulter", download: "Télécharger", noDoc: "Aucune analyse n’est encore associée à ce miel.", other: "Saisir un autre code", privacy: "Ce code est personnel : ne le partagez pas." },
@@ -82,7 +84,8 @@ export default function ClientInformationsPage() {
     <main className="ci-page" dir={t.dir || "ltr"}>
       <style>{`
         .ci-page { min-height:100vh; background:#0a0a0a; color:#f5f0e8; padding:120px 20px 80px; font-family:var(--font-cormorant, Georgia, serif); }
-        .ci-wrap { max-width:760px; margin:0 auto; }
+        .ci-wrap { max-width:760px; margin:0 auto; position:relative; }
+        .ci-lang { display:flex; justify-content:center; margin:0 0 18px; }
         .ci-title { text-align:center; color:#d9a35f; font-size:15px; letter-spacing:.32em; text-transform:uppercase; margin:0 0 10px; }
         .ci-intro { text-align:center; color:rgba(245,240,232,.7); font-size:17px; margin:0 0 28px; }
         .ci-form { display:flex; flex-direction:column; align-items:center; gap:10px; max-width:360px; margin:0 auto; }
@@ -110,6 +113,8 @@ export default function ClientInformationsPage() {
         .ci-note { text-align:center; font-size:13px; color:rgba(245,240,232,.45); margin-top:18px; }
       `}</style>
       <div className="ci-wrap">
+        {/* Même rond drapeau que le site : le client choisit sa langue ici. */}
+        <div className="ci-lang"><LanguageSwitcher size={30} /></div>
         <h1 className="ci-title">{t.title}</h1>
         {status !== "ok" && (
           <>
@@ -147,14 +152,14 @@ export default function ClientInformationsPage() {
                 )}
                 <h2 className="ci-name">{h.color && <span className="ci-dot" style={{ background: h.color }} />}{h.variety}</h2>
                 {h.scientificName && <p className="ci-sci">{h.scientificName}</p>}
-                {h.description && <p className="ci-desc">{h.description}</p>}
-                {h.terroir && <div className="ci-row"><b>{t.terroir}</b><span>{h.terroir}</span></div>}
+                {localizedVarietyText(h, "description", lang) && <p className="ci-desc">{localizedVarietyText(h, "description", lang)}</p>}
+                {localizedVarietyText(h, "terroir", lang) && <div className="ci-row"><b>{t.terroir}</b><span>{localizedVarietyText(h, "terroir", lang)}</span></div>}
                 {h.harvests.map((p, k) => (
                   <div key={k} className="ci-harvest">
                     <div className="ci-harvest-head"><span>{t.year} {p.year}</span><span>{p.harvestNumber ? harvestLabel(t, lang, p.harvestNumber) : ""}</span></div>
                     {p.harvestDate && <div className="ci-row"><b>{t.date}</b><span>{fmtDate(p.harvestDate)}</span></div>}
                     {p.harvest?.startTime && <div className="ci-row"><b>{t.schedule}</b><span dir="ltr">{p.harvest.startTime}{p.harvest.endTime ? ` – ${p.harvest.endTime}` : ""}</span></div>}
-                    {p.harvest?.weather && <div className="ci-row"><b>{t.weather}</b><span>{p.harvest.weather}</span></div>}
+                    {p.harvest?.weather && <div className="ci-row"><b>{t.weather}</b><span>{translateWeather(p.harvest.weather, lang)}</span></div>}
                     {p.harvest?.temperatureC !== null && p.harvest?.temperatureC !== undefined && <div className="ci-row"><b>{t.temperature}</b><span dir="ltr">{p.harvest.temperatureC} °C</span></div>}
                     {p.harvest?.humidityPct !== null && p.harvest?.humidityPct !== undefined && <div className="ci-row"><b>{t.humidity}</b><span dir="ltr">{p.harvest.humidityPct} %</span></div>}
                     {p.harvest?.place && <div className="ci-row"><b>{t.place}</b><span>{p.harvest.place}</span></div>}
