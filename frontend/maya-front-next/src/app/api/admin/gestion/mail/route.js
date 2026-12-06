@@ -44,7 +44,7 @@ function html({ message, items, origin }) {
 <div style="color:#b76600;font-size:20px;letter-spacing:.2em">MAYA L’ABDEL®</div><div style="margin:5px 0 30px;color:#76552a;font-size:11px;letter-spacing:.28em">LUXURY HONEY · REUNION ISLAND</div>
 ${message ? `<p style="font-size:16px;line-height:1.7;white-space:pre-wrap">${esc(message)}</p>` : ""}
 <table role="presentation" style="width:100%;border-collapse:collapse;font-size:15px;margin-top:18px"><tr><th style="text-align:left;color:#76552a;font-weight:400;padding-bottom:6px">Miel</th><th style="text-align:left;color:#76552a;font-weight:400;padding-bottom:6px">Code produit</th><th style="text-align:left;color:#76552a;font-weight:400;padding-bottom:6px">Code d’accès</th></tr>${rows}</table>
-${anyCode ? `<p style="margin:28px 0;text-align:center"><a href="${esc(origin)}/acces-analyses-eurofins" style="display:inline-block;padding:12px 20px;border:1px solid #fe9100;color:#8a4e00;text-decoration:none">Consulter les analyses Eurofins</a></p><p style="font-size:13px;color:#665a4d">Le code d’accès est personnel : ne le partagez pas.</p>` : ""}
+${anyCode ? `<p style="margin:28px 0;text-align:center"><a href="${esc(origin)}/client/informations-gestion${items.filter((it) => it.code).length === 1 ? `#code=${encodeURIComponent(items.find((it) => it.code).code)}` : ""}" style="display:inline-block;padding:12px 20px;border:1px solid #fe9100;color:#8a4e00;text-decoration:none">Ouvrir mon espace client</a></p><p style="font-size:13px;color:#665a4d">Le code d’accès est personnel : ne le partagez pas.</p>` : ""}
 <div style="margin-top:32px;padding-top:18px;border-top:1px solid #dec9aa;color:#665a4d;text-align:center;font-size:11px;letter-spacing:.12em">Maya l’abdel® · Luxury Honey · Reunion Island</div></div></body></html>`;
 }
 
@@ -94,7 +94,7 @@ export async function POST(request) {
   }
   const origin = String(process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "") || new URL(request.url).origin;
   const items = prepared.items;
-  const text = `${message}\n\n${items.map((it) => `${it.varietyName} (${it.year}, récolte ${it.harvestNumber}) : ${it.reference}${it.code ? ` — code d'accès ${it.code}` : ""}`).join("\n")}${items.some((it) => it.code) ? `\n\nConsulter les analyses : ${origin}/acces-analyses-eurofins` : ""}`;
+  const text = `${message}\n\n${items.map((it) => `${it.varietyName} (${it.year}, récolte ${it.harvestNumber}) : ${it.reference}${it.code ? ` — code d'accès ${it.code}` : ""}`).join("\n")}${items.some((it) => it.code) ? `\n\nVotre espace client : ${origin}/client/informations-gestion` : ""}`;
   try {
     await transporter().sendMail({ from: `"Maya l'abdel®" <${process.env.SMTP_USER}>`, to, subject, html: html({ message, items, origin }), text, attachments });
   } catch (error) {

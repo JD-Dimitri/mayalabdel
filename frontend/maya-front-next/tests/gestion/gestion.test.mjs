@@ -207,3 +207,31 @@ test("modale Voir : modifier, supprimer, envoi par e-mail sans perte d'accès", 
   assert.equal(fin.find((x) => x.id === b.id).commercialReference, b.commercialReference);
   assert.notEqual((await svc.verifyClientCode("demo", first.items[0].code)).ok, true);
 });
+
+test("V2 : accès client dédié et images des miels", async () => {
+  const res = await svc.runAction("real", "test", "createHarvestWithCodes", { year: 2029, number: 1, total: 2, varieties: [{ name: "Baie Rose", quantity: 2, scientificName: "Schinus terebinthifolius" }] });
+  const d = svc.seriesDetail("real", res.series[0].id);
+  const vId = d.series.varietyId;
+  await svc.runAction("real", "test", "updateHarvest", { id: res.harvestId, weather: "Ensoleillé", temperatureC: 24 });
+  // Image : PNG minimal accepté, faux fichier refusé.
+  const png = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4580000000049454e44ae426082", "hex");
+  const img = await svc.addVarietyImage("real", "test", vId, png, "Pot de Baie Rose");
+  await assert.rejects(svc.addVarietyImage("real", "test", vId, Buffer.from("<svg/>"), ""), /Format refusé/);
+  assert.equal(svc.readVarietyImage("real", img.file).type, "image/png");
+  assert.throws(() => svc.readVarietyImage("real", "../../.env.local"), /introuvable/);
+  // Accès client : code personnel -> informations du miel uniquement.
+  const g = await svc.runAction("real", "test", "grantClientAccess", { instanceIds: [d.instances[0].id] });
+  const r = await svc.verifyClientCode("real", g.codes[0].code);
+  assert.equal(r.ok, true);
+  const p = r.products[0];
+  assert.equal(p.variety, "Baie Rose");
+  assert.equal(p.scientificName, "Schinus terebinthifolius");
+  assert.equal(p.year, 2029);
+  assert.equal(p.harvestNumber, 1);
+  assert.equal(p.harvest.weather, "Ensoleillé");
+  assert.equal(p.images[0].file, img.file);
+  assert.equal(p.references[0], d.instances[0].commercialReference);
+  assert.equal(JSON.stringify(r).includes("codeHash"), false);
+  await svc.runAction("real", "test", "removeVarietyImage", { varietyId: vId, imageId: img.id });
+  assert.throws(() => svc.readVarietyImage("real", img.file), /introuvable/);
+});

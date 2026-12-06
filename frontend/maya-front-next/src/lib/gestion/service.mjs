@@ -16,9 +16,9 @@
 //  - aucun document n'est associé automatiquement à un périmètre.
 
 import { randomUUID } from "node:crypto";
-import { writeFileSync, mkdirSync, existsSync, readFileSync } from "node:fs";
+import { writeFileSync, mkdirSync, existsSync, readFileSync, unlinkSync } from "node:fs";
 import { join, basename } from "node:path";
-import { withStore, readStore } from "./store.mjs";
+import { withStore, readStore, dataDir } from "./store.mjs";
 import { durationMinutes, productionStats, harvestTotal, varietyTotal } from "./calc.mjs";
 import { validateTemplate, formatReference, findCollisions } from "./referenceFormat.mjs";
 import { suggestColor, colorByKey, autoVarietyCode, normalizeName, COLORS } from "./varietyColors.mjs";
@@ -741,6 +741,23 @@ function mailPrepare(store, actor, p) {
   });
   return { items };
 }
+/**
+ * « Donner accès client » : un code d'accès personnel par produit, pour
+ * l'espace client /client/informations-gestion (jamais l'administration).
+ * Le code en clair n'est renvoyé qu'ici, une seule fois.
+ */
+function grantClientAccess(store, actor, p) {
+  const ids = Array.isArray(p.instanceIds) ? p.instanceIds.slice(0, 500) : [];
+  if (!ids.length) throw new GestionError("Aucun code sélectionné.");
+  const out = ids.map((id) => {
+    const i = need(find(store.instances, id), "Code");
+    if (i.status === "annule") throw new GestionError(`Le code ${i.commercialReference} est supprimé.`, 409);
+    const { record, plain } = newCode(store, actor, { scopeType: "instance", scopeId: i.id, label: "espace client", maxUses: null, expiresAt: null });
+    return { instanceId: i.id, reference: i.commercialReference, code: plain, hint: record.hint };
+  });
+  audit(store, actor, "acces-client.creation", out.map((x) => x.reference).join(", ").slice(0, 300), `${out.length} accès`);
+  return { codes: out };
+}
 /** Envoi par e-mail, étape 2 : valide (ok) ou annule (échec) les nouveaux codes. */
 function mailFinalize(store, actor, p) {
   const items = Array.isArray(p.items) ? p.items : [];
@@ -901,6 +918,16 @@ export async function verifyClientCode(dataset, input) {
         reference: i?.commercialReference || "",
         variety: v ? v.name : "",
         scientificName: v ? v.scientificName : "",
+        description: v ? v.description || "" : "",
+        terroir: v ? v.terroir || "" : "",
+        color: v ? v.color || "" : "",
+        images: v ? (v.images || []).map((x) => ({ file: x.file, alt: x.alt || v.name })) : [],
+        harvest: h ? {
+          startTime: h.startTime || "", endTime: h.endTime || "", durationMinutes: h.durationMinutes ?? null,
+          weather: h.weather || "", temperatureC: h.temperatureC ?? null, humidityPct: h.humidityPct ?? null,
+          place: [h.provenance?.place, h.provenance?.commune, h.provenance?.region].filter(Boolean).join(", "),
+          altitude: h.provenance?.altitude || "",
+        } : null,
         productType: s?.productType || "",
         productId: s?.productId || null,
         year: y?.year || null,
@@ -958,6 +985,63 @@ function savePdf(buffer) {
   writeFileSync(join(docsDir(), fileName), buffer);
   return fileName;
 }
+// ── Images des miels (V2) ─────────────────────────────────────────────────
+// Stockées hors de public/ (data/gestion-images/, jamais écrasé au
+// déploiement) et servies par une route : visibles sans reconstruire le site.
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const IMAGE_RE = /^[0-9a-f-]{36}\.(jpg|png|webp)$/;
+export function imagesDir() {
+  return join(dataDir(), "gestion-images");
+}
+function imageType(buffer) {
+  if (buffer.length > 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "jpg";
+  if (buffer.length > 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "png";
+  if (buffer.length > 12 && buffer.subarray(0, 4).toString("latin1") === "RIFF" && buffer.subarray(8, 12).toString("latin1") === "WEBP") return "webp";
+  return null;
+}
+export const IMAGE_MIME = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
+export async function addVarietyImage(dataset, actor, varietyId, buffer, alt = "") {
+  if (!buffer?.length) throw new GestionError("Image vide.");
+  if (buffer.length > MAX_IMAGE_BYTES) throw new GestionError("Image trop lourde (8 Mo maximum).");
+  const ext = imageType(buffer);
+  if (!ext) throw new GestionError("Format refusé : JPEG, PNG ou WebP uniquement.");
+  const file = `${randomUUID()}.${ext}`;
+  mkdirSync(imagesDir(), { recursive: true });
+  writeFileSync(join(imagesDir(), file), buffer);
+  try {
+    return await withStore(dataset, (store) => {
+      const v = need(find(store.varieties, varietyId), "Variété");
+      v.images = Array.isArray(v.images) ? v.images : [];
+      if (v.images.length >= 12) throw new GestionError("12 images maximum par miel.");
+      const img = { id: randomUUID(), file, alt: str(alt, 160) || v.name, createdAt: now() };
+      v.images.push(img);
+      audit(store, actor, "variete.image-ajout", v.code);
+      return img;
+    });
+  } catch (error) {
+    try { unlinkSync(join(imagesDir(), file)); } catch { /* déjà absent */ }
+    throw error;
+  }
+}
+function removeVarietyImage(store, actor, p) {
+  const v = need(find(store.varieties, p.varietyId), "Variété");
+  const img = (v.images || []).find((x) => x.id === p.imageId);
+  if (!img) throw new GestionError("Image introuvable.", 404);
+  v.images = v.images.filter((x) => x.id !== img.id);
+  try { unlinkSync(join(imagesDir(), img.file)); } catch { /* déjà absent */ }
+  audit(store, actor, "variete.image-suppression", v.code);
+  return { ok: true };
+}
+/** Lecture d'une image RÉFÉRENCÉE par un miel du jeu de données (sinon refus). */
+export function readVarietyImage(dataset, file) {
+  if (!IMAGE_RE.test(String(file))) throw new GestionError("Image introuvable.", 404);
+  const store = readStore(dataset);
+  if (!store.varieties.some((v) => (v.images || []).some((x) => x.file === file))) throw new GestionError("Image introuvable.", 404);
+  const path = join(imagesDir(), file);
+  if (!existsSync(path)) throw new GestionError("Image introuvable.", 404);
+  return { buffer: readFileSync(path), type: IMAGE_MIME[file.split(".").pop()] };
+}
+
 export async function addDocument(dataset, actor, meta, buffer, originalName) {
   const fileName = savePdf(buffer);
   return withStore(dataset, (store) => {
@@ -1166,7 +1250,7 @@ const ACTIONS = {
   generateSeries: (store, actor, p) => generateSeries(store, actor, { ...p, count: undefined, replaces: undefined }),
   deleteProvisionalSeries, closeSeries, reissueSeries, setInstanceStatus, linkSeriesProduct,
   generateHarvest, createHarvestWithCodes,
-  updateInstance, deleteInstances, mailPrepare, mailFinalize,
+  updateInstance, deleteInstances, mailPrepare, mailFinalize, removeVarietyImage, grantClientAccess,
   issueCodes, resetSeriesCodes, deleteSeriesCodes, revokeCode,
   updateDocument, linkDocument, unlinkDocument,
   updateSettings,

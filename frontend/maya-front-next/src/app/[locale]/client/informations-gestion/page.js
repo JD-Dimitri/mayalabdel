@@ -1,0 +1,169 @@
+"use client";
+
+// Espace client (V2 du module /gestion) : le client saisit le code reçu et
+// voit UNIQUEMENT les informations de son miel, par miel / année / récolte.
+// Aucun accès à /admin. Le lien envoyé peut porter le code dans le fragment
+// (#code=…), qui n'est jamais transmis au serveur ni journalisé ; il est
+// effacé de la barre d'adresse dès la lecture.
+
+import { useCallback, useEffect, useState } from "react";
+import { useLanguage } from "@/context/LanguageContext";
+
+const T = {
+  fr: { title: "Espace client", intro: "Saisissez le code reçu pour consulter les informations de votre miel.", code: "Votre code", submit: "Consulter", loading: "Vérification…", notFound: "Code inconnu ou inactif.", tooMany: "Trop de tentatives. Réessayez dans quelques minutes.", error: "Service momentanément indisponible.", year: "Année", harvest: "Récolte", harvestNo: "n°", date: "Date", schedule: "Horaires", weather: "Météo", temperature: "Température", humidity: "Humidité", place: "Lieu", altitude: "Altitude", terroir: "Terroir", references: "Vos codes produit", analyses: "Analyses", view: "Consulter", download: "Télécharger", noDoc: "Aucune analyse n’est encore associée à ce miel.", other: "Saisir un autre code", privacy: "Ce code est personnel : ne le partagez pas." },
+  en: { title: "Client area", intro: "Enter the code you received to view your honey’s information.", code: "Your code", submit: "View", loading: "Checking…", notFound: "Unknown or inactive code.", tooMany: "Too many attempts. Please try again in a few minutes.", error: "Service temporarily unavailable.", year: "Year", harvest: "Harvest", harvestNo: "no.", date: "Date", schedule: "Time", weather: "Weather", temperature: "Temperature", humidity: "Humidity", place: "Place", altitude: "Altitude", terroir: "Terroir", references: "Your product codes", analyses: "Analyses", view: "View", download: "Download", noDoc: "No analysis is linked to this honey yet.", other: "Enter another code", privacy: "This code is personal: do not share it." },
+  ar: { title: "فضاء العميل", intro: "أدخل الرمز الذي تلقيته للاطلاع على معلومات عسلك.", code: "رمزك", submit: "اطّلاع", loading: "جارٍ التحقق…", notFound: "رمز غير معروف أو غير نشط.", tooMany: "محاولات كثيرة. يرجى المحاولة بعد بضع دقائق.", error: "الخدمة غير متاحة مؤقتًا.", year: "السنة", harvest: "الحصاد", harvestNo: "رقم", date: "التاريخ", schedule: "التوقيت", weather: "الطقس", temperature: "الحرارة", humidity: "الرطوبة", place: "المكان", altitude: "الارتفاع", terroir: "الموطن", references: "رموز منتجاتك", analyses: "التحاليل", view: "اطّلاع", download: "تنزيل", noDoc: "لا يوجد تحليل مرتبط بهذا العسل بعد.", other: "إدخال رمز آخر", privacy: "هذا الرمز شخصي: لا تشاركه.", dir: "rtl" },
+  zh: { title: "客户专区", intro: "请输入您收到的代码，查看您的蜂蜜信息。", code: "您的代码", submit: "查看", loading: "正在验证…", notFound: "代码无效或未启用。", tooMany: "尝试次数过多，请几分钟后再试。", error: "服务暂时不可用。", year: "年份", harvest: "采收", harvestNo: "第", date: "日期", schedule: "时间", weather: "天气", temperature: "温度", humidity: "湿度", place: "地点", altitude: "海拔", terroir: "风土", references: "您的产品编号", analyses: "检测报告", view: "查看", download: "下载", noDoc: "该蜂蜜暂无关联的检测报告。", other: "输入其他代码", privacy: "此代码为个人专用，请勿分享。" },
+  ja: { title: "お客様専用ページ", intro: "受け取ったコードを入力して、蜂蜜の情報をご覧ください。", code: "コード", submit: "表示", loading: "確認中…", notFound: "コードが無効です。", tooMany: "試行回数が多すぎます。数分後に再度お試しください。", error: "現在ご利用いただけません。", year: "年", harvest: "採蜜", harvestNo: "第", date: "日付", schedule: "時間", weather: "天気", temperature: "気温", humidity: "湿度", place: "場所", altitude: "標高", terroir: "テロワール", references: "製品コード", analyses: "分析報告", view: "表示", download: "ダウンロード", noDoc: "この蜂蜜に関連する分析はまだありません。", other: "別のコードを入力", privacy: "このコードは個人用です。共有しないでください。" },
+  ko: { title: "고객 전용 공간", intro: "받으신 코드를 입력하여 꿀 정보를 확인하세요.", code: "코드", submit: "조회", loading: "확인 중…", notFound: "알 수 없거나 비활성화된 코드입니다.", tooMany: "시도 횟수가 너무 많습니다. 몇 분 후 다시 시도하세요.", error: "일시적으로 서비스를 이용할 수 없습니다.", year: "연도", harvest: "수확", harvestNo: "제", date: "날짜", schedule: "시간", weather: "날씨", temperature: "기온", humidity: "습도", place: "장소", altitude: "고도", terroir: "테루아", references: "제품 코드", analyses: "분석 보고서", view: "보기", download: "다운로드", noDoc: "이 꿀에 연결된 분석이 아직 없습니다.", other: "다른 코드 입력", privacy: "이 코드는 개인용입니다. 공유하지 마세요." },
+};
+const LOCALE = { fr: "fr-FR", en: "en-GB", ar: "ar", zh: "zh-CN", ja: "ja-JP", ko: "ko-KR" };
+
+function harvestLabel(t, lang, n) {
+  if (lang === "fr") return n === 1 ? "1re récolte" : `${n}e récolte`;
+  if (lang === "en") return `${t.harvest} ${t.harvestNo} ${n}`;
+  if (lang === "zh" || lang === "ja" || lang === "ko") return `${t.harvestNo}${n} ${t.harvest}`;
+  return `${t.harvest} ${t.harvestNo} ${n}`;
+}
+
+export default function ClientInformationsPage() {
+  const { currentLang } = useLanguage();
+  const lang = T[currentLang] ? currentLang : "fr";
+  const t = T[lang];
+  const [code, setCode] = useState("");
+  const [status, setStatus] = useState("idle"); // idle | loading | ok | refused
+  const [message, setMessage] = useState("");
+  const [data, setData] = useState(null);
+
+  const check = useCallback(async (value) => {
+    if (!value.trim()) return;
+    setStatus("loading"); setMessage("");
+    try {
+      const res = await fetch("/api/client/informations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: value }) });
+      const d = await res.json().catch(() => ({}));
+      if (d.ok) { setData(d); setStatus("ok"); setCode(""); return; }
+      setStatus("refused");
+      setMessage(d.reason === "too_many" ? "tooMany" : "notFound");
+    } catch {
+      setStatus("refused"); setMessage("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    let id;
+    const fromHash = () => {
+      const m = window.location.hash.match(/code=([^&]+)/);
+      if (!m) return;
+      const value = decodeURIComponent(m[1]);
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      id = setTimeout(() => check(value), 0);
+    };
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => { window.removeEventListener("hashchange", fromHash); clearTimeout(id); };
+  }, [check]);
+
+  const fmtDate = (d) => { try { return new Date(d).toLocaleDateString(LOCALE[lang]); } catch { return d; } };
+
+  // Regroupement miel -> année/récolte.
+  const honeys = [];
+  for (const p of data?.products || []) {
+    let h = honeys.find((x) => x.variety === p.variety);
+    if (!h) { h = { ...p, harvests: [] }; honeys.push(h); }
+    h.harvests.push(p);
+  }
+
+  return (
+    <main className="ci-page" dir={t.dir || "ltr"}>
+      <style>{`
+        .ci-page { min-height:100vh; background:#0a0a0a; color:#f5f0e8; padding:120px 20px 80px; font-family:var(--font-cormorant, Georgia, serif); }
+        .ci-wrap { max-width:760px; margin:0 auto; }
+        .ci-title { text-align:center; color:#d9a35f; font-size:15px; letter-spacing:.32em; text-transform:uppercase; margin:0 0 10px; }
+        .ci-intro { text-align:center; color:rgba(245,240,232,.7); font-size:17px; margin:0 0 28px; }
+        .ci-form { display:flex; flex-direction:column; align-items:center; gap:10px; max-width:360px; margin:0 auto; }
+        .ci-label { font-size:11px; letter-spacing:.22em; text-transform:uppercase; color:rgba(217,163,95,.75); }
+        .ci-input { width:100%; background:transparent; border:1px solid rgba(217,163,95,.35); border-radius:4px; padding:10px; font-size:17px; letter-spacing:.08em; color:#f5f0e8; text-align:center; font-family:monospace; outline:none; }
+        .ci-input:focus { border-color:rgba(217,163,95,.85); }
+        .ci-btn { border:1.5px solid rgba(217,163,95,.7); border-radius:9999px; padding:6px 20px; font-style:italic; color:#d9a35f; background:transparent; cursor:pointer; font-family:inherit; font-size:15px; }
+        .ci-btn:disabled { opacity:.5; cursor:default; }
+        .ci-msg { text-align:center; margin-top:18px; color:rgba(217,130,95,.9); }
+        .ci-honey { border:1px solid rgba(217,163,95,.25); padding:22px; margin:0 0 26px; }
+        .ci-gallery { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; margin:0 0 16px; }
+        .ci-gallery img { width:100%; aspect-ratio:1/1; object-fit:cover; border:1px solid rgba(217,163,95,.3); display:block; }
+        .ci-name { font-size:26px; margin:0; display:flex; align-items:center; gap:10px; }
+        .ci-dot { width:12px; height:12px; border-radius:2px; display:inline-block; }
+        .ci-sci { font-style:italic; color:rgba(217,163,95,.9); margin:2px 0 12px; }
+        .ci-desc { color:rgba(245,240,232,.8); line-height:1.6; margin:0 0 10px; white-space:pre-wrap; }
+        .ci-row { display:flex; gap:12px; padding:6px 0; border-top:1px solid rgba(217,163,95,.12); font-size:15px; }
+        .ci-row b { color:rgba(217,163,95,.85); font-weight:400; text-transform:uppercase; letter-spacing:.12em; font-size:12px; min-width:120px; padding-top:2px; }
+        .ci-harvest { margin-top:16px; }
+        .ci-harvest-head { display:flex; gap:18px; background:rgba(217,163,95,.1); padding:8px 12px; color:#f4c77c; letter-spacing:.08em; }
+        .ci-refs { font-family:monospace; color:#f4c77c; direction:ltr; }
+        .ci-doc { display:flex; justify-content:space-between; gap:12px; padding:10px 0; border-top:1px solid rgba(217,163,95,.15); }
+        .ci-doc a { color:#d9a35f; }
+        .ci-note { text-align:center; font-size:13px; color:rgba(245,240,232,.45); margin-top:18px; }
+      `}</style>
+      <div className="ci-wrap">
+        <h1 className="ci-title">{t.title}</h1>
+        {status !== "ok" && (
+          <>
+            <p className="ci-intro">{t.intro}</p>
+            <form className="ci-form" onSubmit={(e) => { e.preventDefault(); check(code); }}>
+              <label className="ci-label" htmlFor="ci-code">{t.code}</label>
+              <input id="ci-code" className="ci-input" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} dir="ltr" placeholder="MLC-XXXX-XXXX-XXXX" />
+              <button type="submit" className="ci-btn" disabled={status === "loading" || !code.trim()}>{status === "loading" ? t.loading : t.submit}</button>
+            </form>
+            {status === "refused" && <p className="ci-msg" role="alert">{t[message] || t.notFound}</p>}
+            <p className="ci-note">{t.privacy}</p>
+          </>
+        )}
+
+        {status === "ok" && data && (
+          <>
+            {honeys.map((h, i) => (
+              <section key={i} className="ci-honey">
+                {h.images?.length > 0 && (
+                  <div className="ci-gallery">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {h.images.map((img, k) => <img key={k} src={img.url} alt={img.alt} loading="lazy" />)}
+                  </div>
+                )}
+                <h2 className="ci-name">{h.color && <span className="ci-dot" style={{ background: h.color }} />}{h.variety}</h2>
+                {h.scientificName && <p className="ci-sci">{h.scientificName}</p>}
+                {h.description && <p className="ci-desc">{h.description}</p>}
+                {h.terroir && <div className="ci-row"><b>{t.terroir}</b><span>{h.terroir}</span></div>}
+                {h.harvests.map((p, k) => (
+                  <div key={k} className="ci-harvest">
+                    <div className="ci-harvest-head"><span>{t.year} {p.year}</span><span>{p.harvestNumber ? harvestLabel(t, lang, p.harvestNumber) : ""}</span></div>
+                    {p.harvestDate && <div className="ci-row"><b>{t.date}</b><span>{fmtDate(p.harvestDate)}</span></div>}
+                    {p.harvest?.startTime && <div className="ci-row"><b>{t.schedule}</b><span dir="ltr">{p.harvest.startTime}{p.harvest.endTime ? ` – ${p.harvest.endTime}` : ""}</span></div>}
+                    {p.harvest?.weather && <div className="ci-row"><b>{t.weather}</b><span>{p.harvest.weather}</span></div>}
+                    {p.harvest?.temperatureC !== null && p.harvest?.temperatureC !== undefined && <div className="ci-row"><b>{t.temperature}</b><span dir="ltr">{p.harvest.temperatureC} °C</span></div>}
+                    {p.harvest?.humidityPct !== null && p.harvest?.humidityPct !== undefined && <div className="ci-row"><b>{t.humidity}</b><span dir="ltr">{p.harvest.humidityPct} %</span></div>}
+                    {p.harvest?.place && <div className="ci-row"><b>{t.place}</b><span>{p.harvest.place}</span></div>}
+                    {p.harvest?.altitude && <div className="ci-row"><b>{t.altitude}</b><span>{p.harvest.altitude}</span></div>}
+                    {p.references?.length > 0 && <div className="ci-row"><b>{t.references}</b><span className="ci-refs">{p.references.join(", ")}{p.referenceCount > p.references.length ? ` … (${p.referenceCount})` : ""}</span></div>}
+                  </div>
+                ))}
+              </section>
+            ))}
+            <section className="ci-honey">
+              <p className="ci-title" style={{ textAlign: "start", letterSpacing: ".2em" }}>{t.analyses}</p>
+              {data.documents.length === 0 && <p className="ci-desc">{t.noDoc}</p>}
+              {data.documents.map((d, i) => (
+                <div key={i} className="ci-doc">
+                  <span>{d.label}{d.date ? ` · ${fmtDate(d.date)}` : ""}</span>
+                  <span style={{ display: "flex", gap: 12 }}>
+                    <a href={d.url} target="_blank" rel="noopener noreferrer">{t.view}</a>
+                    {d.downloadUrl && <a href={d.downloadUrl}>{t.download}</a>}
+                  </span>
+                </div>
+              ))}
+            </section>
+            <p style={{ textAlign: "center" }}><button type="button" className="ci-btn" onClick={() => { setData(null); setStatus("idle"); }}>{t.other}</button></p>
+          </>
+        )}
+      </div>
+    </main>
+  );
+}

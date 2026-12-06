@@ -51,6 +51,10 @@ const css = `
   .gm-mini { font-size:12px; padding:2px 8px; margin-left:8px; }
   .gm-code-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:2px 12px; margin:4px 0; }
   .gm-yearsum td, .gm-yearsum th { cursor:pointer; }
+  .gm-imgs { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .gm-img { position:relative; display:inline-block; }
+  .gm-img img { width:54px; height:54px; object-fit:cover; border:1px solid rgba(217,163,95,.4); display:block; }
+  .gm-img button { position:absolute; top:-7px; right:-7px; width:20px; height:20px; border-radius:50%; border:1px solid #d9a35f; background:#111; color:#f4c77c; font-size:13px; line-height:16px; cursor:pointer; padding:0; }
   .gm-honeys td { vertical-align:middle; } .gm-honeys .gm-pill { font-size:14px; }
   .gm-cl-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 10px; }
   .gm-cl-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:7px 4px; border-bottom:1px solid rgba(217,163,95,.12); }
@@ -405,6 +409,7 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
   const [edit, setEdit] = useState(null);
   const [mailFor, setMailFor] = useState(null);
   const [showDeleted, setShowDeleted] = useState(false);
+  const [access, setAccess] = useState(null);
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/admin/gestion?dataset=${dataset}&view=series&id=${seriesId}`);
@@ -459,10 +464,13 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
             <span className="pcms-hint">{selected.length} sélectionné(s)</span>
             <button type="button" className="pcms-btn gm-mini" disabled={!selected.length} onClick={() => setMailFor(selected)}>Envoyer la sélection par e-mail</button>
             <button type="button" className="pcms-btn gm-mini" disabled={!selected.length} onClick={() => remove(selected.map((i) => i.id))}>Supprimer la sélection</button>
+            <button type="button" className="pcms-btn gm-mini" disabled={!selected.length} onClick={async () => { const r = await act("grantClientAccess", { instanceIds: selected.map((i) => i.id) }); if (r) setAccess(r.codes); }}>Donner accès client à la sélection</button>
             <label className="pcms-hint" style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={showDeleted} onChange={(e) => setShowDeleted(e.target.checked)} /> afficher les supprimés</label>
           </div>
           {error && <p className="pcms-error">{error}</p>}
           {notice && <p className="pcms-notice">{notice}</p>}
+          {dataset === "demo" && <p className="pcms-hint">Espace démo : l&apos;espace client ne lit que les données réelles ; les accès créés ici ne s&apos;ouvriront pas côté client.</p>}
+          {access && <AccessBox codes={access} onClose={() => setAccess(null)} />}
           {rows.map((i) => {
             const off = i.status === "annule";
             return (
@@ -480,6 +488,7 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
                     <button type="button" className="pcms-btn" onClick={() => remove([i.id])}>Supprimer</button>
                     <button type="button" className="pcms-btn" onClick={() => setEdit(edit?.id === i.id ? null : { id: i.id, commercialReference: i.commercialReference, clientName: i.clientName || "", clientEmail: i.clientEmail || "", note: i.note || "" })}>Modifier</button>
                     <button type="button" className="pcms-btn" onClick={() => setMailFor([i])}>Envoyer par e-mail</button>
+                    <button type="button" className="pcms-btn" onClick={async () => { const r = await act("grantClientAccess", { instanceIds: [i.id] }); if (r) setAccess(r.codes); }}>Donner accès client</button>
                   </span>
                 )}
                 {edit?.id === i.id && (
@@ -499,6 +508,36 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
         </div>
       </section>
       {mailFor && <MailModal dataset={dataset} items={mailFor} variety={v} harvest={detail.harvest} documents={documents} onClose={() => setMailFor(null)} onSent={async (msg) => { setMailFor(null); setSel(new Set()); setNotice(msg); await load(); onChanged(); }} />}
+    </div>
+  );
+}
+
+// ── Accès client : code + lien privé vers /client/informations-gestion ──
+function AccessBox({ codes, onClose }) {
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const link = (c) => `${origin}/client/informations-gestion#code=${encodeURIComponent(c.code)}`;
+  const [copied, setCopied] = useState("");
+  const copy = async (text, key) => { try { await navigator.clipboard.writeText(text); setCopied(key); } catch { setCopied(""); } };
+  const all = codes.map((c) => `${c.reference} : ${c.code} — ${link(c)}`).join("\n");
+  return (
+    <div className="gm-codes" style={{ fontFamily: "inherit" }}>
+      <p style={{ margin: "0 0 6px", color: "#f4c77c" }}><b>Accès client créé{codes.length > 1 ? "s" : ""}</b> — à remettre au client. Ces codes ne seront plus affichés : copiez-les maintenant.</p>
+      <p className="pcms-hint" style={{ margin: "0 0 8px" }}>Le client ouvre le lien (ou saisit son code sur /client/informations-gestion) et voit uniquement les informations de son miel : jamais l&apos;administration.</p>
+      {codes.map((c) => (
+        <div key={c.instanceId} className="gm-cl-row">
+          <span className="gm-cl-ref">{c.reference}</span>
+          <span className="gm-pill" style={{ fontSize: 15 }}>{c.code}</span>
+          <span className="gm-cl-actions">
+            <button type="button" className="pcms-btn" onClick={() => copy(c.code, `c${c.instanceId}`)}>{copied === `c${c.instanceId}` ? "Copié ✓" : "Copier le code"}</button>
+            <button type="button" className="pcms-btn" onClick={() => copy(link(c), `l${c.instanceId}`)}>{copied === `l${c.instanceId}` ? "Copié ✓" : "Copier le lien"}</button>
+            <a className="pcms-btn" href={link(c)} target="_blank" rel="noopener noreferrer">Ouvrir l&apos;espace client ↗</a>
+          </span>
+        </div>
+      ))}
+      <p style={{ marginTop: 8 }}>
+        {codes.length > 1 && <button type="button" className="pcms-btn gm-mini" onClick={() => copy(all, "all")}>{copied === "all" ? "Copié ✓" : "Tout copier"}</button>}
+        <button type="button" className="pcms-btn gm-mini" onClick={onClose}>Fermer</button>
+      </p>
     </div>
   );
 }
@@ -545,7 +584,7 @@ function MailModal({ dataset, items, variety, harvest, documents, onClose, onSen
           </div>
           <Field label="Message"><textarea className="pcms-input" rows={6} value={message} onChange={(e) => setMessage(e.target.value)} /></Field>
           <label style={{ display: "flex", gap: 8, alignItems: "flex-start", margin: "10px 0" }}><input type="checkbox" checked={newAccessCode} onChange={(e) => setNewAccessCode(e.target.checked)} />
-            <span>Joindre un code d&apos;accès client par produit (page « Accès analyses Eurofins »). <span className="pcms-hint">Un nouveau code est créé ; l&apos;ancien n&apos;est révoqué qu&apos;après un envoi réussi.</span></span></label>
+            <span>Joindre un code d&apos;accès client par produit (espace client /client/informations-gestion). <span className="pcms-hint">Un nouveau code est créé ; l&apos;ancien n&apos;est révoqué qu&apos;après un envoi réussi.</span></span></label>
           <label style={{ display: "flex", gap: 8, alignItems: "center", margin: "0 0 10px" }}><input type="checkbox" checked={markDistributed} onChange={(e) => setMarkDistributed(e.target.checked)} /> Marquer comme distribué après l&apos;envoi</label>
           <p className="pcms-section-title" style={{ marginTop: 12 }}>Joindre aussi</p>
           {usable.length === 0 ? <p className="pcms-hint">Aucun document Eurofins enregistré.</p> : usable.map((d) => (
@@ -557,6 +596,35 @@ function MailModal({ dataset, items, variety, harvest, documents, onClose, onSen
           <button type="button" className="pcms-btn" disabled={busy} onClick={onClose}>Annuler</button>
         </div>
       </section>
+    </div>
+  );
+}
+
+// ── Images d'un miel (V2) : vignettes, ajout, suppression ──────────────────
+function VarietyImages({ dataset, v, run, onChanged, setError }) {
+  const [busy, setBusy] = useState(false);
+  const imgs = v.images || [];
+  const upload = async (files) => {
+    setBusy(true);
+    for (const f of files) {
+      const fd = new FormData(); fd.append("dataset", dataset); fd.append("varietyId", v.id); fd.append("file", f);
+      const res = await fetch("/api/admin/gestion/images", { method: "POST", body: fd });
+      if (!res.ok) { const d = await res.json().catch(() => ({})); setError(d.error || "Envoi de l'image impossible."); break; }
+    }
+    setBusy(false); onChanged();
+  };
+  return (
+    <div className="gm-imgs">
+      {imgs.map((x) => (
+        <span key={x.id} className="gm-img">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`/api/admin/gestion/images?dataset=${dataset}&f=${encodeURIComponent(x.file)}`} alt={x.alt || v.name} />
+          <button type="button" aria-label="Supprimer l'image" onClick={() => { if (window.confirm("Supprimer cette image ?")) run("removeVarietyImage", { varietyId: v.id, imageId: x.id }, "Image supprimée."); }}>×</button>
+        </span>
+      ))}
+      <label className="pcms-btn gm-mini" style={{ cursor: "pointer" }}>{busy ? "Envoi…" : "+ Image"}
+        <input type="file" accept="image/jpeg,image/png,image/webp" multiple style={{ display: "none" }} disabled={busy} onChange={(e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) upload(f); }} />
+      </label>
     </div>
   );
 }
@@ -711,7 +779,7 @@ export default function GestionModule() {
   const [yearF, , bindYear] = useForm({ year: "" });
   const [hF, setHF, bindH] = useForm({ yearId: "", number: "", date: "", startTime: "", endTime: "", weather: "", temperatureC: "", humidityPct: "", title: "" });
   const [lF, , bindL] = useForm({ harvestId: "", varietyId: "", productType: "Pot", quantity: "", unitWeightG: "50" });
-  const [vF, setVF, bindV] = useForm({ code: "", name: "", scientificName: "", colorKey: "" });
+  const [vF, setVF, bindV] = useForm({ code: "", name: "", scientificName: "", colorKey: "", description: "", terroir: "" });
   const [dF, , bindD] = useForm({ title: "", analysisRef: "", analysisDate: "", laboratory: "Eurofins" });
   const [linkF, , bindLink] = useForm({ documentId: "", target: "" });
 
@@ -745,6 +813,7 @@ export default function GestionModule() {
         <div className="pcms-actions" style={{ justifyContent: "center", marginBottom: 20 }}>
           <button type="button" className={`pcms-btn ${dataset === "real" ? "pcms-btn-primary" : ""}`} onClick={() => setDataset("real")}>Données réelles</button>
           <button type="button" className={`pcms-btn ${dataset === "demo" ? "pcms-btn-primary" : ""}`} onClick={() => setDataset("demo")}>Espace démo</button>
+          <a className="pcms-btn" href="/client/informations-gestion" target="_blank" rel="noopener noreferrer" title="Page client dédiée : informations du miel uniquement, sans accès à l'administration">Ouvrir l&apos;espace client ↗</a>
         </div>
       )}
       {dataset === "demo" && tab !== "produits" && <p className="pcms-notice" style={serif}>ESPACE DÉMO — données de démonstration, jamais mêlées à la production.</p>}
@@ -900,10 +969,10 @@ export default function GestionModule() {
       {tab === "varietes" && (
         <section className="pcms-panel" style={serif}>
           <p className="pcms-panel-title">Variétés</p>
-          <div className="gm-scroll"><table className="gm-table"><thead><tr><th>Code</th><th>Nom</th><th>Nom scientifique</th><th>Statut</th><th /></tr></thead><tbody>
+          <div className="gm-scroll"><table className="gm-table"><thead><tr><th>Code</th><th>Nom</th><th>Nom scientifique</th><th>Images</th><th>Statut</th><th /></tr></thead><tbody>
             {snap.varieties.map((v) => (
-              <tr key={v.id}><td><span className="gm-sw" style={{ background: v.color }} />{v.code}{v.colorCode && <span className="gm-cc">{v.colorCode}</span>}{v.used && <span className="pcms-hint"> (figé)</span>}</td><td>{v.name}{v.nameHistory?.length > 0 && <div className="pcms-hint">anciens noms : {v.nameHistory.map((n) => n.name).join(", ")}</div>}</td><td><i>{v.scientificName}</i></td><td>{v.status === "active" ? "active" : "archivée"}</td>
-                <td><button type="button" className="pcms-btn" onClick={() => setVF({ id: v.id, code: v.code, name: v.name, scientificName: v.scientificName, colorKey: v.colorKey })}>Modifier</button>
+              <tr key={v.id}><td><span className="gm-sw" style={{ background: v.color }} />{v.code}{v.colorCode && <span className="gm-cc">{v.colorCode}</span>}{v.used && <span className="pcms-hint"> (figé)</span>}</td><td>{v.name}{v.nameHistory?.length > 0 && <div className="pcms-hint">anciens noms : {v.nameHistory.map((n) => n.name).join(", ")}</div>}</td><td><i>{v.scientificName}</i></td><td><VarietyImages dataset={dataset} v={v} run={run} onChanged={reload} setError={setError} /></td><td>{v.status === "active" ? "active" : "archivée"}</td>
+                <td><button type="button" className="pcms-btn" onClick={() => setVF({ id: v.id, code: v.code, name: v.name, scientificName: v.scientificName, colorKey: v.colorKey, description: v.description || "", terroir: v.terroir || "" })}>Modifier</button>
                   <button type="button" className="pcms-btn" onClick={() => run("updateVariety", { id: v.id, status: v.status === "active" ? "archived" : "active" })}>{v.status === "active" ? "Archiver" : "Réactiver"}</button></td></tr>
             ))}
           </tbody></table></div>
@@ -912,9 +981,11 @@ export default function GestionModule() {
             <Field label="Code abrégé (vide = automatique)"><input {...bindV("code")} maxLength={6} /></Field>
             <Field label="Nom commercial"><input {...bindV("name")} /></Field>
             <Field label="Nom scientifique"><input {...bindV("scientificName")} /></Field>
+            <Field label="Terroir (affiché au client)"><input {...bindV("terroir")} /></Field>
+            <Field label="Description (affichée au client)"><input {...bindV("description")} /></Field>
             <Field label="Couleur (vide = automatique selon le nom)"><select {...bindV("colorKey")} className="pcms-select"><option value="">Automatique</option>{(snap.colorPalette || []).map((c) => { const owner = snap.varieties.find((x) => x.colorKey === c.key && x.id !== vF.id && x.status !== "archived"); return <option key={c.key} value={c.key} disabled={!!owner}>{c.label} ({c.code}){owner ? ` — prise par ${owner.name}` : ""}</option>; })}</select></Field>
           </div>
-          <button type="button" className="pcms-btn pcms-btn-primary" onClick={() => run(vF.id ? "updateVariety" : "createVariety", vF, "Variété enregistrée.").then((r) => r && setVF({ code: "", name: "", scientificName: "", colorKey: "" }))}>Enregistrer</button>
+          <button type="button" className="pcms-btn pcms-btn-primary" onClick={() => run(vF.id ? "updateVariety" : "createVariety", vF, "Variété enregistrée.").then((r) => r && setVF({ code: "", name: "", scientificName: "", colorKey: "", description: "", terroir: "" }))}>Enregistrer</button>
         </section>
       )}
 

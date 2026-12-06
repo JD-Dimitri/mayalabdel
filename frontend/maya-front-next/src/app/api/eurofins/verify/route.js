@@ -39,7 +39,7 @@ export async function POST(request) {
     return NextResponse.json({
       ok: true,
       kind: "client",
-      products: client.products,
+      products: client.products.map((p) => ({ ...p, images: p.images.map((x) => ({ alt: x.alt, url: `/api/eurofins/image?f=${encodeURIComponent(x.file)}` })) })),
       documents: client.documents.map((d) => ({
         label: d.title,
         date: d.analysisDate,
