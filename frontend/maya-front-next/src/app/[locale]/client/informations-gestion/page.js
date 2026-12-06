@@ -1,6 +1,6 @@
 "use client";
 
-// Espace client (V2 du module /gestion) : le client saisit le code reçu et
+// Espace client (V2 du module /gestion) : le client saisit son CODE PRODUIT (ex. TR001-089/345) et
 // voit UNIQUEMENT les informations de son miel, par miel / année / récolte.
 // Aucun accès à /admin. Le lien envoyé peut porter le code dans le fragment
 // (#code=…), qui n'est jamais transmis au serveur ni journalisé ; il est
@@ -10,12 +10,12 @@ import { useCallback, useEffect, useState } from "react";
 import { useLanguage } from "@/context/LanguageContext";
 
 const T = {
-  fr: { title: "Espace client", intro: "Saisissez le code reçu pour consulter les informations de votre miel.", code: "Votre code", submit: "Consulter", loading: "Vérification…", notFound: "Code inconnu ou inactif.", tooMany: "Trop de tentatives. Réessayez dans quelques minutes.", error: "Service momentanément indisponible.", year: "Année", harvest: "Récolte", harvestNo: "n°", date: "Date", schedule: "Horaires", weather: "Météo", temperature: "Température", humidity: "Humidité", place: "Lieu", altitude: "Altitude", terroir: "Terroir", references: "Vos codes produit", analyses: "Analyses", view: "Consulter", download: "Télécharger", noDoc: "Aucune analyse n’est encore associée à ce miel.", other: "Saisir un autre code", privacy: "Ce code est personnel : ne le partagez pas." },
-  en: { title: "Client area", intro: "Enter the code you received to view your honey’s information.", code: "Your code", submit: "View", loading: "Checking…", notFound: "Unknown or inactive code.", tooMany: "Too many attempts. Please try again in a few minutes.", error: "Service temporarily unavailable.", year: "Year", harvest: "Harvest", harvestNo: "no.", date: "Date", schedule: "Time", weather: "Weather", temperature: "Temperature", humidity: "Humidity", place: "Place", altitude: "Altitude", terroir: "Terroir", references: "Your product codes", analyses: "Analyses", view: "View", download: "Download", noDoc: "No analysis is linked to this honey yet.", other: "Enter another code", privacy: "This code is personal: do not share it." },
-  ar: { title: "فضاء العميل", intro: "أدخل الرمز الذي تلقيته للاطلاع على معلومات عسلك.", code: "رمزك", submit: "اطّلاع", loading: "جارٍ التحقق…", notFound: "رمز غير معروف أو غير نشط.", tooMany: "محاولات كثيرة. يرجى المحاولة بعد بضع دقائق.", error: "الخدمة غير متاحة مؤقتًا.", year: "السنة", harvest: "الحصاد", harvestNo: "رقم", date: "التاريخ", schedule: "التوقيت", weather: "الطقس", temperature: "الحرارة", humidity: "الرطوبة", place: "المكان", altitude: "الارتفاع", terroir: "الموطن", references: "رموز منتجاتك", analyses: "التحاليل", view: "اطّلاع", download: "تنزيل", noDoc: "لا يوجد تحليل مرتبط بهذا العسل بعد.", other: "إدخال رمز آخر", privacy: "هذا الرمز شخصي: لا تشاركه.", dir: "rtl" },
-  zh: { title: "客户专区", intro: "请输入您收到的代码，查看您的蜂蜜信息。", code: "您的代码", submit: "查看", loading: "正在验证…", notFound: "代码无效或未启用。", tooMany: "尝试次数过多，请几分钟后再试。", error: "服务暂时不可用。", year: "年份", harvest: "采收", harvestNo: "第", date: "日期", schedule: "时间", weather: "天气", temperature: "温度", humidity: "湿度", place: "地点", altitude: "海拔", terroir: "风土", references: "您的产品编号", analyses: "检测报告", view: "查看", download: "下载", noDoc: "该蜂蜜暂无关联的检测报告。", other: "输入其他代码", privacy: "此代码为个人专用，请勿分享。" },
-  ja: { title: "お客様専用ページ", intro: "受け取ったコードを入力して、蜂蜜の情報をご覧ください。", code: "コード", submit: "表示", loading: "確認中…", notFound: "コードが無効です。", tooMany: "試行回数が多すぎます。数分後に再度お試しください。", error: "現在ご利用いただけません。", year: "年", harvest: "採蜜", harvestNo: "第", date: "日付", schedule: "時間", weather: "天気", temperature: "気温", humidity: "湿度", place: "場所", altitude: "標高", terroir: "テロワール", references: "製品コード", analyses: "分析報告", view: "表示", download: "ダウンロード", noDoc: "この蜂蜜に関連する分析はまだありません。", other: "別のコードを入力", privacy: "このコードは個人用です。共有しないでください。" },
-  ko: { title: "고객 전용 공간", intro: "받으신 코드를 입력하여 꿀 정보를 확인하세요.", code: "코드", submit: "조회", loading: "확인 중…", notFound: "알 수 없거나 비활성화된 코드입니다.", tooMany: "시도 횟수가 너무 많습니다. 몇 분 후 다시 시도하세요.", error: "일시적으로 서비스를 이용할 수 없습니다.", year: "연도", harvest: "수확", harvestNo: "제", date: "날짜", schedule: "시간", weather: "날씨", temperature: "기온", humidity: "습도", place: "장소", altitude: "고도", terroir: "테루아", references: "제품 코드", analyses: "분석 보고서", view: "보기", download: "다운로드", noDoc: "이 꿀에 연결된 분석이 아직 없습니다.", other: "다른 코드 입력", privacy: "이 코드는 개인용입니다. 공유하지 마세요." },
+  fr: { ambiguous: "Ce code existe dans plusieurs récoltes : choisissez celle de votre pot.", title: "Espace client", intro: "Saisissez le code reçu pour consulter les informations de votre miel.", code: "Votre code", submit: "Consulter", loading: "Vérification…", notFound: "Code inconnu ou inactif.", tooMany: "Trop de tentatives. Réessayez dans quelques minutes.", error: "Service momentanément indisponible.", year: "Année", harvest: "Récolte", harvestNo: "n°", date: "Date", schedule: "Horaires", weather: "Météo", temperature: "Température", humidity: "Humidité", place: "Lieu", altitude: "Altitude", terroir: "Terroir", references: "Vos codes produit", analyses: "Analyses", view: "Consulter", download: "Télécharger", noDoc: "Aucune analyse n’est encore associée à ce miel.", other: "Saisir un autre code", privacy: "Ce code est personnel : ne le partagez pas." },
+  en: { ambiguous: "This code exists in several harvests: choose the one on your jar.", title: "Client area", intro: "Enter the code you received to view your honey’s information.", code: "Your code", submit: "View", loading: "Checking…", notFound: "Unknown or inactive code.", tooMany: "Too many attempts. Please try again in a few minutes.", error: "Service temporarily unavailable.", year: "Year", harvest: "Harvest", harvestNo: "no.", date: "Date", schedule: "Time", weather: "Weather", temperature: "Temperature", humidity: "Humidity", place: "Place", altitude: "Altitude", terroir: "Terroir", references: "Your product codes", analyses: "Analyses", view: "View", download: "Download", noDoc: "No analysis is linked to this honey yet.", other: "Enter another code", privacy: "This code is personal: do not share it." },
+  ar: { ambiguous: "هذا الرمز موجود في عدة حصادات: اختر حصاد برطمانك.", title: "فضاء العميل", intro: "أدخل الرمز الذي تلقيته للاطلاع على معلومات عسلك.", code: "رمزك", submit: "اطّلاع", loading: "جارٍ التحقق…", notFound: "رمز غير معروف أو غير نشط.", tooMany: "محاولات كثيرة. يرجى المحاولة بعد بضع دقائق.", error: "الخدمة غير متاحة مؤقتًا.", year: "السنة", harvest: "الحصاد", harvestNo: "رقم", date: "التاريخ", schedule: "التوقيت", weather: "الطقس", temperature: "الحرارة", humidity: "الرطوبة", place: "المكان", altitude: "الارتفاع", terroir: "الموطن", references: "رموز منتجاتك", analyses: "التحاليل", view: "اطّلاع", download: "تنزيل", noDoc: "لا يوجد تحليل مرتبط بهذا العسل بعد.", other: "إدخال رمز آخر", privacy: "هذا الرمز شخصي: لا تشاركه.", dir: "rtl" },
+  zh: { ambiguous: "此编号存在于多次采收中：请选择您这瓶蜂蜜的采收。", title: "客户专区", intro: "请输入您收到的代码，查看您的蜂蜜信息。", code: "您的代码", submit: "查看", loading: "正在验证…", notFound: "代码无效或未启用。", tooMany: "尝试次数过多，请几分钟后再试。", error: "服务暂时不可用。", year: "年份", harvest: "采收", harvestNo: "第", date: "日期", schedule: "时间", weather: "天气", temperature: "温度", humidity: "湿度", place: "地点", altitude: "海拔", terroir: "风土", references: "您的产品编号", analyses: "检测报告", view: "查看", download: "下载", noDoc: "该蜂蜜暂无关联的检测报告。", other: "输入其他代码", privacy: "此代码为个人专用，请勿分享。" },
+  ja: { ambiguous: "このコードは複数の採蜜に存在します。お手元の瓶の採蜜を選んでください。", title: "お客様専用ページ", intro: "受け取ったコードを入力して、蜂蜜の情報をご覧ください。", code: "コード", submit: "表示", loading: "確認中…", notFound: "コードが無効です。", tooMany: "試行回数が多すぎます。数分後に再度お試しください。", error: "現在ご利用いただけません。", year: "年", harvest: "採蜜", harvestNo: "第", date: "日付", schedule: "時間", weather: "天気", temperature: "気温", humidity: "湿度", place: "場所", altitude: "標高", terroir: "テロワール", references: "製品コード", analyses: "分析報告", view: "表示", download: "ダウンロード", noDoc: "この蜂蜜に関連する分析はまだありません。", other: "別のコードを入力", privacy: "このコードは個人用です。共有しないでください。" },
+  ko: { ambiguous: "이 코드는 여러 수확에 존재합니다. 병에 해당하는 수확을 선택하세요.", title: "고객 전용 공간", intro: "받으신 코드를 입력하여 꿀 정보를 확인하세요.", code: "코드", submit: "조회", loading: "확인 중…", notFound: "알 수 없거나 비활성화된 코드입니다.", tooMany: "시도 횟수가 너무 많습니다. 몇 분 후 다시 시도하세요.", error: "일시적으로 서비스를 이용할 수 없습니다.", year: "연도", harvest: "수확", harvestNo: "제", date: "날짜", schedule: "시간", weather: "날씨", temperature: "기온", humidity: "습도", place: "장소", altitude: "고도", terroir: "테루아", references: "제품 코드", analyses: "분석 보고서", view: "보기", download: "다운로드", noDoc: "이 꿀에 연결된 분석이 아직 없습니다.", other: "다른 코드 입력", privacy: "이 코드는 개인용입니다. 공유하지 마세요." },
 };
 const LOCALE = { fr: "fr-FR", en: "en-GB", ar: "ar", zh: "zh-CN", ja: "ja-JP", ko: "ko-KR" };
 
@@ -35,13 +35,16 @@ export default function ClientInformationsPage() {
   const [message, setMessage] = useState("");
   const [data, setData] = useState(null);
 
-  const check = useCallback(async (value) => {
+  const [choices, setChoices] = useState(null); // { code, list } si le code existe dans plusieurs récoltes
+
+  const check = useCallback(async (value, choice = null) => {
     if (!value.trim()) return;
     setStatus("loading"); setMessage("");
     try {
-      const res = await fetch("/api/client/informations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: value }) });
+      const res = await fetch("/api/client/informations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: value, choice }) });
       const d = await res.json().catch(() => ({}));
-      if (d.ok) { setData(d); setStatus("ok"); setCode(""); return; }
+      if (d.ok && d.ambiguous) { setChoices({ code: value, list: d.choices || [] }); setStatus("idle"); return; }
+      if (d.ok) { setData(d); setChoices(null); setStatus("ok"); setCode(""); return; }
       setStatus("refused");
       setMessage(d.reason === "too_many" ? "tooMany" : "notFound");
     } catch {
@@ -101,6 +104,7 @@ export default function ClientInformationsPage() {
         .ci-refs { font-family:monospace; color:#f4c77c; direction:ltr; }
         .ci-doc { display:flex; justify-content:space-between; gap:12px; padding:10px 0; border-top:1px solid rgba(217,163,95,.15); }
         .ci-doc a { color:#d9a35f; }
+        .ci-choices { display:flex; flex-direction:column; align-items:center; gap:8px; }
         .ci-note { text-align:center; font-size:13px; color:rgba(245,240,232,.45); margin-top:18px; }
       `}</style>
       <div className="ci-wrap">
@@ -110,10 +114,20 @@ export default function ClientInformationsPage() {
             <p className="ci-intro">{t.intro}</p>
             <form className="ci-form" onSubmit={(e) => { e.preventDefault(); check(code); }}>
               <label className="ci-label" htmlFor="ci-code">{t.code}</label>
-              <input id="ci-code" className="ci-input" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} dir="ltr" placeholder="MLC-XXXX-XXXX-XXXX" />
+              <input id="ci-code" className="ci-input" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} dir="ltr" placeholder="TR001-089/345" />
               <button type="submit" className="ci-btn" disabled={status === "loading" || !code.trim()}>{status === "loading" ? t.loading : t.submit}</button>
             </form>
             {status === "refused" && <p className="ci-msg" role="alert">{t[message] || t.notFound}</p>}
+            {choices && (
+              <div className="ci-choices">
+                <p className="ci-intro" style={{ margin: "22px 0 10px" }}>{t.ambiguous}</p>
+                {choices.list.map((c) => (
+                  <button key={c.choice} type="button" className="ci-btn" disabled={status === "loading"} onClick={() => check(choices.code, c.choice)}>
+                    {c.variety} · {t.year} {c.year} · {c.harvestNumber ? harvestLabel(t, lang, c.harvestNumber) : ""}
+                  </button>
+                ))}
+              </div>
+            )}
             <p className="ci-note">{t.privacy}</p>
           </>
         )}
@@ -160,7 +174,7 @@ export default function ClientInformationsPage() {
                 </div>
               ))}
             </section>
-            <p style={{ textAlign: "center" }}><button type="button" className="ci-btn" onClick={() => { setData(null); setStatus("idle"); }}>{t.other}</button></p>
+            <p style={{ textAlign: "center" }}><button type="button" className="ci-btn" onClick={() => { setData(null); setChoices(null); setStatus("idle"); }}>{t.other}</button></p>
           </>
         )}
       </div>

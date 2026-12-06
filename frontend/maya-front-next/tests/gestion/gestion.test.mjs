@@ -219,9 +219,14 @@ test("V2 : accès client dédié et images des miels", async () => {
   await assert.rejects(svc.addVarietyImage("real", "test", vId, Buffer.from("<svg/>"), ""), /Format refusé/);
   assert.equal(svc.readVarietyImage("real", img.file).type, "image/png");
   assert.throws(() => svc.readVarietyImage("real", "../../.env.local"), /introuvable/);
-  // Accès client : code personnel -> informations du miel uniquement.
+  // Accès client par le CODE PRODUIT (TR001-089/345) : refusé tant que
+  // l'accès n'est pas donné depuis /admin/gestion.
+  const ref = d.instances[0].commercialReference;
+  assert.equal((await svc.verifyProductCode("real", ref)).ok, false);
   const g = await svc.runAction("real", "test", "grantClientAccess", { instanceIds: [d.instances[0].id] });
-  const r = await svc.verifyClientCode("real", g.codes[0].code);
+  assert.equal(g.codes[0].reference, ref);
+  assert.equal((await svc.verifyProductCode("real", d.instances[1].commercialReference)).ok, false, "seul le code ouvert donne accès");
+  const r = await svc.verifyProductCode("real", ` ${ref.toLowerCase()} `);
   assert.equal(r.ok, true);
   const p = r.products[0];
   assert.equal(p.variety, "Baie Rose");
@@ -232,6 +237,21 @@ test("V2 : accès client dédié et images des miels", async () => {
   assert.equal(p.images[0].file, img.file);
   assert.equal(p.references[0], d.instances[0].commercialReference);
   assert.equal(JSON.stringify(r).includes("codeHash"), false);
+  // Même code dans une autre récolte : le client choisit la sienne.
+  const res2 = await svc.runAction("real", "test", "createHarvestWithCodes", { year: 2031, number: 1, total: 2, varieties: [{ name: "Baie Rose", quantity: 2 }] });
+  const d2 = svc.seriesDetail("real", res2.series[0].id);
+  assert.equal(d2.instances[0].commercialReference, ref);
+  await svc.runAction("real", "test", "grantClientAccess", { instanceIds: [d2.instances[0].id] });
+  const amb = await svc.verifyProductCode("real", ref);
+  assert.equal(amb.ambiguous, true);
+  assert.deepEqual(amb.choices.map((c) => c.year).sort(), [2029, 2031]);
+  const pick = await svc.verifyProductCode("real", ref, amb.choices.find((c) => c.year === 2031).choice);
+  assert.equal(pick.products[0].year, 2031);
+  // Retirer l'accès / supprimer le code : refermé.
+  await svc.runAction("real", "test", "grantClientAccess", { instanceIds: [d2.instances[0].id], value: false });
+  assert.equal((await svc.verifyProductCode("real", ref)).products[0].year, 2029);
+  await svc.runAction("real", "test", "deleteInstances", { ids: [d.instances[0].id] });
+  assert.equal((await svc.verifyProductCode("real", ref)).ok, false);
   await svc.runAction("real", "test", "removeVarietyImage", { varietyId: vId, imageId: img.id });
   assert.throws(() => svc.readVarietyImage("real", img.file), /introuvable/);
 });

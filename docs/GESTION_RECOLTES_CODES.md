@@ -65,6 +65,16 @@
 - Lors de la saisie (**« 2. Nouvelle récolte »**), choisir le relevé : la météo de la fiche (ciel, température, humidité, date si vide, détail du relevé) est celle du moment de la récolte. Un relevé peut aussi être rattaché après coup (« Rattacher à… »). Un relevé rattaché ne peut plus être supprimé (preuve).
 - Route `/api/admin/gestion/weather` ; données dans `weatherReadings` du jeu de données. Tests : 16/16.
 
+## Le code donné au client = le CODE PRODUIT (06/12)
+- Décision : le client reçoit et saisit **précisément le code produit** de son pot, forme `TR001-089/345` (plus de code `MLC-…`). Saisie tolérante (minuscules, espaces, tirets).
+- **Sécurité** : les codes étant séquentiels, un code n'ouvre l'espace client **que si l'accès a été donné** depuis /admin/gestion (« Donner accès client », par code ou pour la sélection) **ou après un envoi par e-mail réussi**. « Retirer l'accès » le referme ; supprimer un code le referme aussi. La ligne affiche « accès client ✓ ». Limite de 10 essais / 10 min conservée.
+- **Même code dans deux récoltes** (l'année et la récolte ne figurent pas dans le code) : l'espace client propose de choisir « Miel · Année · récolte ».
+- E-mail : tableau Miel | Votre code + bouton « Ouvrir mon espace client » (lien avec le code pour un seul produit). Les anciens codes `MLC-…` déjà remis restent lus.
+- Tests : 16/16 (cas : refus avant accès, accès donné, code voisin refusé, ambiguïté entre 2029 et 2031, retrait, suppression).
+
+### Client code = product code (EN)
+The client now enters exactly the product code printed on the jar (e.g. `TR001-089/345`). Because codes are sequential, a code only opens the client space once access has been granted from /admin/gestion ("Give client access") or after a successful e-mail send; "Remove access" or deleting the code closes it. If the same code exists in two harvests, the client picks theirs (honey · year · harvest). Legacy `MLC-…` codes still work.
+
 ## En attente du « GO I18N »
 - Traduction complète, sur le modèle des ronds drapeaux du site, de l'espace client (déjà en 6 langues, à valider) et des **e-mails envoyés** (objet, message, gabarit) : choix de la langue du destinataire dans la modale d'envoi.
 

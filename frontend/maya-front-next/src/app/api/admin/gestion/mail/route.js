@@ -5,8 +5,9 @@ import { parseRecipients } from "@/lib/recipients";
 import { runAction, readDocumentFile, GestionError } from "@/lib/gestion/service.mjs";
 
 // Envoi par e-mail d'une sélection de codes d'un miel (modale « Voir » de
-// /admin/gestion) : codes produit, nouveau code d'accès client facultatif,
-// documents Eurofins et pièces jointes libres.
+// /admin/gestion) : codes produit (le client les saisit dans l'espace client
+// /client/informations-gestion), documents Eurofins et pièces jointes libres.
+// Un envoi réussi ouvre l'accès client des codes envoyés.
 //
 // Ordre sûr : 1) préparation (nouveaux codes créés, anciens encore actifs),
 // 2) envoi SMTP, 3) finalisation : succès -> anciens codes révoqués ;
@@ -34,17 +35,20 @@ function transporter() {
   return globalThis.__mayaGestionMail;
 }
 
+function clientLink(origin, items) {
+  return `${origin}/client/informations-gestion${items.length === 1 ? `#code=${encodeURIComponent(items[0].reference)}` : ""}`;
+}
+
 function html({ message, items, origin }) {
   const rows = items.map((it) => `<tr>
     <td style="padding:9px 10px 9px 0;border-bottom:1px solid #eee1cf;vertical-align:top"><strong>${esc(it.varietyName)}</strong>${it.scientificName ? `<br><em style="color:#76552a">${esc(it.scientificName)}</em>` : ""}<br><span style="color:#76552a;font-size:13px">${esc(it.year)} · récolte n° ${esc(it.harvestNumber)}</span></td>
-    <td style="padding:9px 10px 9px 0;border-bottom:1px solid #eee1cf;font-family:monospace;font-size:16px;vertical-align:top">${esc(it.reference)}</td>
-    <td style="padding:9px 0;border-bottom:1px solid #eee1cf;font-family:monospace;font-size:16px;vertical-align:top">${it.code ? `<strong>${esc(it.code)}</strong>` : "—"}</td></tr>`).join("");
-  const anyCode = items.some((it) => it.code);
+    <td style="padding:9px 0;border-bottom:1px solid #eee1cf;font-family:monospace;font-size:17px;vertical-align:top"><strong>${esc(it.reference)}</strong></td></tr>`).join("");
   return `<!doctype html><html lang="fr"><body style="margin:0;background:#ffffff;color:#111111;font-family:Georgia,serif"><div style="max-width:680px;margin:0 auto;padding:38px 30px;border:1px solid #d6b07a;background:#ffffff">
 <div style="color:#b76600;font-size:20px;letter-spacing:.2em">MAYA L’ABDEL®</div><div style="margin:5px 0 30px;color:#76552a;font-size:11px;letter-spacing:.28em">LUXURY HONEY · REUNION ISLAND</div>
 ${message ? `<p style="font-size:16px;line-height:1.7;white-space:pre-wrap">${esc(message)}</p>` : ""}
-<table role="presentation" style="width:100%;border-collapse:collapse;font-size:15px;margin-top:18px"><tr><th style="text-align:left;color:#76552a;font-weight:400;padding-bottom:6px">Miel</th><th style="text-align:left;color:#76552a;font-weight:400;padding-bottom:6px">Code produit</th><th style="text-align:left;color:#76552a;font-weight:400;padding-bottom:6px">Code d’accès</th></tr>${rows}</table>
-${anyCode ? `<p style="margin:28px 0;text-align:center"><a href="${esc(origin)}/client/informations-gestion${items.filter((it) => it.code).length === 1 ? `#code=${encodeURIComponent(items.find((it) => it.code).code)}` : ""}" style="display:inline-block;padding:12px 20px;border:1px solid #fe9100;color:#8a4e00;text-decoration:none">Ouvrir mon espace client</a></p><p style="font-size:13px;color:#665a4d">Le code d’accès est personnel : ne le partagez pas.</p>` : ""}
+<table role="presentation" style="width:100%;border-collapse:collapse;font-size:15px;margin-top:18px"><tr><th style="text-align:left;color:#76552a;font-weight:400;padding-bottom:6px">Miel</th><th style="text-align:left;color:#76552a;font-weight:400;padding-bottom:6px">Votre code</th></tr>${rows}</table>
+<p style="margin:28px 0 10px;text-align:center"><a href="${esc(clientLink(origin, items))}" style="display:inline-block;padding:12px 20px;border:1px solid #fe9100;color:#8a4e00;text-decoration:none">Ouvrir mon espace client</a></p>
+<p style="font-size:13px;color:#665a4d;text-align:center">Saisissez votre code dans votre espace client pour consulter les informations de votre miel.</p>
 <div style="margin-top:32px;padding-top:18px;border-top:1px solid #dec9aa;color:#665a4d;text-align:center;font-size:11px;letter-spacing:.12em">Maya l’abdel® · Luxury Honey · Reunion Island</div></div></body></html>`;
 }
 
@@ -87,14 +91,14 @@ export async function POST(request) {
 
   let prepared;
   try {
-    prepared = await runAction(dataset, "maya-admin", "mailPrepare", { instanceIds: p.instanceIds, newAccessCode: Boolean(p.newAccessCode) });
+    prepared = await runAction(dataset, "maya-admin", "mailPrepare", { instanceIds: p.instanceIds, newAccessCode: false });
   } catch (error) {
     const status = error instanceof GestionError ? error.status : 500;
     return NextResponse.json({ error: error instanceof GestionError ? error.message : "Erreur interne." }, { status });
   }
   const origin = String(process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "") || new URL(request.url).origin;
   const items = prepared.items;
-  const text = `${message}\n\n${items.map((it) => `${it.varietyName} (${it.year}, récolte ${it.harvestNumber}) : ${it.reference}${it.code ? ` — code d'accès ${it.code}` : ""}`).join("\n")}${items.some((it) => it.code) ? `\n\nVotre espace client : ${origin}/client/informations-gestion` : ""}`;
+  const text = `${message}\n\n${items.map((it) => `${it.varietyName} (${it.year}, récolte ${it.harvestNumber}) : ${it.reference}`).join("\n")}\n\nVotre espace client : ${clientLink(origin, items)}`;
   try {
     await transporter().sendMail({ from: `"Maya l'abdel®" <${process.env.SMTP_USER}>`, to, subject, html: html({ message, items, origin }), text, attachments });
   } catch (error) {
@@ -103,5 +107,5 @@ export async function POST(request) {
     return NextResponse.json({ error: "L’e-mail n’a pas pu être envoyé. Aucun code n’a été modifié." }, { status: 502 });
   }
   await runAction(dataset, "maya-admin", "mailFinalize", { items, ok: true, to, markDistributed: Boolean(p.markDistributed) });
-  return NextResponse.json({ ok: true, sent: items.length, to, withAccessCode: items.some((it) => it.code) });
+  return NextResponse.json({ ok: true, sent: items.length, to, withAccessCode: true });
 }

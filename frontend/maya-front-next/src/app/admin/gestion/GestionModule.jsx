@@ -472,6 +472,7 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
             <button type="button" className="pcms-btn gm-mini" disabled={!selected.length} onClick={() => setMailFor(selected)}>Envoyer la sélection par e-mail</button>
             <button type="button" className="pcms-btn gm-mini" disabled={!selected.length} onClick={() => remove(selected.map((i) => i.id))}>Supprimer la sélection</button>
             <button type="button" className="pcms-btn gm-mini" disabled={!selected.length} onClick={async () => { const r = await act("grantClientAccess", { instanceIds: selected.map((i) => i.id) }); if (r) setAccess(r.codes); }}>Donner accès client à la sélection</button>
+            <button type="button" className="pcms-btn gm-mini" disabled={!selected.some((i) => i.clientAccess)} onClick={() => act("grantClientAccess", { instanceIds: selected.filter((i) => i.clientAccess).map((i) => i.id), value: false }, "Accès client retiré.")}>Retirer l&apos;accès client</button>
             <label className="pcms-hint" style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={showDeleted} onChange={(e) => setShowDeleted(e.target.checked)} /> afficher les supprimés</label>
           </div>
           {error && <p className="pcms-error">{error}</p>}
@@ -489,13 +490,15 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
                   {i.clientName || i.clientEmail ? ` · ${[i.clientName, i.clientEmail].filter(Boolean).join(" — ")}` : ""}
                   {i.lastSentAt ? ` · envoyé le ${new Date(i.lastSentAt).toLocaleDateString("fr-FR")}` : ""}
                   {i.originalReference ? ` · à l'origine ${i.originalReference}` : ""}
+                  {!off && i.clientAccess ? " · accès client ✓" : ""}
                 </span>
                 {!off && (
                   <span className="gm-cl-actions">
                     <button type="button" className="pcms-btn" onClick={() => remove([i.id])}>Supprimer</button>
                     <button type="button" className="pcms-btn" onClick={() => setEdit(edit?.id === i.id ? null : { id: i.id, commercialReference: i.commercialReference, clientName: i.clientName || "", clientEmail: i.clientEmail || "", note: i.note || "" })}>Modifier</button>
                     <button type="button" className="pcms-btn" onClick={() => setMailFor([i])}>Envoyer par e-mail</button>
-                    <button type="button" className="pcms-btn" onClick={async () => { const r = await act("grantClientAccess", { instanceIds: [i.id] }); if (r) setAccess(r.codes); }}>Donner accès client</button>
+                    <button type="button" className="pcms-btn" onClick={async () => { const r = await act("grantClientAccess", { instanceIds: [i.id] }); if (r) setAccess(r.codes); }}>{i.clientAccess ? "Accès client ✓ (lien)" : "Donner accès client"}</button>
+                    {i.clientAccess && <button type="button" className="pcms-btn" onClick={() => act("grantClientAccess", { instanceIds: [i.id], value: false }, "Accès client retiré.")}>Retirer l&apos;accès</button>}
                   </span>
                 )}
                 {edit?.id === i.id && (
@@ -519,23 +522,22 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
   );
 }
 
-// ── Accès client : code + lien privé vers /client/informations-gestion ──
+// ── Accès client : le CODE PRODUIT (ex. TR001-089/345) + lien vers /client/informations-gestion ──
 function AccessBox({ codes, onClose }) {
   const origin = typeof window !== "undefined" ? window.location.origin : "";
-  const link = (c) => `${origin}/client/informations-gestion#code=${encodeURIComponent(c.code)}`;
+  const link = (c) => `${origin}/client/informations-gestion#code=${encodeURIComponent(c.reference)}`;
   const [copied, setCopied] = useState("");
   const copy = async (text, key) => { try { await navigator.clipboard.writeText(text); setCopied(key); } catch { setCopied(""); } };
-  const all = codes.map((c) => `${c.reference} : ${c.code} — ${link(c)}`).join("\n");
+  const all = codes.map((c) => `${c.reference} — ${link(c)}`).join("\n");
   return (
     <div className="gm-codes" style={{ fontFamily: "inherit" }}>
-      <p style={{ margin: "0 0 6px", color: "#f4c77c" }}><b>Accès client créé{codes.length > 1 ? "s" : ""}</b> — à remettre au client. Ces codes ne seront plus affichés : copiez-les maintenant.</p>
-      <p className="pcms-hint" style={{ margin: "0 0 8px" }}>Le client ouvre le lien (ou saisit son code sur /client/informations-gestion) et voit uniquement les informations de son miel : jamais l&apos;administration.</p>
+      <p style={{ margin: "0 0 6px", color: "#f4c77c" }}><b>Accès client ouvert{codes.length > 1 ? "s" : ""}</b> — le client saisit son code produit (celui de son pot) sur /client/informations-gestion, ou ouvre le lien.</p>
+      <p className="pcms-hint" style={{ margin: "0 0 8px" }}>Il voit uniquement les informations de son miel, jamais l&apos;administration. Un code sans accès donné reste refusé ; « Retirer l&apos;accès » le referme.</p>
       {codes.map((c) => (
         <div key={c.instanceId} className="gm-cl-row">
-          <span className="gm-cl-ref">{c.reference}</span>
-          <span className="gm-pill" style={{ fontSize: 15 }}>{c.code}</span>
+          <span className="gm-cl-ref" style={{ fontSize: 17 }}>{c.reference}</span>
           <span className="gm-cl-actions">
-            <button type="button" className="pcms-btn" onClick={() => copy(c.code, `c${c.instanceId}`)}>{copied === `c${c.instanceId}` ? "Copié ✓" : "Copier le code"}</button>
+            <button type="button" className="pcms-btn" onClick={() => copy(c.reference, `c${c.instanceId}`)}>{copied === `c${c.instanceId}` ? "Copié ✓" : "Copier le code"}</button>
             <button type="button" className="pcms-btn" onClick={() => copy(link(c), `l${c.instanceId}`)}>{copied === `l${c.instanceId}` ? "Copié ✓" : "Copier le lien"}</button>
             <a className="pcms-btn" href={link(c)} target="_blank" rel="noopener noreferrer">Ouvrir l&apos;espace client ↗</a>
           </span>
@@ -549,13 +551,12 @@ function AccessBox({ codes, onClose }) {
   );
 }
 
-// ── Modale d'envoi par e-mail (codes, nouveau code d'accès, documents, fichiers) ──
+// ── Modale d'envoi par e-mail (codes produit, lien espace client, documents, fichiers) ──
 function MailModal({ dataset, items, variety, harvest, documents, onClose, onSent }) {
   const name = variety?.name || "votre miel";
   const [to, setTo] = useState(items.length === 1 ? items[0].clientEmail || "" : "");
   const [subject, setSubject] = useState(`Votre ${name} Maya l’abdel®${harvest ? ` — récolte ${harvest.year}` : ""}`);
   const [message, setMessage] = useState(`Bonjour,\n\nVoici ${items.length > 1 ? "les codes de vos produits" : "le code de votre produit"} ${name}${harvest ? ` (${harvest.year}, ${ordinalFr(harvest.number)} récolte)` : ""}.\n\nBien cordialement,\nMaya l’abdel®`);
-  const [newAccessCode, setNewAccessCode] = useState(true);
   const [markDistributed, setMarkDistributed] = useState(true);
   const [docIds, setDocIds] = useState(() => new Set());
   const [files, setFiles] = useState([]);
@@ -566,13 +567,13 @@ function MailModal({ dataset, items, variety, harvest, documents, onClose, onSen
     setBusy(true); setError("");
     const fd = new FormData();
     fd.append("dataset", dataset);
-    fd.append("payload", JSON.stringify({ instanceIds: items.map((i) => i.id), to, subject, message, newAccessCode, markDistributed, documentIds: [...docIds] }));
+    fd.append("payload", JSON.stringify({ instanceIds: items.map((i) => i.id), to, subject, message, newAccessCode: false, markDistributed, documentIds: [...docIds] }));
     for (const f of files) fd.append("files", f);
     try {
       const res = await fetch("/api/admin/gestion/mail", { method: "POST", body: fd });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) setError(data.error || "Envoi impossible.");
-      else onSent(`E-mail envoyé à ${data.to} (${data.sent} code${data.sent > 1 ? "s" : ""}${data.withAccessCode ? ", avec code d'accès client" : ""}).`);
+      else onSent(`E-mail envoyé à ${data.to} (${data.sent} code${data.sent > 1 ? "s" : ""}${data.withAccessCode ? ", accès client ouvert" : ""}).`);
     } catch { setError("Envoi impossible (réseau)."); }
     setBusy(false);
   };
@@ -590,8 +591,7 @@ function MailModal({ dataset, items, variety, harvest, documents, onClose, onSen
             <Field label="Objet"><input className="pcms-input" value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
           </div>
           <Field label="Message"><textarea className="pcms-input" rows={6} value={message} onChange={(e) => setMessage(e.target.value)} /></Field>
-          <label style={{ display: "flex", gap: 8, alignItems: "flex-start", margin: "10px 0" }}><input type="checkbox" checked={newAccessCode} onChange={(e) => setNewAccessCode(e.target.checked)} />
-            <span>Joindre un code d&apos;accès client par produit (espace client /client/informations-gestion). <span className="pcms-hint">Un nouveau code est créé ; l&apos;ancien n&apos;est révoqué qu&apos;après un envoi réussi.</span></span></label>
+          <p className="pcms-hint" style={{ margin: "10px 0" }}>L&apos;e-mail contient le code produit et le lien vers l&apos;espace client /client/informations-gestion ; l&apos;accès client de ces codes est ouvert dès que l&apos;envoi réussit.</p>
           <label style={{ display: "flex", gap: 8, alignItems: "center", margin: "0 0 10px" }}><input type="checkbox" checked={markDistributed} onChange={(e) => setMarkDistributed(e.target.checked)} /> Marquer comme distribué après l&apos;envoi</label>
           <p className="pcms-section-title" style={{ marginTop: 12 }}>Joindre aussi</p>
           {usable.length === 0 ? <p className="pcms-hint">Aucun document Eurofins enregistré.</p> : usable.map((d) => (

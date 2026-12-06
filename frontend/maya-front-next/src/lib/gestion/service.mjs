@@ -706,6 +706,7 @@ function deleteInstances(store, actor, p) {
     const i = find(store.instances, id);
     if (!i || i.status === "annule") continue;
     i.status = "annule";
+    i.clientAccess = false;
     i.updatedAt = now();
     for (const c of store.clientCodes.filter((x) => x.scopeType === "instance" && x.scopeId === i.id && x.status === "active")) {
       c.status = "revoked"; c.revokedAt = now(); c.revokeReason = "code produit supprimé";
@@ -748,16 +749,19 @@ function mailPrepare(store, actor, p) {
  * Le code en clair n'est renvoyé qu'ici, une seule fois.
  */
 function grantClientAccess(store, actor, p) {
-  const ids = Array.isArray(p.instanceIds) ? p.instanceIds.slice(0, 500) : [];
+  const ids = Array.isArray(p.instanceIds) ? p.instanceIds.slice(0, 5000) : [];
   if (!ids.length) throw new GestionError("Aucun code sélectionné.");
+  const value = p.value !== false;
   const out = ids.map((id) => {
     const i = need(find(store.instances, id), "Code");
     if (i.status === "annule") throw new GestionError(`Le code ${i.commercialReference} est supprimé.`, 409);
-    const { record, plain } = newCode(store, actor, { scopeType: "instance", scopeId: i.id, label: "espace client", maxUses: null, expiresAt: null });
-    return { instanceId: i.id, reference: i.commercialReference, code: plain, hint: record.hint };
+    i.clientAccess = value;
+    i.clientAccessAt = value ? now() : null;
+    i.updatedAt = now();
+    return { instanceId: i.id, reference: i.commercialReference };
   });
-  audit(store, actor, "acces-client.creation", out.map((x) => x.reference).join(", ").slice(0, 300), `${out.length} accès`);
-  return { codes: out };
+  audit(store, actor, value ? "acces-client.ouverture" : "acces-client.retrait", out.map((x) => x.reference).join(", ").slice(0, 300), `${out.length} code(s)`);
+  return { codes: out, value };
 }
 /** Envoi par e-mail, étape 2 : valide (ok) ou annule (échec) les nouveaux codes. */
 function mailFinalize(store, actor, p) {
@@ -775,6 +779,7 @@ function mailFinalize(store, actor, p) {
         i.lastSentAt = now();
         i.sentCount = (i.sentCount || 0) + 1;
         if (!i.clientEmail) i.clientEmail = i.lastSentTo;
+        if (i.status !== "annule") { i.clientAccess = true; i.clientAccessAt = i.clientAccessAt || now(); }
         if (p.markDistributed && i.status === "disponible") i.status = "distribue";
       }
     } else if (it.newCodeId) {
@@ -908,56 +913,95 @@ export async function verifyClientCode(dataset, input) {
     c.firstUsedAt = c.firstUsedAt || now();
     c.lastUsedAt = now();
     audit(store, "public", "code.utilisation", c.hint, scopeLabel(store, c.scopeType, c.scopeId));
-    const paths = pathsForScope(store, c.scopeType, c.scopeId);
-    const products = paths.slice(0, 50).map((path) => {
-      const h = find(store.harvests, path.harvestId);
-      const y = h && find(store.years, h.yearId);
-      const v = path.varietyId && find(store.varieties, path.varietyId);
-      const s = path.seriesId && find(store.series, path.seriesId);
-      const i = path.instanceId && find(store.instances, path.instanceId);
-      return {
-        reference: i?.commercialReference || "",
-        variety: v ? v.name : "",
-        scientificName: v ? v.scientificName : "",
-        description: v ? v.description || "" : "",
-        terroir: v ? v.terroir || "" : "",
-        color: v ? v.color || "" : "",
-        images: v ? (v.images || []).map((x) => ({ file: x.file, alt: x.alt || v.name })) : [],
-        harvest: h ? {
-          startTime: h.startTime || "", endTime: h.endTime || "", durationMinutes: h.durationMinutes ?? null,
-          weather: h.weather || "", temperatureC: h.temperatureC ?? null, humidityPct: h.humidityPct ?? null,
-          place: [h.provenance?.place, h.provenance?.commune, h.provenance?.region].filter(Boolean).join(", "),
-          altitude: h.provenance?.altitude || "",
-        } : null,
-        productType: s?.productType || "",
-        productId: s?.productId || null,
-        year: y?.year || null,
-        harvestNumber: h?.number || null,
-        harvestDate: h?.date || "",
-      };
-    });
-    // Regroupement : une série entière ne doit pas lister 89 lignes identiques.
-    const grouped = [];
-    for (const prod of products) {
-      const key = `${prod.variety}|${prod.year}|${prod.harvestNumber}|${prod.productType}`;
-      const g = grouped.find((x) => x.key === key);
-      if (g) { g.references.push(prod.reference); continue; }
-      grouped.push({ key, ...prod, references: prod.reference ? [prod.reference] : [] });
-    }
-    const docs = documentsForScope(store, c.scopeType, c.scopeId);
+    return clientPayload(store, c.scopeType, c.scopeId);
+  });
+}
+
+/** Informations visibles par le client pour un périmètre (miel, année, récolte, codes, images, analyses). */
+function clientPayload(store, scopeType, scopeId) {
+  const paths = pathsForScope(store, scopeType, scopeId);
+  const products = paths.slice(0, 50).map((path) => {
+    const h = find(store.harvests, path.harvestId);
+    const y = h && find(store.years, h.yearId);
+    const v = path.varietyId && find(store.varieties, path.varietyId);
+    const s = path.seriesId && find(store.series, path.seriesId);
+    const i = path.instanceId && find(store.instances, path.instanceId);
     return {
-      ok: true,
-      products: grouped.map(({ key, reference, ...rest }) => ({
-        ...rest,
-        referenceCount: rest.references.length,
-        references: rest.references.slice(0, 3),
-      })),
-      documents: docs.map((d) => ({
-        id: d.id, title: d.title, docType: d.docType, analysisDate: d.analysisDate,
-        laboratory: d.laboratory, version: d.version, fileName: d.fileName,
-        allowDownload: Boolean(store.settings.allowDownload && d.allowDownload),
-      })),
+      reference: i?.commercialReference || "",
+      variety: v ? v.name : "",
+      scientificName: v ? v.scientificName : "",
+      description: v ? v.description || "" : "",
+      terroir: v ? v.terroir || "" : "",
+      color: v ? v.color || "" : "",
+      images: v ? (v.images || []).map((x) => ({ file: x.file, alt: x.alt || v.name })) : [],
+      harvest: h ? {
+        startTime: h.startTime || "", endTime: h.endTime || "", durationMinutes: h.durationMinutes ?? null,
+        weather: h.weather || "", temperatureC: h.temperatureC ?? null, humidityPct: h.humidityPct ?? null,
+        place: [h.provenance?.place, h.provenance?.commune, h.provenance?.region].filter(Boolean).join(", "),
+        altitude: h.provenance?.altitude || "",
+      } : null,
+      productType: s?.productType || "",
+      productId: s?.productId || null,
+      year: y?.year || null,
+      harvestNumber: h?.number || null,
+      harvestDate: h?.date || "",
     };
+  });
+  // Regroupement : une série entière ne doit pas lister 89 lignes identiques.
+  const grouped = [];
+  for (const prod of products) {
+    const key = `${prod.variety}|${prod.year}|${prod.harvestNumber}|${prod.productType}`;
+    const g = grouped.find((x) => x.key === key);
+    if (g) { g.references.push(prod.reference); continue; }
+    grouped.push({ key, ...prod, references: prod.reference ? [prod.reference] : [] });
+  }
+  const docs = documentsForScope(store, scopeType, scopeId);
+  return {
+    ok: true,
+    products: grouped.map(({ key, reference, ...rest }) => ({
+      ...rest,
+      referenceCount: rest.references.length,
+      references: rest.references.slice(0, 3),
+    })),
+    documents: docs.map((d) => ({
+      id: d.id, title: d.title, docType: d.docType, analysisDate: d.analysisDate,
+      laboratory: d.laboratory, version: d.version, fileName: d.fileName,
+      allowDownload: Boolean(store.settings.allowDownload && d.allowDownload),
+    })),
+  };
+}
+
+/**
+ * Espace client : accès par le CODE PRODUIT imprimé (ex. TR001-089/345),
+ * décision du 06/12. Le code n'ouvre l'espace que si l'accès a été DONNÉ
+ * depuis /admin/gestion (bouton « Donner accès client » ou envoi par
+ * e-mail). Le même code pouvant exister dans deux récoltes (l'année et la
+ * récolte ne figurent pas dans le code), le client choisit alors la sienne.
+ */
+export function normalizeProductCode(input) {
+  return typeof input === "string" ? input.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 40) : "";
+}
+export async function verifyProductCode(dataset, input, choice = null) {
+  const n = normalizeProductCode(input);
+  if (n.length < 5) return { ok: false };
+  return withStore(dataset, (store) => {
+    let matches = store.instances.filter((i) => i.status !== "annule" && i.clientAccess && normalizeProductCode(i.commercialReference) === n);
+    if (!matches.length) return { ok: false };
+    const info = (i) => {
+      const s = find(store.series, i.seriesId);
+      const h = s && find(store.harvests, s.harvestId);
+      const y = h && find(store.years, h.yearId);
+      const v = s && find(store.varieties, s.varietyId);
+      return { choice: i.id, year: y?.year || null, harvestNumber: h?.number || null, variety: v?.name || "" };
+    };
+    if (choice) matches = matches.filter((i) => i.id === choice);
+    if (!matches.length) return { ok: false };
+    if (matches.length > 1) return { ok: true, ambiguous: true, choices: matches.map(info) };
+    const i = matches[0];
+    i.lastViewedAt = now();
+    i.viewCount = (i.viewCount || 0) + 1;
+    audit(store, "public", "espace-client.consultation", i.commercialReference);
+    return clientPayload(store, "instance", i.id);
   });
 }
 

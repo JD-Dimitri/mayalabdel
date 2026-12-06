@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { verifyClientCode } from "@/lib/gestion/service.mjs";
+import { verifyClientCode, verifyProductCode } from "@/lib/gestion/service.mjs";
 import { makeDocToken } from "@/lib/eurofinsDocs";
 import { hit, clientIp } from "@/lib/rateLimit";
 
 // Espace client /client/informations-gestion (V2 du module /gestion) :
-// un code client donne accès UNIQUEMENT aux informations de son miel
+// le CODE PRODUIT imprimé (ex. TR001-089/345), une fois l'accès donné depuis
+// /admin/gestion, donne accès UNIQUEMENT aux informations de son miel
 // (miel, année, récolte, codes produit, images, analyses). Aucune donnée ni
 // action d'administration n'est exposée. Données réelles uniquement.
 export async function POST(request) {
@@ -16,7 +17,12 @@ export async function POST(request) {
   try { body = await request.json(); } catch { return NextResponse.json({ ok: false, reason: "invalid" }, { status: 400 }); }
   const code = typeof body?.code === "string" ? body.code.trim().slice(0, 64) : "";
   if (!code) return NextResponse.json({ ok: false, reason: "not_found" }, { status: 422 });
-  const r = await verifyClientCode("real", code);
+  // Compatibilité : les anciens codes d'accès MLC-XXXX-XXXX-XXXX restent lus.
+  const choice = typeof body?.choice === "string" ? body.choice.slice(0, 64) : null;
+  const r = /^MLC[-\s]?[A-Z0-9]{4}[-\s]?[A-Z0-9]{4}/i.test(code) ? await verifyClientCode("real", code) : await verifyProductCode("real", code, choice);
+  if (r.ok && r.ambiguous) {
+    return NextResponse.json({ ok: true, ambiguous: true, choices: r.choices }, { headers: { "Cache-Control": "no-store" } });
+  }
   if (!r.ok) return NextResponse.json({ ok: false, reason: "not_found" }, { status: 200 });
   return NextResponse.json({
     ok: true,
