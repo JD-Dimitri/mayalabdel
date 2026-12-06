@@ -242,6 +242,7 @@ export function snapshot(dataset) {
     audit: store.audit.slice(-500).reverse(),
     yearStats,
     colorPalette: COLORS,
+    weatherReadings: (store.weatherReadings || []).slice(0, 200),
     harvestStats,
   };
 }
@@ -1126,8 +1127,100 @@ function updateSettings(store, actor, p) {
   }
   if (p.clientCodeFormat !== undefined) st.clientCodeFormat = sanitizeFormat(p.clientCodeFormat);
   if (p.allowDownload !== undefined) st.allowDownload = Boolean(p.allowDownload);
+  if (p.weatherPlace !== undefined) st.weatherPlace = str(p.weatherPlace, 160);
+  if (p.weatherLat !== undefined) st.weatherLat = p.weatherLat === "" || p.weatherLat === null ? null : numOrNull(p.weatherLat, { min: -90, max: 90 });
+  if (p.weatherLon !== undefined) st.weatherLon = p.weatherLon === "" || p.weatherLon === null ? null : numOrNull(p.weatherLon, { min: -180, max: 180 });
   audit(store, actor, "parametres.modification", "paramètres", JSON.stringify({ template: st.referenceTemplate, valide: st.referenceFormatValidated, format: st.clientCodeFormat, telechargement: st.allowDownload }));
   return st;
+}
+
+// ── Météo relevée au moment de la récolte ─────────────────────────────────
+// Le jour de la récolte, sur place : « ENREGISTRER LES INFORMATIONS MÉTÉO ».
+// Le serveur interroge l'API Open-Meteo (gratuite, sans clé) et CONSIGNE le
+// relevé horodaté (heure serveur + heure d'observation de l'API). Lors de la
+// saisie de la récolte, ce relevé est rattaché : la météo de la fiche est
+// celle du moment réel de la récolte, pas un souvenir saisi après coup.
+// Position arrondie à 0,01° (~1 km) avant tout envoi.
+const WMO_FR = {
+  0: "Ciel dégagé", 1: "Plutôt dégagé", 2: "Partiellement nuageux", 3: "Couvert",
+  45: "Brouillard", 48: "Brouillard givrant",
+  51: "Bruine légère", 53: "Bruine", 55: "Bruine forte", 56: "Bruine verglaçante", 57: "Bruine verglaçante forte",
+  61: "Pluie faible", 63: "Pluie", 65: "Pluie forte", 66: "Pluie verglaçante", 67: "Pluie verglaçante forte",
+  71: "Neige faible", 73: "Neige", 75: "Neige forte", 77: "Grains de neige",
+  80: "Averses faibles", 81: "Averses", 82: "Averses violentes", 85: "Averses de neige", 86: "Fortes averses de neige",
+  95: "Orage", 96: "Orage avec grêle", 99: "Orage violent avec grêle",
+};
+export function weatherLabel(code) {
+  return WMO_FR[code] ?? "Conditions inconnues";
+}
+const round2 = (n) => Math.round(Number(n) * 100) / 100;
+export async function recordWeather(dataset, actor, p = {}) {
+  const st = readStore(dataset).settings;
+  let lat = p.lat ?? null;
+  let lon = p.lon ?? null;
+  let positionSource = "gps";
+  if (lat === null || lon === null || lat === "" || lon === "") {
+    lat = st.weatherLat; lon = st.weatherLon; positionSource = "rucher";
+  }
+  lat = numOrNull(lat, { min: -90, max: 90 });
+  lon = numOrNull(lon, { min: -180, max: 180 });
+  if (lat === null || lon === null) throw new GestionError("Position inconnue : autorisez la localisation du téléphone, ou réglez la position du rucher dans Paramètres.");
+  lat = round2(lat); lon = round2(lon);
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,surface_pressure&timezone=auto`;
+  let data;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(12000), headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    data = await res.json();
+  } catch {
+    throw new GestionError("Service météo injoignable pour le moment : réessayez dans quelques instants.", 502);
+  }
+  const c = data?.current;
+  if (!c || typeof c.temperature_2m !== "number") throw new GestionError("Réponse météo incomplète : réessayez.", 502);
+  return withStore(dataset, (store) => {
+    store.weatherReadings = Array.isArray(store.weatherReadings) ? store.weatherReadings : [];
+    const r = {
+      id: randomUUID(), takenAt: now(), observedAt: str(c.time, 20), timezone: str(data.timezone, 60),
+      lat, lon, positionSource, place: str(p.place, 160) || (positionSource === "rucher" ? st.weatherPlace : ""),
+      source: "Open-Meteo", weatherCode: c.weather_code ?? null, weather: weatherLabel(c.weather_code),
+      temperatureC: c.temperature_2m, apparentC: c.apparent_temperature ?? null, humidityPct: c.relative_humidity_2m ?? null,
+      precipitationMm: c.precipitation ?? null, cloudCoverPct: c.cloud_cover ?? null, windKmh: c.wind_speed_10m ?? null,
+      windDirDeg: c.wind_direction_10m ?? null, pressureHpa: c.surface_pressure ?? null,
+      note: str(p.note, 300), harvestId: null, createdBy: actor,
+    };
+    store.weatherReadings.unshift(r);
+    audit(store, actor, "meteo.releve", `${r.weather} ${r.temperatureC} °C`, `${lat}, ${lon} (${positionSource})`);
+    return r;
+  });
+}
+/** Rattache un relevé à une récolte : la météo de la fiche devient celle du relevé. */
+function attachWeather(store, actor, p) {
+  const r = need((store.weatherReadings || []).find((x) => x.id === p.readingId), "Relevé météo");
+  const h = need(find(store.harvests, p.harvestId), "Récolte");
+  for (const x of store.weatherReadings) if (x.harvestId === h.id && x.id !== r.id) x.harvestId = null;
+  r.harvestId = h.id;
+  Object.assign(h, {
+    weather: r.weather, temperatureC: r.temperatureC, humidityPct: r.humidityPct,
+    weatherReadingId: r.id,
+    weatherNotes: [
+      `Relevé ${r.source} du ${new Date(r.takenAt).toLocaleString("fr-FR", { timeZone: r.timezone || "Indian/Reunion" })}`,
+      r.windKmh !== null ? `vent ${r.windKmh} km/h` : "", r.precipitationMm !== null ? `pluie ${r.precipitationMm} mm` : "",
+      r.cloudCoverPct !== null ? `nébulosité ${r.cloudCoverPct} %` : "",
+    ].filter(Boolean).join(" · "),
+    updatedAt: now(),
+  });
+  // Le jour de la récolte est celui du relevé si la date n'est pas encore saisie.
+  if (!h.date && r.observedAt) h.date = r.observedAt.slice(0, 10);
+  const y = find(store.years, h.yearId);
+  audit(store, actor, "meteo.rattachement", `${y?.year} R${h.number}`, `${r.weather} ${r.temperatureC} °C`);
+  return h;
+}
+function deleteWeatherReading(store, actor, p) {
+  const r = need((store.weatherReadings || []).find((x) => x.id === p.id), "Relevé météo");
+  if (r.harvestId) throw new GestionError("Ce relevé est rattaché à une récolte : il est conservé comme preuve.", 409);
+  store.weatherReadings = store.weatherReadings.filter((x) => x.id !== r.id);
+  audit(store, actor, "meteo.suppression", `${r.weather} ${r.temperatureC} °C`);
+  return { ok: true };
 }
 
 // ── Données de démonstration / données communiquées ──────────────────────
@@ -1237,6 +1330,7 @@ function createHarvestWithCodes(store, actor, p) {
     return { varietyId: v.id, quantity: r.quantity, unitWeightG };
   });
   const res = generateHarvest(store, actor, { harvestId: h.id, items });
+  if (p.weatherReadingId) attachWeather(store, actor, { readingId: p.weatherReadingId, harvestId: h.id });
   return { ...res, harvestId: h.id, year: yearN, number, total, createdVarieties: created };
 }
 
@@ -1250,7 +1344,7 @@ const ACTIONS = {
   generateSeries: (store, actor, p) => generateSeries(store, actor, { ...p, count: undefined, replaces: undefined }),
   deleteProvisionalSeries, closeSeries, reissueSeries, setInstanceStatus, linkSeriesProduct,
   generateHarvest, createHarvestWithCodes,
-  updateInstance, deleteInstances, mailPrepare, mailFinalize, removeVarietyImage, grantClientAccess,
+  updateInstance, deleteInstances, mailPrepare, mailFinalize, removeVarietyImage, grantClientAccess, attachWeather, deleteWeatherReading,
   issueCodes, resetSeriesCodes, deleteSeriesCodes, revokeCode,
   updateDocument, linkDocument, unlinkDocument,
   updateSettings,

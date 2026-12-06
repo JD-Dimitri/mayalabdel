@@ -235,3 +235,44 @@ test("V2 : accès client dédié et images des miels", async () => {
   await svc.runAction("real", "test", "removeVarietyImage", { varietyId: vId, imageId: img.id });
   assert.throws(() => svc.readVarietyImage("real", img.file), /introuvable/);
 });
+
+test("météo : relevé en direct consigné puis rattaché à la récolte", async () => {
+  const realFetch = globalThis.fetch;
+  let calledUrl = "";
+  globalThis.fetch = async (url) => {
+    calledUrl = String(url);
+    return { ok: true, json: async () => ({ timezone: "Indian/Reunion", current: { time: "2030-02-02T09:15", temperature_2m: 27.4, relative_humidity_2m: 64, apparent_temperature: 29, precipitation: 0, weather_code: 2, cloud_cover: 40, wind_speed_10m: 11.2, wind_direction_10m: 120, surface_pressure: 1012 } }) };
+  };
+  try {
+    // Sans position : refus explicite.
+    await assert.rejects(svc.recordWeather("real", "test", {}), /Position inconnue/);
+    const r = await svc.recordWeather("real", "test", { lat: -21.123456, lon: 55.536789, place: "Rucher test" });
+    assert.ok(calledUrl.includes("latitude=-21.12") && calledUrl.includes("longitude=55.54"), "position arrondie à ~1 km");
+    assert.equal(r.weather, "Partiellement nuageux");
+    assert.equal(r.temperatureC, 27.4);
+    // Position du rucher utilisée quand le téléphone ne la donne pas.
+    await svc.runAction("real", "test", "updateSettings", { weatherLat: "-21.2", weatherLon: "55.5", weatherPlace: "Rucher des Hauts" });
+    const r2 = await svc.recordWeather("real", "test", {});
+    assert.equal(r2.positionSource, "rucher");
+    assert.equal(r2.place, "Rucher des Hauts");
+    // Saisie de la récolte avec le relevé : météo conforme au relevé.
+    const res = await svc.runAction("real", "test", "createHarvestWithCodes", { year: 2030, number: 1, total: 1, weatherReadingId: r.id, varieties: [{ name: "Tan Rouge", quantity: 1 }] });
+    const snap = svc.snapshot("real");
+    const h = snap.harvests.find((x) => x.id === res.harvestId);
+    assert.equal(h.weather, "Partiellement nuageux");
+    assert.equal(h.temperatureC, 27.4);
+    assert.equal(h.humidityPct, 64);
+    assert.equal(h.date, "2030-02-02");
+    assert.equal(snap.weatherReadings.find((x) => x.id === r.id).harvestId, h.id);
+    // Un relevé rattaché est conservé comme preuve.
+    await assert.rejects(svc.runAction("real", "test", "deleteWeatherReading", { id: r.id }), /conservé/);
+    await svc.runAction("real", "test", "deleteWeatherReading", { id: r2.id });
+    // Service injoignable : message clair, rien d'enregistré.
+    globalThis.fetch = async () => { throw new Error("offline"); };
+    const before = svc.snapshot("real").weatherReadings.length;
+    await assert.rejects(svc.recordWeather("real", "test", { lat: 1, lon: 1 }), /injoignable/);
+    assert.equal(svc.snapshot("real").weatherReadings.length, before);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

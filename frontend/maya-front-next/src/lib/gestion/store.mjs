@@ -44,6 +44,11 @@ export function emptyStore() {
       clientCodeFormat: { ...DEFAULT_CODE_FORMAT },
       // Décision 8 : consultation seule par défaut.
       allowDownload: false,
+      // Position par défaut du rucher pour le relevé météo (si le GPS du
+      // téléphone n'est pas disponible). Vide tant qu'Abdel ne l'a pas réglée.
+      weatherPlace: "",
+      weatherLat: null,
+      weatherLon: null,
     },
     years: [],
     varieties: [],
@@ -54,6 +59,7 @@ export function emptyStore() {
     clientCodes: [],
     documents: [],
     documentLinks: [],
+    weatherReadings: [],
     audit: [],
   };
 }
