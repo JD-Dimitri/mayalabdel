@@ -88,7 +88,7 @@ Il ne contient ni identifiant, ni adresse de serveur, ni clé. Les accès resten
 Accompagner le premier essai du propriétaire sur /admin/gestion (récolte → codes → accès client), puis corriger ce qu'il remonte. Commencer par saisir le lieu de récolte réel dans Paramètres.
 
 ## 7. Règles impératives
-- Aucune mention d'outil d'assistance (commits, PR, code, documentation) ; pas de ligne `Co-Authored-By`. Audit `git diff --cached | grep -iE "claude|anthropic|co-authored"` avant chaque commit.
+- Aucune mention d'outil d'assistance (commits, PR, code, documentation) ; pas de ligne `Co-Authored-By`. Avant chaque commit et chaque push : rechercher dans les fichiers indexés et les nouveaux commits tout nom d'outil d'assistance et toute ligne de co-auteur.
 - Ne jamais publier : secrets, `.env*`, `data/`, `private/`, sauvegardes, codes clients réels, documents Eurofins, accès SSH.
 - Ne jamais écraser sur le serveur : `.env.local`, `data/`, `private/`, `public/uploads/`, `server.js`, la configuration Passenger, `node_modules/`.
 - Déploiement :
