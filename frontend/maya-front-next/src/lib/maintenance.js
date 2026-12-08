@@ -1,7 +1,8 @@
 import { readFileSync, writeFileSync, mkdirSync } from "fs";
 import { join } from "path";
 
-const FILE = join(process.cwd(), "data", "maintenance.json");
+// MAINTENANCE_FILE : chemin de remplacement réservé aux tests isolés.
+const FILE = process.env.MAINTENANCE_FILE || join(process.cwd(), "data", "maintenance.json");
 
 const DEFAULT_EXTRA_PATHS = [];
 

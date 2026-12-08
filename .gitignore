@@ -36,6 +36,8 @@ archives-images-wp-site/
 # Donnees runtime / sensibles
 frontend/maya-front-next/data/admin-credentials.json
 frontend/maya-front-next/data/reset-tokens.json
+frontend/maya-front-next/data/admin-session.json
+frontend/maya-front-next/data/admin-session.json.*.tmp
 frontend/maya-front-next/data/sent-emails.log
 frontend/maya-front-next/data/product-access-codes.json
 frontend/maya-front-next/data/product-admin-notes.json

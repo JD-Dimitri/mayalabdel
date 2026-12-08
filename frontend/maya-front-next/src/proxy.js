@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import createIntlMiddleware from "next-intl/middleware";
 import { routing } from "@/i18n/routing";
+import { COOKIE_NAME, refreshSession, cookieOptions } from "@/lib/admin-session.mjs";
 
 // Next.js 16 a renommé la convention "middleware" en "proxy" (voir
 // https://nextjs.org/docs/messages/middleware-to-proxy) — fichier déplacé de
@@ -13,7 +14,9 @@ import { routing } from "@/i18n/routing";
 const intlMiddleware = createIntlMiddleware(routing);
 
 // ── Session glissante : 30 minutes d'inactivité → déconnexion automatique ──
-const SESSION_TTL_MS = 30 * 60 * 1000;
+// Création, vérification et renouvellement sont centralisés dans
+// src/lib/admin-session.mjs (proxy Next.js 16 = runtime Node.js) : identifiant
+// de session aléatoire et fixe, session active vérifiée à chaque requête.
 
 // Chemins toujours accessibles même en mode maintenance (chemins nus, sans
 // préfixe de locale — voir stripLocalePrefix)
@@ -68,48 +71,22 @@ function stripLocalePrefix(pathname) {
   return match[2] || "/";
 }
 
-function getSecret() {
-  return process.env.ADMIN_SECRET || "maya-labdel-changez-ce-secret-en-production";
-}
-
-// Web Crypto (Edge Runtime) : signe data avec HMAC-SHA256 → hex string
-async function hmacHex(data) {
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    "raw", enc.encode(getSecret()),
-    { name: "HMAC", hash: "SHA-256" },
-    false, ["sign"]
-  );
-  const buf = await crypto.subtle.sign("HMAC", key, enc.encode(data));
-  return Array.from(new Uint8Array(buf))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-// Vérifie le cookie admin et, s'il est valide, génère un token renouvelé
-async function verifyAndRefresh(value) {
-  if (!value) return { valid: false, newToken: null };
-  const dot = value.lastIndexOf(".");
-  if (dot === -1) return { valid: false, newToken: null };
-
-  const timestamp = value.slice(0, dot);
-  const sig = value.slice(dot + 1);
-  const ts = parseInt(timestamp, 10);
-
-  // Expiré ?
-  if (isNaN(ts) || Date.now() - ts > SESSION_TTL_MS) {
-    return { valid: false, newToken: null };
+// Vérifie le cookie admin (signature, inactivité, session active) et prépare le
+// jeton renouvelé (même identifiant de session). Calculé UNE fois par requête.
+function adminState(request) {
+  const value = request.cookies.get(COOKIE_NAME)?.value;
+  if (!value) return { present: false, valid: false, token: null };
+  try {
+    const { valid, token } = refreshSession(value);
+    return { present: true, valid, token };
+  } catch {
+    return { present: true, valid: false, token: null }; // secret absent en production : refus
   }
-
-  // Signature correcte ?
-  const expected = await hmacHex(timestamp);
-  if (expected !== sig) return { valid: false, newToken: null };
-
-  // Valide → nouveau token avec timestamp actuel (fenêtre glissante)
-  const newTs = Date.now().toString();
-  const newSig = await hmacHex(newTs);
-  return { valid: true, newToken: `${newTs}.${newSig}` };
 }
+
+// La connexion et la déconnexion posent elles-mêmes le cookie : le proxy ne doit
+// jamais le réécrire avec l'ancien jeton (sinon le nouveau cookie serait écrasé).
+const SKIP_RENEW = ["/api/admin/login", "/api/admin/logout"];
 
 // État maintenance réel, lu à chaque requête via /api/maintenance-state (route
 // Node.js classique qui lit data/maintenance.json) — le proxy tourne en
@@ -136,21 +113,10 @@ async function fetchMaintenanceState(request) {
 
 // Renouvelle le cookie admin (fenêtre glissante) sur la réponse donnée, quelle
 // que soit son origine (réponse "legacy" ou réponse next-intl).
-async function renewAdminCookie(request, response) {
-  const adminCookieValue = request.cookies.get("maya-admin")?.value;
-  if (!adminCookieValue) return;
-  const { valid, newToken } = await verifyAndRefresh(adminCookieValue);
-  if (valid && newToken) {
-    response.cookies.set("maya-admin", newToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: SESSION_TTL_MS / 1000, // 1800 s
-      path: "/",
-    });
-  } else if (!valid) {
-    response.cookies.delete("maya-admin");
-  }
+function renewAdminCookie(request, response, state) {
+  if (!state.present || SKIP_RENEW.includes(request.nextUrl.pathname)) return;
+  if (state.valid && state.token) response.cookies.set(COOKIE_NAME, state.token, cookieOptions(request));
+  else response.cookies.set(COOKIE_NAME, "", cookieOptions(request, 0));
 }
 
 // Logique historique (auth /admin + gate maintenance), inchangée — utilisée
@@ -159,7 +125,7 @@ async function handleExcludedFromLocale(request, pathname) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-pathname", pathname);
 
-  const adminCookieValue = request.cookies.get("maya-admin")?.value;
+  const state = adminState(request);
 
   const isAdminPublic =
     pathname === "/admin/login" ||
@@ -171,22 +137,23 @@ async function handleExcludedFromLocale(request, pathname) {
     pathname.startsWith("/reception-mails-correspondance-privee");
 
   if (isProtected && !isAdminPublic) {
-    if (!adminCookieValue) {
+    if (!state.present) {
       // Conserve la destination (ex. /gestion -> /admin/gestion) pour y
       // revenir après connexion — chemins /admin uniquement (voir login).
       const login = new URL("/admin/login", request.url);
       if (pathname.startsWith("/admin/")) login.searchParams.set("next", pathname);
       return NextResponse.redirect(login);
     }
-    const { valid } = await verifyAndRefresh(adminCookieValue);
-    if (!valid) {
-      const res = NextResponse.redirect(new URL("/admin/login", request.url));
-      res.cookies.set("maya-admin", "", { maxAge: 0, path: "/" });
+    if (!state.valid) {
+      const login = new URL("/admin/login", request.url);
+      if (pathname.startsWith("/admin/")) login.searchParams.set("next", pathname);
+      const res = NextResponse.redirect(login);
+      res.cookies.set(COOKIE_NAME, "", cookieOptions(request, 0));
       return res;
     }
   }
 
-  const isVerifiedAdmin = adminCookieValue ? (await verifyAndRefresh(adminCookieValue)).valid : false;
+  const isVerifiedAdmin = state.valid;
 
   if (!pathname.startsWith("/api/") && !isVerifiedAdmin) {
     const { enabled: maintenanceEnabled, extraPaths } = await fetchMaintenanceState(request);
@@ -203,7 +170,7 @@ async function handleExcludedFromLocale(request, pathname) {
   }
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
-  await renewAdminCookie(request, response);
+  renewAdminCookie(request, response, state);
   return response;
 }
 
@@ -211,8 +178,8 @@ async function handleExcludedFromLocale(request, pathname) {
 // déléguée à next-intl, seule la gate maintenance (avec dépréfixage de
 // locale) est composée par-dessus.
 async function handleLocaleRouted(request, pathname) {
-  const adminCookieValue = request.cookies.get("maya-admin")?.value;
-  const isVerifiedAdmin = adminCookieValue ? (await verifyAndRefresh(adminCookieValue)).valid : false;
+  const state = adminState(request);
+  const isVerifiedAdmin = state.valid;
 
   if (!isVerifiedAdmin) {
     const { enabled: maintenanceEnabled, extraPaths } = await fetchMaintenanceState(request);
@@ -229,7 +196,7 @@ async function handleLocaleRouted(request, pathname) {
   }
 
   const response = intlMiddleware(request);
-  await renewAdminCookie(request, response);
+  renewAdminCookie(request, response, state);
   return response;
 }
 
