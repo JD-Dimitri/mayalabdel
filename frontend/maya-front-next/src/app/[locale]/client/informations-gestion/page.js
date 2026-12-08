@@ -491,7 +491,7 @@ export default function ClientInformationsPage() {
           </>
         )}
 
-        {admin && <NextLink className="ci-admin-edit" href="/admin/gestion?onglet=espace">Modifier l&apos;espace (administration)</NextLink>}
+        {admin && <NextLink className="ci-admin-edit" href="/admin/espace-client">Modifier l&apos;espace (administration)</NextLink>}
         {preview && (
           <div className="ci-preview">
             <p>{F.preview}{data?.previewCode ? ` · ${data.previewCode}` : ""}</p>

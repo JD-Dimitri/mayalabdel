@@ -1,0 +1,169 @@
+"use client";
+// Onglet « 1. Données terrestres » (V4, 08/12/2026).
+//
+// Une seule carte GPSGM (géographie Google + calque météo Windy superposés et
+// synchronisés : même centre, même zoom). Un clic = un point. Chaque point
+// porte trois ensembles d'informations :
+//   1. GPS (point exact interne, nom du point, nom du rucher, commune, secteur, lieu-dit) ;
+//   2. données géologiques (relief, forêt et environnement, chemins et accès) ;
+//   3. observations météo (entités datées, modifiables, supprimables ; une
+//      récolte en choisit une explicitement dans « 2. Descriptions des récoltes »).
+import { useState } from "react";
+import { GpsgmMap, GpsgmPointForm, CONDITIONS, SEASONS } from "./HarvestFlow";
+import { DeleteButton, DeleteAllButton } from "./Deletion";
+
+const blank = (v) => (v === null || v === undefined ? "" : String(v));
+const DIRECTIONS = ["N", "NE", "E", "SE", "S", "SO", "O", "NO", "Variable"];
+const INTENSITIES = ["Calme", "Faible", "Modéré", "Fort", "Très fort", "Rafales"];
+const PERIODS = ["Matin", "Midi", "Après-midi", "Soir", "Nuit", "Journée entière"];
+const emptyObs = (siteId) => ({ siteId, date: "", time: "", period: "", conditions: "", temperatureC: "", humidityPct: "", rainMm: "", sunshine: "", windKmh: "", windDir: "", intensity: "", season: "", description: "", notes: "" });
+const editable = (s) => ({ ...s, lat: blank(s.lat), lon: blank(s.lon), altitudeM: blank(s.altitudeM), note: s.note || "", geo: { publish: "approx", ...(s.geo || {}) }, apiary: s.apiary || {} });
+
+function ObservationForm({ value, onChange, onSave, onCancel, busy, Field }) {
+  const o = value;
+  const bind = (k, extra = {}) => ({ className: "pcms-input", value: o[k] ?? "", onChange: (e) => onChange({ ...o, [k]: e.target.value }), ...extra });
+  return (
+    <div className="gm-box">
+      <p className="pcms-section-title">{o.id ? "Modifier l'observation météo" : "Nouvelle observation météo"}</p>
+      <div className="pcms-form-grid">
+        <Field label="Date"><input {...bind("date")} type="date" /></Field>
+        <Field label="Heure"><input {...bind("time")} type="time" /></Field>
+        <Field label="Période"><select className="pcms-select" value={o.period} onChange={(e) => onChange({ ...o, period: e.target.value })}><option value="">—</option>{PERIODS.map((x) => <option key={x}>{x}</option>)}</select></Field>
+        <Field label="Conditions"><input {...bind("conditions")} list="tt-conditions" placeholder="ex. Ensoleillé" /></Field>
+        <Field label="Température (°C)"><input {...bind("temperatureC")} inputMode="decimal" placeholder="ex. 22,5" /></Field>
+        <Field label="Humidité (%)"><input {...bind("humidityPct")} inputMode="decimal" placeholder="ex. 70" /></Field>
+        <Field label="Précipitations (mm)"><input {...bind("rainMm")} inputMode="decimal" placeholder="ex. 0" /></Field>
+        <Field label="Ensoleillement"><input {...bind("sunshine")} placeholder="ex. plein soleil" /></Field>
+        <Field label="Vent (km/h)"><input {...bind("windKmh")} inputMode="decimal" placeholder="ex. 15" /></Field>
+        <Field label="Direction du vent"><select className="pcms-select" value={o.windDir} onChange={(e) => onChange({ ...o, windDir: e.target.value })}><option value="">—</option>{DIRECTIONS.map((x) => <option key={x}>{x}</option>)}</select></Field>
+        <Field label="Intensité du vent"><select className="pcms-select" value={o.intensity} onChange={(e) => onChange({ ...o, intensity: e.target.value })}><option value="">—</option>{INTENSITIES.map((x) => <option key={x}>{x}</option>)}</select></Field>
+        <Field label="Saison"><input {...bind("season")} list="tt-seasons" placeholder="ex. Saison sèche" /></Field>
+      </div>
+      <Field label="Description"><textarea {...bind("description")} rows={2} /></Field>
+      <Field label="Observations libres"><textarea {...bind("notes")} rows={2} /></Field>
+      <datalist id="tt-conditions">{CONDITIONS.map((c) => <option key={c} value={c} />)}</datalist>
+      <datalist id="tt-seasons">{SEASONS.map((c) => <option key={c} value={c} />)}</datalist>
+      <p className="pcms-hint">Les nombres se saisissent librement (virgule ou point) ; ils sont vérifiés à l&apos;enregistrement.</p>
+      <div className="pcms-actions">
+        <button type="button" className="pcms-btn pcms-btn-primary" disabled={busy} onClick={onSave}>{busy ? "Enregistrement…" : "Enregistrer l'observation"}</button>
+        <button type="button" className="pcms-btn" onClick={onCancel}>Annuler</button>
+      </div>
+    </div>
+  );
+}
+
+export default function TerrainTab({ snap, run, ui }) {
+  const { Field, ApiarySheet, del } = ui;
+  const sites = snap.harvestSites || [];
+  const observations = snap.observations || [];
+  const readings = snap.weatherReadings || [];
+  const [point, setPoint] = useState(null);
+  const [obs, setObs] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const usedBy = (s) => snap.harvests.filter((h) => h.siteId === s.id || h.form?.siteId === s.id || (h.form?.varieties || []).some((r) => r.siteId === s.id)).length;
+  const obsUse = (o) => snap.harvests.filter((h) => Object.values(h.form?.weatherObs || {}).includes(o.id) || Object.values(h.gpsgmWeather || {}).some((w) => w?.observationId === o.id)).length;
+  const fmtDate = (d) => (d ? new Date(`${d}T12:00`).toLocaleDateString("fr-FR") : "—");
+
+  const savePoint = async () => {
+    setBusy(true);
+    const r = await run("saveHarvestSite", { ...point, name: point.name || `Point GPSGM ${sites.length + 1}` }, "Point GPSGM enregistré (GPS, données géologiques).");
+    setBusy(false);
+    if (r) setPoint(editable(r));
+  };
+  const saveObs = async () => {
+    setBusy(true);
+    const r = await run("saveObservation", obs, obs.id ? "Observation météo modifiée." : "Observation météo ajoutée.");
+    setBusy(false);
+    if (r) setObs(null);
+  };
+  const siteObs = point?.id ? observations.filter((o) => o.siteId === point.id) : [];
+
+  return (
+    <section className="pcms-panel">
+      <p className="pcms-panel-title">1. Données terrestres — carte GPSGM</p>
+      <p className="pcms-hint">GPSGM : point GPS géo-météorologique. Un clic sur la carte = un point ; chaque point réunit ses données GPS, ses données géologiques et ses observations météo. Les coordonnées exactes restent internes.</p>
+      <GpsgmMap sites={sites} selectedId={point?.id || null} draft={point}
+        onPick={(pt) => { setObs(null); setPoint((p) => (p && !p.id ? { ...p, ...pt } : { name: "", ...pt, altitudeM: "", note: "", geo: { publish: "approx" }, apiary: {} })); }}
+        onSelect={(id) => { const s = sites.find((x) => x.id === id); if (s) { setObs(null); setPoint(editable(s)); } }} />
+
+      <div className="pcms-actions" style={{ margin: "14px 0 8px", alignItems: "center" }}>
+        <p className="pcms-section-title" style={{ margin: 0, flex: "1 1 auto" }}>Points GPSGM ({sites.length})</p>
+        <button type="button" className="pcms-btn gm-mini" onClick={() => { setObs(null); setPoint({ name: "", lat: "", lon: "", altitudeM: "", note: "", geo: { publish: "approx" }, apiary: {} }); }}>+ Saisir un point par ses coordonnées</button>
+        {sites.length > 0 && <DeleteAllButton kind="site" ctx={del} />}
+      </div>
+      {sites.length > 0 ? (
+        <div className="gm-scroll"><table className="gm-table gm-cards">
+          <thead><tr><th>N°</th><th>Point</th><th>GPS (interne)</th><th>Altitude</th><th>Commune · lieu-dit</th><th>Observations</th><th>Récoltes</th><th /></tr></thead>
+          <tbody>{sites.map((s, i) => (
+            <tr key={s.id} aria-selected={point?.id === s.id}>
+              <td data-label="N°">{i + 1}</td>
+              <td data-label="Point"><b>{s.name}</b>{s.apiary?.displayName ? <div className="pcms-hint">{s.apiary.displayName}</div> : null}</td>
+              <td data-label="GPS" dir="ltr" style={{ fontFamily: "monospace" }}>{s.lat}, {s.lon}</td>
+              <td data-label="Altitude">{s.altitudeM != null ? `${s.altitudeM} m` : "—"}</td>
+              <td data-label="Commune">{[s.apiary?.commune, s.apiary?.place].filter(Boolean).join(" · ") || "—"}</td>
+              <td data-label="Observations">{observations.filter((o) => o.siteId === s.id).length}</td>
+              <td data-label="Récoltes">{usedBy(s)}</td>
+              <td className="hf-row-actions"><button type="button" className="pcms-btn gm-mini" onClick={() => { setObs(null); setPoint(editable(s)); }}>Consulter / modifier</button><DeleteButton kind="site" id={s.id} ctx={del} /></td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      ) : <p className="pcms-analysis-empty">Aucun point : cliquez sur la carte ou saisissez des coordonnées.</p>}
+
+      {point && <GpsgmPointForm value={point} onChange={setPoint} onSave={savePoint} onCancel={() => { setPoint(null); setObs(null); }} busy={busy} ApiarySheet={ApiarySheet} Field={Field} />}
+
+      {point?.id && (
+        <div className="gm-box">
+          <div className="pcms-actions" style={{ marginTop: 0, alignItems: "center" }}>
+            <p className="pcms-section-title" style={{ margin: 0, flex: "1 1 auto" }}>Observations météo — {point.name} ({siteObs.length})</p>
+            <button type="button" className="pcms-btn gm-mini" onClick={() => setObs(emptyObs(point.id))}>+ Ajouter une observation</button>
+          </div>
+          {siteObs.length > 0 ? (
+            <div className="gm-scroll"><table className="gm-table gm-cards">
+              <thead><tr><th>Date</th><th>Heure</th><th>Conditions</th><th>Temp.</th><th>Humidité</th><th>Pluie</th><th>Vent</th><th>Récoltes</th><th /></tr></thead>
+              <tbody>{siteObs.map((o) => (
+                <tr key={o.id}>
+                  <td data-label="Date">{fmtDate(o.date)}</td>
+                  <td data-label="Heure">{o.time || o.period || "—"}</td>
+                  <td data-label="Conditions">{o.conditions || "—"}</td>
+                  <td data-label="Temp.">{o.temperatureC != null ? `${o.temperatureC} °C` : "—"}</td>
+                  <td data-label="Humidité">{o.humidityPct != null ? `${o.humidityPct} %` : "—"}</td>
+                  <td data-label="Pluie">{o.rainMm != null ? `${o.rainMm} mm` : "—"}</td>
+                  <td data-label="Vent">{[o.windKmh != null ? `${o.windKmh} km/h` : "", o.windDir, o.intensity].filter(Boolean).join(" ") || "—"}</td>
+                  <td data-label="Récoltes">{obsUse(o)}</td>
+                  <td className="hf-row-actions"><button type="button" className="pcms-btn gm-mini" onClick={() => setObs(Object.fromEntries(Object.entries({ ...emptyObs(point.id), ...o }).map(([k, v]) => [k, v === null ? "" : v])))}>Modifier</button><DeleteButton kind="observation" id={o.id} ctx={del} /></td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          ) : <p className="pcms-hint">Aucune observation pour ce point.</p>}
+          {obs && <ObservationForm value={obs} onChange={setObs} onSave={saveObs} onCancel={() => setObs(null)} busy={busy} Field={Field} />}
+        </div>
+      )}
+      {observations.length > 0 && (
+        <div className="pcms-actions" style={{ alignItems: "center" }}>
+          <span className="pcms-hint" style={{ margin: 0 }}>{observations.length} observation(s) météo, tous points confondus.</span>
+          <DeleteAllButton kind="observation" ctx={del} label="Tout supprimer (observations)" />
+        </div>
+      )}
+
+      {readings.length > 0 && (
+        <details className="gm-box">
+          <summary className="pcms-section-title" style={{ cursor: "pointer" }}>Anciens relevés météo automatiques ({readings.length})</summary>
+          <p className="pcms-hint">Relevés obtenus avant le passage à la saisie manuelle. Un relevé rattaché à une récolte est conservé comme preuve.</p>
+          <div className="gm-scroll"><table className="gm-table gm-cards">
+            <thead><tr><th>Date</th><th>Lieu</th><th>Météo</th><th>Récolte</th><th /></tr></thead>
+            <tbody>{readings.map((r) => (
+              <tr key={r.id}>
+                <td data-label="Date">{new Date(r.takenAt).toLocaleString("fr-FR")}</td>
+                <td data-label="Lieu">{r.place || "—"}</td>
+                <td data-label="Météo">{r.weather} {r.temperatureC != null ? `${r.temperatureC} °C` : ""}</td>
+                <td data-label="Récolte">{r.harvestId ? "rattaché" : "—"}</td>
+                <td className="hf-row-actions"><DeleteButton kind="reading" id={r.id} ctx={del} /></td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+          <DeleteAllButton kind="reading" ctx={del} label="Tout supprimer (relevés)" />
+        </details>
+      )}
+    </section>
+  );
+}

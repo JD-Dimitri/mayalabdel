@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAdmin, sameOrigin, datasetOf } from "@/lib/gestion/http";
 import { verifyPassword } from "@/lib/admin-auth";
-import { snapshot, seriesDetail, previewSeries, runAction, PASSWORD_ACTIONS, INTERNAL_ACTIONS, GestionError } from "@/lib/gestion/service.mjs";
+import { snapshot, seriesDetail, previewSeries, planDeletion, runAction, PASSWORD_ACTIONS, INTERNAL_ACTIONS, GestionError } from "@/lib/gestion/service.mjs";
 import { listAccessGrants } from "@/cms/services/accessCodeService";
 
 function fail(error) {
@@ -43,6 +43,8 @@ export async function POST(request) {
   const action = String(body.action || "");
   try {
     if (action === "previewSeries") return NextResponse.json(previewSeries(dataset, body.payload || {}));
+    // Plan de suppression (lecture seule) : dépendances, éléments bloqués, conséquences.
+    if (action === "planDeletion") return NextResponse.json(planDeletion(dataset, body.payload || {}));
     if (INTERNAL_ACTIONS.has(action)) return NextResponse.json({ error: "Action réservée à l'envoi par e-mail." }, { status: 403 });
     if (PASSWORD_ACTIONS.has(action) && !verifyPassword(String(body.password || ""))) {
       await new Promise((r) => setTimeout(r, 600));

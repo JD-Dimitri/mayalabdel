@@ -248,6 +248,7 @@ export function snapshot(dataset) {
     weatherReadings: (store.weatherReadings || []).slice(0, 200),
     harvestSites: store.harvestSites || [],
     fiches: store.fiches || [],
+    observations: store.observations || [],
     clientSpace: spaceOf(store),
     harvestStats,
   };
@@ -1354,7 +1355,7 @@ function ficheView(store, f, own = false) {
     production: h ? harvestProduction(store, h, v, null) : null,
     apiary: site ? publicApiary(site) : null,
     relief: publicRelief(site),
-    weather: w ? dropEmpty({ ...w, updatedAt: null }) : null,
+    weather: w ? dropEmpty({ ...w, updatedAt: null, observationId: null, date: null, time: null, period: null }) : null,
     location: publicPoint(site),
     documents: l ? documentsForScope(store, "line", l.id).map((doc) => docView(store, doc)) : [],
   };
@@ -1996,10 +1997,15 @@ function cleanForm(p = {}) {
   for (const [k, w] of Object.entries(p.weather && typeof p.weather === "object" ? p.weather : {}).slice(0, 30)) {
     if (/^[0-9a-f-]{36}$/.test(k)) weather[k] = Object.fromEntries([...WEATHER_KEYS, "temperatureC", "humidityPct", "rainMm"].map((x) => [x, t(w?.[x], x === "notes" || x === "particular" ? 1500 : 160)]));
   }
+  // Observation météo CHOISIE pour chaque point (V4 : jamais automatique).
+  const weatherObs = {};
+  for (const [k, v] of Object.entries(p.weatherObs && typeof p.weatherObs === "object" ? p.weatherObs : {}).slice(0, 30)) {
+    if (/^[0-9a-f-]{36}$/.test(k) && /^[0-9a-f-]{36}$/.test(String(v))) weatherObs[k] = String(v);
+  }
   return {
     year: t(p.year, 4), number: t(p.number, 4), total: t(p.total, 8), date: t(p.date, 10), period: t(p.period, 120),
     unitWeightG: t(p.unitWeightG, 10), rawHoneyKg: t(p.rawHoneyKg, 12), hivesVisited: t(p.hivesVisited, 8), hivesProductive: t(p.hivesProductive, 8),
-    observations: t(p.observations, 3000), siteId: t(p.siteId, 40), varieties: rows, weather,
+    observations: t(p.observations, 3000), siteId: t(p.siteId, 40), varieties: rows, weather, weatherObs,
   };
 }
 function harvestOfForm(store, actor, p) {
@@ -2055,6 +2061,11 @@ function generateFiches(store, actor, p) {
   // Météo saisie à la main pour CETTE récolte, point par point.
   for (const [sid, w] of Object.entries(p.weather && typeof p.weather === "object" ? p.weather : {})) {
     if ((store.harvestSites || []).some((x) => x.id === sid)) h.gpsgmWeather = { ...(h.gpsgmWeather || {}), [sid]: { ...cleanHarvestWeather(w), updatedAt: now() } };
+  }
+  // Observation météo choisie explicitement pour un point : copie figée dans la récolte.
+  for (const [sid, oid] of Object.entries(p.weatherObs && typeof p.weatherObs === "object" ? p.weatherObs : {})) {
+    const o = observationsOf(store).find((x) => x.id === oid && x.siteId === sid);
+    if (o) h.gpsgmWeather = { ...(h.gpsgmWeather || {}), [sid]: weatherSnapshot(o) };
   }
   // Les quantités changent : les codes provisoires de cette récolte sont retirés (à régénérer).
   for (const s of store.series.filter((x) => x.harvestId === h.id && x.status === "provisoire")) deleteProvisionalSeries(store, actor, { id: s.id });
@@ -2144,6 +2155,255 @@ function updateFiche(store, actor, p) {
   return f;
 }
 
+// ── V4 (08/12/2026) : observations météo manuelles, suppressions contrôlées ──
+// Une observation météo est une ENTITÉ rattachée à un point GPSGM (date, heure,
+// conditions…). Une récolte la choisit EXPLICITEMENT (jamais d'association
+// automatique par année) : une copie datée est figée dans la récolte
+// (h.gpsgmWeather[siteId]) pour que l'historique ne change jamais après coup.
+const OBS_TEXT = { period: 120, conditions: 160, sunshine: 160, windDir: 40, intensity: 80, season: 160, description: 2000, notes: 2000 };
+const observationsOf = (store) => { if (!Array.isArray(store.observations)) store.observations = []; return store.observations; };
+function saveObservation(store, actor, p) {
+  const siteId = siteIdOf(store, p.siteId);
+  if (!siteId) throw new GestionError("Point GPSGM requis pour une observation météo.");
+  const fields = {
+    siteId, date: dateOrEmpty(p.date), time: timeOrEmpty(p.time),
+    ...Object.fromEntries(Object.entries(OBS_TEXT).map(([k, m]) => [k, str(p[k], m)])),
+    temperatureC: numOrNull(p.temperatureC, { min: -30, max: 60 }),
+    humidityPct: numOrNull(p.humidityPct, { min: 0, max: 100 }),
+    rainMm: numOrNull(p.rainMm, { min: 0, max: 10000 }),
+    windKmh: numOrNull(p.windKmh, { min: 0, max: 400 }),
+    updatedAt: now(),
+  };
+  if (!fields.date && !fields.conditions && fields.temperatureC === null && !fields.description) throw new GestionError("Observation vide : indiquez au moins une date, des conditions, une température ou une description.");
+  let o = p.id ? need(observationsOf(store).find((x) => x.id === p.id), "Observation météo") : null;
+  if (o) Object.assign(o, fields);
+  else { o = { id: randomUUID(), ...fields, createdAt: now() }; observationsOf(store).unshift(o); }
+  audit(store, actor, p.id ? "meteo.observation-modification" : "meteo.observation-creation", find(store.harvestSites, siteId)?.name || "", `${fields.date} ${fields.conditions}`.trim());
+  return o;
+}
+/** Copie figée d'une observation dans une récolte (clés lues par l'espace client). */
+function weatherSnapshot(o) {
+  const wind = [o.windKmh !== null && o.windKmh !== undefined ? `${o.windKmh} km/h` : "", o.windDir, o.intensity].filter(Boolean).join(", ");
+  return {
+    observationId: o.id, date: o.date, time: o.time, period: o.period,
+    conditions: o.conditions, season: o.season, sunshine: o.sunshine, wind, particular: o.period, notes: [o.description, o.notes].filter(Boolean).join("\n"),
+    temperatureC: o.temperatureC, humidityPct: o.humidityPct, rainMm: o.rainMm, updatedAt: now(),
+  };
+}
+function harvestsUsingObservation(store, id) {
+  return store.harvests.filter((h) => Object.values(h.form?.weatherObs || {}).includes(id) || Object.values(h.gpsgmWeather || {}).some((w) => w?.observationId === id));
+}
+/** Choisit (ou retire, observationId vide) l'observation météo d'une récolte pour un point. */
+function linkObservation(store, actor, p) {
+  const h = need(find(store.harvests, p.harvestId), "Récolte");
+  const siteId = siteIdOf(store, p.siteId);
+  if (!siteId) throw new GestionError("Point GPSGM requis.");
+  const form = h.form || {};
+  form.weatherObs = { ...(form.weatherObs || {}) };
+  const gw = { ...(h.gpsgmWeather || {}) };
+  if (p.observationId) {
+    const o = need(observationsOf(store).find((x) => x.id === p.observationId), "Observation météo");
+    if (o.siteId !== siteId) throw new GestionError("Cette observation appartient à un autre point GPSGM.", 409);
+    form.weatherObs[siteId] = o.id;
+    gw[siteId] = weatherSnapshot(o);
+  } else { delete form.weatherObs[siteId]; delete gw[siteId]; }
+  h.form = form; h.gpsgmWeather = gw; h.updatedAt = now();
+  audit(store, actor, p.observationId ? "meteo.observation-association" : "meteo.observation-retrait", `R${h.number}`, find(store.harvestSites, siteId)?.name || "");
+  return { harvestId: h.id, siteId, weather: gw[siteId] || null };
+}
+
+// Plan de suppression : ce qui serait supprimé, ce qui bloque. Aucune écriture.
+// Règles : jamais de donnée orpheline ; un code client remis, utilisé ou ouvert
+// à l'espace client protège sa récolte ; une fiche publiée doit d'abord être
+// retirée de l'espace client ; un fichier partagé n'est jamais retiré en douce.
+export const DELETE_KINDS = ["site", "observation", "reading", "harvest", "variety", "fiche", "document", "image"];
+const instancesOfHarvest = (store, hId) => { const sIds = new Set(store.series.filter((s) => s.harvestId === hId).map((s) => s.id)); return store.instances.filter((i) => sIds.has(i.seriesId)); };
+function planOne(store, kind, id) {
+  const blockers = []; const effects = [];
+  const fiches = fichesOf(store);
+  if (kind === "site") {
+    const s = need((store.harvestSites || []).find((x) => x.id === id), "Point GPSGM");
+    const hs = store.harvests.filter((h) => h.siteId === s.id || (h.form?.varieties || []).some((r) => r.siteId === s.id) || h.form?.siteId === s.id);
+    const fs = fiches.filter((f) => f.siteId === s.id);
+    const obs = observationsOf(store).filter((o) => o.siteId === s.id);
+    const usedObs = obs.filter((o) => harvestsUsingObservation(store, o.id).length);
+    if (hs.length) blockers.push(`${hs.length} récolte(s) utilisent ce point : changez-le d'abord dans « Descriptions des récoltes ».`);
+    if (fs.length) blockers.push(`${fs.length} fiche(s) de miel affichent ce point.`);
+    if (usedObs.length) blockers.push(`${usedObs.length} observation(s) météo de ce point sont choisies par une récolte.`);
+    if (obs.length) effects.push(`${obs.length} observation(s) météo de ce point`);
+    if ((store.weatherReadings || []).some((r) => r.siteId === s.id)) effects.push("relevés automatiques de ce point (détachés du point, conservés)");
+    return { kind, id, label: s.name, blockers, effects };
+  }
+  if (kind === "observation") {
+    const o = need(observationsOf(store).find((x) => x.id === id), "Observation météo");
+    const hs = harvestsUsingObservation(store, o.id);
+    if (hs.length) blockers.push(`Choisie par ${hs.length} récolte(s) : retirez-la d'abord de la récolte (section météo).`);
+    return { kind, id, label: `${o.date || "sans date"} ${o.conditions || ""}`.trim(), blockers, effects };
+  }
+  if (kind === "reading") {
+    const r = need((store.weatherReadings || []).find((x) => x.id === id), "Relevé météo");
+    if (r.harvestId) blockers.push("Rattaché à une récolte : conservé comme preuve.");
+    return { kind, id, label: `${r.weather || ""} ${r.temperatureC ?? ""} °C`.trim(), blockers, effects };
+  }
+  if (kind === "harvest") {
+    const h = need(find(store.harvests, id), "Récolte");
+    const y = find(store.years, h.yearId);
+    const inst = instancesOfHarvest(store, h.id);
+    const live = inst.filter((i) => i.clientAccess || i.usedAt || i.status === "distribue");
+    if (live.length) blockers.push(`${live.length} code(s) client remis, utilisé(s) ou ouverts à l'espace client : la récolte est protégée.`);
+    const lIds = new Set(linesOf(store, h.id).map((l) => l.id));
+    const ss = store.series.filter((s) => s.harvestId === h.id);
+    const sIds = new Set(ss.map((s) => s.id)); const iIds = new Set(inst.map((i) => i.id));
+    const inScope = (x) => (x.scopeType === "harvest" && x.scopeId === h.id) || (x.scopeType === "line" && lIds.has(x.scopeId)) || (x.scopeType === "series" && sIds.has(x.scopeId)) || (x.scopeType === "instance" && iIds.has(x.scopeId));
+    const codes = store.clientCodes.filter(inScope);
+    if (codes.some((c) => c.usageCount > 0)) blockers.push("Des codes d'accès ont déjà été utilisés par des clients.");
+    const fs = fiches.filter((f) => f.harvestId === h.id);
+    if (fs.some((f) => f.published)) blockers.push("Des fiches de cette récolte sont publiées : retirez-les d'abord de l'espace client.");
+    if (lIds.size) effects.push(`${lIds.size} ligne(s) de production (variétés de la récolte)`);
+    if (fs.length) effects.push(`${fs.length} fiche(s) de miel`);
+    if (ss.length) effects.push(`${ss.length} série(s) de codes (${inst.length} code(s) produit${ss.some((s) => s.status !== "provisoire") ? ", dont définitifs" : ""})`);
+    if (codes.length) effects.push(`${codes.length} code(s) d'accès`);
+    const links = store.documentLinks.filter(inScope);
+    if (links.length) effects.push(`${links.length} association(s) de documents (les PDF restent dans « Analyses »)`);
+    if ((store.weatherReadings || []).some((r) => r.harvestId === h.id)) effects.push("rattachement des relevés météo (relevés conservés)");
+    return { kind, id, label: `${y?.year || ""} R${h.number}`, blockers, effects };
+  }
+  if (kind === "variety") {
+    const v = need(find(store.varieties, id), "Variété");
+    const ls = store.lines.filter((l) => l.varietyId === v.id);
+    const ss = store.series.filter((s) => s.varietyId === v.id);
+    if (ls.length) blockers.push(`Utilisée par ${new Set(ls.map((l) => l.harvestId)).size} récolte(s) : supprimez ou modifiez d'abord ces récoltes, ou archivez la variété.`);
+    if (ss.length) blockers.push(`${ss.length} série(s) de codes portent cette variété.`);
+    if (store.documentLinks.some((l) => l.varietyId === v.id)) blockers.push("Des documents sont associés à cette variété.");
+    if ((v.images || []).length) effects.push(`${v.images.length} image(s)`);
+    return { kind, id, label: `${v.code} — ${v.name}`, blockers, effects };
+  }
+  if (kind === "fiche") {
+    const f = need(fiches.find((x) => x.id === id), "Fiche");
+    if (f.published) blockers.push("Fiche publiée : retirez-la d'abord de l'espace client.");
+    effects.push("la fiche et ses compléments (la récolte, ses bocaux et ses codes sont conservés ; « Générer la fiche » la recrée)");
+    return { kind, id, label: find(store.varieties, f.varietyId)?.name || "Fiche", blockers, effects };
+  }
+  if (kind === "document") {
+    const d = need(find(store.documents, id), "Document");
+    const links = store.documentLinks.filter((l) => l.documentId === d.id);
+    const pubLines = new Set(fiches.filter((f) => f.published).map((f) => f.lineId));
+    const pubHv = new Set(fiches.filter((f) => f.published).map((f) => `${f.harvestId}|${f.varietyId}`));
+    if (links.some((l) => (l.scopeType === "line" && pubLines.has(l.scopeId)) || (l.scopeType === "harvest" && (l.varietyId ? pubHv.has(`${l.scopeId}|${l.varietyId}`) : fiches.some((f) => f.published && f.harvestId === l.scopeId))))) blockers.push("Ce PDF est visible par des clients (fiche publiée) : retirez d'abord la fiche de l'espace client, ou remplacez le PDF.");
+    if (links.length > 1) effects.push(`fichier partagé : ${links.length} associations seront retirées`);
+    else if (links.length) effects.push("1 association");
+    effects.push(`${1 + (d.history || []).length} version(s) du PDF (stockage privé)`);
+    return { kind, id, label: d.title, blockers, effects };
+  }
+  if (kind === "image") {
+    const [varietyId, imageId] = String(id).split(":");
+    const v = need(find(store.varieties, varietyId), "Variété");
+    const img = need((v.images || []).find((x) => x.id === imageId), "Image");
+    return { kind, id, label: `${v.name} — ${img.alt || "image"}`, blockers, effects: ["le fichier image"] };
+  }
+  throw new GestionError("Type de suppression inconnu.");
+}
+function idsOfKind(store, kind) {
+  if (kind === "site") return (store.harvestSites || []).map((x) => x.id);
+  if (kind === "observation") return observationsOf(store).map((x) => x.id);
+  if (kind === "reading") return (store.weatherReadings || []).map((x) => x.id);
+  if (kind === "harvest") return store.harvests.map((x) => x.id);
+  if (kind === "variety") return store.varieties.filter((v) => !store._onlyArchived || v.status === "archived").map((x) => x.id);
+  if (kind === "fiche") return fichesOf(store).map((x) => x.id);
+  if (kind === "document") return store.documents.map((x) => x.id);
+  if (kind === "image") return store.varieties.flatMap((v) => (v.images || []).map((img) => `${v.id}:${img.id}`));
+  throw new GestionError("Type de suppression inconnu.");
+}
+/** Lecture seule : plan de suppression d'un élément ou de toute une table. */
+export function planDeletion(dataset, p = {}) {
+  const store = readStore(dataset);
+  const kind = String(p.kind || "");
+  if (!DELETE_KINDS.includes(kind)) throw new GestionError("Type de suppression inconnu.");
+  if (p.all) {
+    store._onlyArchived = p.scope === "archived";
+    const items = idsOfKind(store, kind).map((id) => planOne(store, kind, id));
+    return { kind, all: true, total: items.length, deletable: items.filter((x) => !x.blockers.length).length, blocked: items.filter((x) => x.blockers.length), items };
+  }
+  return planOne(store, kind, String(p.id || ""));
+}
+function removeFile(dir, name) { if (name && name === basename(name)) { try { unlinkSync(join(dir, name)); } catch { /* déjà absent */ } } }
+function applyDelete(store, actor, kind, id) {
+  if (kind === "site") {
+    const s = find(store.harvestSites, id);
+    store.observations = observationsOf(store).filter((o) => o.siteId !== s.id);
+    for (const r of store.weatherReadings || []) if (r.siteId === s.id) r.siteId = null;
+    store.harvestSites = store.harvestSites.filter((x) => x.id !== s.id);
+    audit(store, actor, "gpsgm.suppression", s.name);
+  } else if (kind === "observation") {
+    store.observations = observationsOf(store).filter((o) => o.id !== id);
+    audit(store, actor, "meteo.observation-suppression", id);
+  } else if (kind === "reading") {
+    store.weatherReadings = store.weatherReadings.filter((x) => x.id !== id);
+    audit(store, actor, "meteo.suppression", id);
+  } else if (kind === "harvest") {
+    const h = find(store.harvests, id);
+    const lIds = new Set(linesOf(store, h.id).map((l) => l.id));
+    const sIds = new Set(store.series.filter((s) => s.harvestId === h.id).map((s) => s.id));
+    const iIds = new Set(store.instances.filter((i) => sIds.has(i.seriesId)).map((i) => i.id));
+    const inScope = (x) => (x.scopeType === "harvest" && x.scopeId === h.id) || (x.scopeType === "line" && lIds.has(x.scopeId)) || (x.scopeType === "series" && sIds.has(x.scopeId)) || (x.scopeType === "instance" && iIds.has(x.scopeId));
+    store.clientCodes = store.clientCodes.filter((c) => !inScope(c));
+    store.documentLinks = store.documentLinks.filter((l) => !inScope(l));
+    store.instances = store.instances.filter((i) => !iIds.has(i.id));
+    store.series = store.series.filter((s) => !sIds.has(s.id));
+    store.lines = store.lines.filter((l) => !lIds.has(l.id));
+    store.fiches = fichesOf(store).filter((f) => f.harvestId !== h.id);
+    for (const r of store.weatherReadings || []) if (r.harvestId === h.id) r.harvestId = null;
+    store.harvests = store.harvests.filter((x) => x.id !== h.id);
+    audit(store, actor, "recolte.suppression", `${find(store.years, h.yearId)?.year || ""} R${h.number}`, `${lIds.size} ligne(s), ${sIds.size} série(s), ${iIds.size} code(s) produit`);
+  } else if (kind === "variety") {
+    const v = find(store.varieties, id);
+    for (const img of v.images || []) removeFile(imagesDir(), img.file);
+    store.varieties = store.varieties.filter((x) => x.id !== v.id);
+    audit(store, actor, "variete.suppression", `${v.code} — ${v.name}`);
+  } else if (kind === "fiche") {
+    const f = fichesOf(store).find((x) => x.id === id);
+    store.fiches = store.fiches.filter((x) => x.id !== f.id);
+    audit(store, actor, "fiche.suppression", find(store.varieties, f.varietyId)?.name || f.id);
+  } else if (kind === "document") {
+    const d = find(store.documents, id);
+    for (const name of [d.fileName, ...(d.history || []).map((x) => x.fileName)]) removeFile(docsDir(), name);
+    store.documentLinks = store.documentLinks.filter((l) => l.documentId !== d.id);
+    store.documents = store.documents.filter((x) => x.id !== d.id);
+    audit(store, actor, "document.suppression", d.title, `${1 + (d.history || []).length} version(s)`);
+  } else if (kind === "image") {
+    const [varietyId, imageId] = String(id).split(":");
+    removeVarietyImage(store, actor, { varietyId, imageId });
+  }
+}
+/** Supprime UN élément après contrôle des dépendances (refus motivé sinon). */
+function deleteItem(store, actor, p) {
+  const kind = String(p.kind || "");
+  if (!DELETE_KINDS.includes(kind)) throw new GestionError("Type de suppression inconnu.");
+  const plan = planOne(store, kind, String(p.id || ""));
+  if (plan.blockers.length) throw new GestionError(`Suppression refusée — ${plan.label} : ${plan.blockers.join(" ")}`, 409);
+  applyDelete(store, actor, kind, plan.id);
+  return { deleted: 1, label: plan.label, effects: plan.effects };
+}
+export const DELETE_ALL_PHRASE = "je supprime tout";
+/** « Tout supprimer » : phrase exacte + mot de passe (route) ; les éléments protégés sont conservés et listés. */
+function deleteAll(store, actor, p) {
+  const kind = String(p.kind || "");
+  if (!DELETE_KINDS.includes(kind)) throw new GestionError("Type de suppression inconnu.");
+  if (String(p.phrase || "").trim().toLowerCase() !== DELETE_ALL_PHRASE) throw new GestionError(`Confirmation refusée : saisissez exactement « ${DELETE_ALL_PHRASE} ».`, 400);
+  store._onlyArchived = p.scope === "archived";
+  const ids = idsOfKind(store, kind);
+  delete store._onlyArchived;
+  const deleted = []; const blocked = [];
+  for (const id of ids) {
+    const plan = planOne(store, kind, id);
+    if (plan.blockers.length) { blocked.push({ label: plan.label, reasons: plan.blockers }); continue; }
+    applyDelete(store, actor, kind, id);
+    deleted.push(plan.label);
+  }
+  audit(store, actor, "suppression.totale", kind, `${deleted.length} supprimé(s), ${blocked.length} conservé(s) (protégés)`);
+  return { kind, deleted: deleted.length, blocked };
+}
+
 // ── Aiguillage des actions ────────────────────────────────────────────────
 const ACTIONS = {
   createYear, updateYear,
@@ -2155,6 +2415,7 @@ const ACTIONS = {
   deleteProvisionalSeries, closeSeries, reissueSeries, setInstanceStatus, linkSeriesProduct,
   generateHarvest, createHarvestWithCodes,
   saveHarvestDraft, generateFiches, generateFicheCodes, publishFiches, updateFiche, saveHarvestWeather,
+  saveObservation, linkObservation, deleteItem, deleteAll,
   updateInstance, deleteInstances, mailPrepare, mailFinalize, removeVarietyImage, grantClientAccess, reactivateCodes, saveHarvestSite, deleteHarvestSite, attachWeather, deleteWeatherReading,
   saveClientSpace, removeSpaceImage, markClientSpaceSent,
   issueCodes, resetSeriesCodes, deleteSeriesCodes, revokeCode,
@@ -2164,7 +2425,7 @@ const ACTIONS = {
 };
 export const ACTION_NAMES = Object.keys(ACTIONS);
 /** Actions qui exigent en plus la vérification du mot de passe administrateur. */
-export const PASSWORD_ACTIONS = new Set(["deleteSeriesCodes", "resetDemo"]);
+export const PASSWORD_ACTIONS = new Set(["deleteSeriesCodes", "resetDemo", "deleteAll"]);
 /** Actions réservées à la route d'envoi d'e-mails (refusées par la route générique). */
 export const INTERNAL_ACTIONS = new Set(["mailPrepare", "mailFinalize", "markClientSpaceSent"]);
 

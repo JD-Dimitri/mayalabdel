@@ -131,6 +131,17 @@ export function cleanApiary(p = {}) {
       ramparts: Boolean(a.ramparts),
       motorized: Object.prototype.hasOwnProperty.call(MOTORIZED, a.motorized) ? a.motorized : "",
       description: s(a.description, 2000),
+      // V4 : accès détaillés en texte libre — INTERNES (jamais transmis au client
+      // sans autorisation explicite : chemins, voiture, hélicoptère).
+      footText: s(a.footText, 1500),
+      carText: s(a.carText, 1500),
+      heliText: s(a.heliText, 1500),
+      pathDescription: s(a.pathDescription, 2000),
+      pathType: s(a.pathType, 160),
+      pathState: s(a.pathState, 160),
+      difficultiesText: s(a.difficultiesText, 1500),
+      durationText: s(a.durationText, 160),
+      observations: s(a.observations, 2000),
     },
   };
 }

@@ -3,14 +3,16 @@
 // Module de gestion des récoltes, références et codes (voir
 // docs/GESTION_RECOLTES_CODES.md). Toute la logique métier est côté serveur
 // (src/lib/gestion/service.mjs) ; cet écran ne fait qu'afficher et appeler
-// /api/admin/gestion. L'onglet « Produits » reprend ProduitsGestion tel quel.
+// /api/admin/gestion. Navigation V4 : 5 onglets métier (voir TABS).
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { serif, pcmsStyleSheet } from "@/cms/components/ProductForm/formStyles";
-import ProduitsGestion from "./ProduitsGestion";
 import PointCapture, { reliefText, climateText } from "./PointCapture";
 import ClientSpaceAdmin from "./ClientSpaceAdmin";
-import HarvestFlow, { harvestFlowCss } from "./HarvestFlow";
+import HarvestFlow, { harvestFlowCss, ficheState, docsOfFiche } from "./HarvestFlow";
+import TerrainTab from "./TerrainTab";
+import { DeleteButton, DeleteAllButton, deletionCss } from "./Deletion";
 import { suggestColor, autoVarietyCode, normalizeName } from "@/lib/gestion/varietyColors.mjs";
 import { CLIENT_LANGS, TRANSLATED_LANGS, emailText } from "@/lib/gestion/i18n.mjs";
 import FlagLanguagePicker from "@/components/ui/FlagLanguagePicker";
@@ -21,24 +23,20 @@ import { parseReportText } from "@/lib/gestion/eurofinsExtract.mjs";
 // Format officiel des codes gravés (validé le 06/12/2026) : 001-049/312.
 const officialCode = (start, end, total) => { const w = Math.max(3, String(Math.max(total || 0, end || 0)).length); const pad = (n) => String(Math.max(0, n || 0)).padStart(w, "0"); return `${pad(start)}-${pad(end)}/${pad(total)}`; };
 
+// Navigation GESTION (V4, 08/12/2026) : uniquement le parcours métier.
+// Historique, Paramètres et l'administration de l'espace client sont dans
+// ADMINISTRATION (/admin/historique, /admin/parametres, /admin/espace-client).
+// Les codes se génèrent dans le parcours d'une récolte (onglet 2) ; leur vue
+// détaillée par année reste disponible en bas de l'onglet 2.
 const TABS = [
-  // Référentiel V2 (08/12/2026) : on entre directement dans le tableau des
-  // récoltes ; tout le parcours (récolte, variétés, carte GPSGM, fiches, codes,
-  // envoi vers l'espace client) s'y déroule en sections numérotées.
-  // L'ancien onglet « 1. Données terrestres » (météo et relief automatiques) est
-  // retiré du parcours : météo et relief sont saisis à la main (composant
-  // WeatherCapture conservé, non affiché). L'assistant « Description des
-  // récoltes » est remplacé par le parcours ; sa vue des codes reste en « Codes ».
-  ["recoltes", "Récoltes"],
-  ["espace", "Espace client"],
-  ["codes", "Codes"],
-  ["analyses", "Analyses Eurofins"],
-  ["varietes", "Variétés"],
   ["dashboard", "Tableau de bord"],
-  // Masqués depuis le 06/12 : ["produits", "Produits"] / SHOW_DEMO = true.
-  ["historique", "Historique"],
-  ["parametres", "Paramètres"],
+  ["terrestres", "1. Données terrestres"],
+  ["descriptions", "2. Descriptions des récoltes"],
+  ["varietes", "3. Variétés de miels"],
+  ["analyses", "4. Analyses Eurofins"],
 ];
+// Anciens liens « ?onglet=… » : redirigés vers l'onglet ou la page qui reprend la fonction.
+export const LEGACY_TABS = { recoltes: "descriptions", codes: "descriptions", espace: "/admin/espace-client", historique: "/admin/historique", parametres: "/admin/parametres" };
 
 const SHOW_DEMO = false;
 
@@ -46,11 +44,13 @@ const css = `
   .gm-back { position:fixed; top:14px; left:14px; z-index:250; border:1px solid rgba(217,163,95,.6); background:rgba(0,0,0,.85); color:#f4c77c; font-size:14px; letter-spacing:.06em; padding:6px 12px; cursor:pointer; min-height:36px; }
   .gm-tabs { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin:0 auto 28px; max-width:1040px; }
   .gm-tab { border:1px solid rgba(217,163,95,.35); background:transparent; color:rgba(244,199,124,.75); padding:8px 14px; font-size:15px; cursor:pointer; }
-  .gm-tab[aria-selected=true] { background:#d9a35f; color:#0a0a0a; }
+  .gm-tab[aria-selected=true], .gm-tab[aria-current=page] { background:#d9a35f; color:#0a0a0a; }
+  a.gm-tab { text-decoration:none; }
   .gm-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:24px; }
   .gm-kpi { border:1px solid rgba(217,163,95,.2); padding:14px; }
   .gm-kpi b { display:block; color:#f4c77c; font-size:26px; font-weight:400; }
   .gm-kpi span { color:rgba(255,255,255,.5); font-size:12px; letter-spacing:.12em; text-transform:uppercase; }
+  .gm-kpi-link { background:transparent; text-align:left; cursor:pointer; font-family:inherit; } .gm-kpi-link:hover { border-color:#d9a35f; }
   .gm-table { width:100%; border-collapse:collapse; font-size:15px; color:rgba(255,255,255,.85); }
   .gm-table th { text-align:left; color:rgba(217,163,95,.8); font-weight:400; font-size:12px; letter-spacing:.1em; text-transform:uppercase; padding:8px; border-bottom:1px solid rgba(217,163,95,.3); }
   .gm-table td { padding:8px; border-bottom:1px solid rgba(217,163,95,.1); vertical-align:top; }
@@ -144,6 +144,30 @@ const css = `
     .gm-rec > tbody > tr > td { padding:4px 8px !important; border:0; } .gm-rec > tbody > tr > td:empty { display:none; }
     .gm-rec > tbody > tr.gm-harvest { padding:8px 0; border-top:1px solid rgba(217,163,95,.3); }
     .gm-harvest-form { max-width:100% !important; } .gm-codes { grid-template-columns:repeat(auto-fill,minmax(128px,1fr)) !important; font-size:12px; } }
+
+  /* V4 — champs de formulaire lisibles (portée : Gestion et pages d'administration qui la reprennent,
+     jamais les pages publiques) : fond blanc, texte et curseur noirs, bordure visible. */
+  .gm-root :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]), select, textarea) {
+    background:#fff !important; color:#000 !important; caret-color:#000; border:1px solid #8c6b3c !important; color-scheme:light; border-radius:2px; min-width:0; max-width:100%;
+  }
+  .gm-root :is(input, textarea)::placeholder { color:#595959 !important; opacity:1; }
+  .gm-root select option, .gm-root select optgroup { background:#fff; color:#000; }
+  .gm-root :is(input, select, textarea):focus-visible { outline:3px solid #d9a35f; outline-offset:1px; }
+  .gm-root :is(input, select, textarea):disabled { background:#ececec !important; color:#3a3a3a !important; }
+  .gm-root input[type=file] { color:rgba(255,255,255,.85); max-width:100%; }
+  .gm-root select { text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
+  .gm-root .pcms-field { min-width:0; }
+  .gm-root .pcms-form-grid { grid-template-columns:repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
+  .gm-root .gm-scroll { max-width:100%; }
+  .hf-row-actions { white-space:nowrap; } .hf-row-actions .gm-mini { margin:2px 4px 2px 0; }
+  .gm-cards tr[aria-selected=true] td { background:rgba(217,163,95,.12); }
+  @media (max-width:760px) {
+    .gm-cards thead { display:none; } .gm-cards, .gm-cards tbody { display:block; }
+    .gm-cards tr { display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; padding:12px 0; border-bottom:1px solid rgba(217,163,95,.25); }
+    .gm-cards td { display:block; border:0; padding:0 !important; min-width:0; overflow-wrap:anywhere; }
+    .gm-cards td[data-label]::before { content:attr(data-label); display:block; font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:rgba(217,163,95,.8); }
+    .gm-cards td.hf-row-actions { grid-column:1 / -1; white-space:normal; }
+  }
 `;
 
 async function api(dataset, action, payload, extra = {}) {
@@ -1138,12 +1162,13 @@ function TerrestrialData({ snap }) {
 export default function GestionModule() {
   // « ?onglet=espace » ouvre directement un onglet (lien « Modifier l'espace » de l'espace client).
   const [tab, setTab] = useState(() => {
-    if (typeof window === "undefined") return "recoltes";
+    if (typeof window === "undefined") return "dashboard";
     const t = new URLSearchParams(window.location.search).get("onglet");
-    return TABS.some(([id]) => id === t) ? t : "recoltes";
+    const legacy = LEGACY_TABS[t];
+    if (legacy && !legacy.startsWith("/")) return legacy;
+    return TABS.some(([id]) => id === t) ? t : "dashboard";
   });
   const [editing, setEditing] = useState(null);
-  const [spaceMail, setSpaceMail] = useState(null);
   const [dataset, setDataset] = useState("real");
   const [snap, setSnap] = useState(null);
   const [error, setError] = useState("");
@@ -1162,6 +1187,11 @@ export default function GestionModule() {
   }, [dataset]);
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { reload(); }, [reload]);
+  // Anciens liens ?onglet=historique|parametres|espace : redirection vers l'administration.
+  useEffect(() => {
+    const to = LEGACY_TABS[new URLSearchParams(window.location.search).get("onglet")];
+    if (to && to.startsWith("/")) window.location.replace(to);
+  }, []);
 
   async function run(action, payload, msg, extra) {
     setError(""); setNotice("");
@@ -1220,6 +1250,27 @@ export default function GestionModule() {
   const varOf = (id) => snap.varieties.find((v) => v.id === id);
   const harvestLabel = (h) => `${yearOf(h.yearId)?.year} · ${ordinalFr(h.number)} récolte`;
   const types = [...new Set(snap.lines.map((l) => l.productType))];
+  // Suppressions (V4) : plan serveur, confirmation, puis rechargement.
+  const del = { dataset, done: async (m) => { setError(""); setNotice(m); await reload(); }, fail: (m) => { setNotice(""); setError(m); } };
+  // Indicateurs simples du tableau de bord (V4).
+  const fichesAll = snap.fiches || [];
+  const ficheStates = fichesAll.map((f) => ficheState(f, snap, docsOfFiche(snap, f)).key);
+  const codeCount = snap.series.filter((x) => x.status !== "remplacee").reduce((n, x) => n + (x.instanceCount || 0), 0);
+  const draftHarvests = snap.harvests.filter((h) => !fichesAll.some((f) => f.harvestId === h.id)).length;
+  const noCodes = snap.harvests.filter((h) => fichesAll.some((f) => f.harvestId === h.id) && !snap.series.some((x) => x.harvestId === h.id && x.status !== "remplacee")).length;
+  const toPublish = ficheStates.filter((k) => k === "generee").length;
+  const unchecked = snap.documents.filter((d) => d.status !== "archive" && !d.resultsValidated).length;
+  const kpis = [
+    ["Points GPSGM", (snap.harvestSites || []).length, "terrestres"],
+    ["Récoltes", snap.harvests.length, "descriptions"],
+    ["Variétés", snap.varieties.filter((v) => v.status === "active").length, "varietes"],
+    ["Fiches", fichesAll.length, "descriptions"],
+    ["Analyses", snap.documents.filter((d) => d.status !== "archive").length, "analyses"],
+    ["Codes", codeCount, "descriptions"],
+    ["Fiches publiées", ficheStates.filter((k) => k === "publiee").length, "descriptions"],
+    ["Éléments incomplets", ficheStates.filter((k) => k === "a-completer").length + draftHarvests, "descriptions"],
+    ["Actions en attente", noCodes + toPublish + unchecked, "descriptions"],
+  ];
   const hDuration = durationMinutes(hF.startTime, hF.endTime);
   const scopeOptions = [
     ...snap.harvests.map((h) => ({ v: `harvest:${h.id}:`, l: `Récolte ${harvestLabel(h)} (toutes variétés)` })),
@@ -1228,29 +1279,33 @@ export default function GestionModule() {
   ];
 
   return (
-    <div className="pcms-container">
-      <style>{pcmsStyleSheet + css + harvestFlowCss}</style>
+    <div className="pcms-container gm-root">
+      <style>{pcmsStyleSheet + css + harvestFlowCss + deletionCss}</style>
       {/* Bouton Retour fixe (captures de référence) : ferme la récolte ouverte, sinon retour à l'administration. */}
-      <button type="button" className="gm-back" style={serif} onClick={() => { if (tab === "recoltes" && editing !== null) { setEditing(null); window.scrollTo({ top: 0 }); } else window.location.assign("/admin"); }}>← Retour</button>
-      {!(tab === "recoltes" && editing !== null) && (
+      <button type="button" className="gm-back" style={serif} onClick={() => { if (tab === "descriptions" && editing !== null) { setEditing(null); window.scrollTo({ top: 0 }); } else window.location.assign("/admin"); }}>← Retour</button>
+      {!(tab === "descriptions" && editing !== null) && (
       <div className="gm-tabs" role="tablist" style={serif}>
         {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className="gm-tab" onClick={() => { setTab(id); setEditing(null); }}>{label}</button>)}
       </div>
       )}
-      {tab !== "produits" && tab !== "recoltes" && (
+      {SHOW_DEMO && (
         <div className="pcms-actions" style={{ justifyContent: "center", marginBottom: 20 }}>
-          {SHOW_DEMO && <button type="button" className={`pcms-btn ${dataset === "real" ? "pcms-btn-primary" : ""}`} onClick={() => setDataset("real")}>Données réelles</button>}
-          {SHOW_DEMO && <button type="button" className={`pcms-btn ${dataset === "demo" ? "pcms-btn-primary" : ""}`} onClick={() => setDataset("demo")}>Espace démo</button>}
-          <a className="pcms-btn" href="/client/informations-gestion" target="_blank" rel="noopener noreferrer" title="Page client dédiée : informations du miel uniquement, sans accès à l'administration">Ouvrir l&apos;espace client ↗</a>
+          <button type="button" className={`pcms-btn ${dataset === "real" ? "pcms-btn-primary" : ""}`} onClick={() => setDataset("real")}>Données réelles</button>
+          <button type="button" className={`pcms-btn ${dataset === "demo" ? "pcms-btn-primary" : ""}`} onClick={() => setDataset("demo")}>Espace démo</button>
         </div>
       )}
-      {dataset === "demo" && tab !== "produits" && <p className="pcms-notice" style={serif}>ESPACE DÉMO — données de démonstration, jamais mêlées à la production.</p>}
+      {dataset === "demo" && <p className="pcms-notice" style={serif}>ESPACE DÉMO — données de démonstration, jamais mêlées à la production.</p>}
       {error && <p className="pcms-error" style={serif}>{error}</p>}
       {notice && <p className="pcms-notice" style={serif}>{notice}</p>}
 
       {tab === "dashboard" && (
         <section className="pcms-panel" style={serif}>
           <p className="pcms-panel-title">Tableau de bord</p>
+          <div className="gm-kpis">
+            {kpis.map(([l, n, t]) => <button key={l} type="button" className="gm-kpi gm-kpi-link" onClick={() => setTab(t)} title={`Ouvrir l'onglet correspondant`}><b>{n}</b><span>{l}</span></button>)}
+          </div>
+          <p className="pcms-hint" style={{ marginTop: -12, marginBottom: 20 }}>Éléments incomplets : fiches à compléter (nom scientifique, images ou PDF manquants) et récoltes sans fiche. Actions en attente : récoltes sans codes, fiches prêtes non publiées, analyses dont les résultats ne sont pas vérifiés.</p>
+          <p className="pcms-section-title">Production conditionnée</p>
           <div className="pcms-form-grid">
             <Field label="Année"><select className="pcms-select" value={filter.year} onChange={(e) => setFilter({ ...filter, year: e.target.value, harvest: "" })}><option value="">Toutes</option>{snap.years.map((y) => <option key={y.id} value={y.id}>{y.year}</option>)}</select></Field>
             <Field label="Récolte"><select className="pcms-select" value={filter.harvest} onChange={(e) => setFilter({ ...filter, harvest: e.target.value })}><option value="">Toutes</option>{snap.harvests.filter((h) => !filter.year || h.yearId === filter.year).map((h) => <option key={h.id} value={h.id}>{harvestLabel(h)}</option>)}</select></Field>
@@ -1274,14 +1329,20 @@ export default function GestionModule() {
         </section>
       )}
 
-      {tab === "recoltes" && (
+      {tab === "terrestres" && (
         <div style={serif}>
-          <HarvestFlow snap={snap} dataset={dataset} run={run} reload={reload} setError={setError} setNotice={setNotice} editing={editing} setEditing={setEditing}
-            ui={{ Field, ApiarySheet, VarietyImages, ReportResults, HarvestGenerator, onCodes: setCodesFor, onView: setViewFor }} />
+          <TerrainTab snap={snap} run={run} ui={{ Field, ApiarySheet, del }} />
         </div>
       )}
-      {tab === "codes" && (
-        <>
+      {tab === "descriptions" && (
+        <div style={serif}>
+          <HarvestFlow snap={snap} dataset={dataset} run={run} reload={reload} setError={setError} setNotice={setNotice} editing={editing} setEditing={setEditing}
+            ui={{ Field, VarietyImages, ReportResults, HarvestGenerator, onCodes: setCodesFor, onView: setViewFor, del }} />
+        </div>
+      )}
+      {tab === "descriptions" && editing === null && (
+        <details className="pcms-panel" style={serif}>
+          <summary className="pcms-section-title" style={{ cursor: "pointer" }}>Codes clients : récapitulatif par année et vue détaillée des codes</summary>
           <section className="pcms-panel" style={serif}>
             <p className="pcms-panel-title">Récapitulatif par année</p>
             <div className="gm-scroll"><table className="gm-table gm-yearsum" style={{ maxWidth: 820 }}>
@@ -1397,17 +1458,24 @@ export default function GestionModule() {
             <button type="button" className="pcms-btn pcms-btn-primary" onClick={() => run("upsertLine", lF, "Production enregistrée.")}>Enregistrer</button>
           </section>
           </details>
-        </>
+        </details>
       )}
 
       {tab === "varietes" && (
         <section className="pcms-panel" style={serif}>
           <p className="pcms-panel-title">3. Variétés de miels</p>
-          <div className="gm-scroll"><table className="gm-table"><thead><tr><th>Code</th><th>Nom</th><th>Nom scientifique</th><th>Images</th><th>Statut</th><th /></tr></thead><tbody>
+          <div className="pcms-actions" style={{ marginBottom: 12 }}>
+            {snap.varieties.length > 0 && <DeleteAllButton kind="variety" ctx={del} label="Tout supprimer (variétés)" />}
+            {snap.varieties.some((v) => v.status === "archived") && <DeleteAllButton kind="variety" scope="archived" ctx={del} label="Tout supprimer (archivées)" />}
+            {snap.varieties.some((v) => (v.images || []).length) && <DeleteAllButton kind="image" ctx={del} label="Tout supprimer (images)" />}
+          </div>
+          <p className="pcms-hint">Une variété utilisée par une récolte ou des codes ne peut pas être supprimée : archivez-la (elle reste consultable).</p>
+          <div className="gm-scroll"><table className="gm-table gm-cards"><thead><tr><th>Code</th><th>Nom</th><th>Nom scientifique</th><th>Images</th><th>Statut</th><th /></tr></thead><tbody>
             {snap.varieties.map((v) => (
-              <tr key={v.id}><td><span className="gm-sw" style={{ background: v.color }} />{v.code}{v.colorCode && <span className="gm-cc">{v.colorCode}</span>}{v.used && <span className="pcms-hint"> (figé)</span>}</td><td>{v.name}{v.nameHistory?.length > 0 && <div className="pcms-hint">anciens noms : {v.nameHistory.map((n) => n.name).join(", ")}</div>}</td><td><i>{v.scientificName}</i></td><td><VarietyImages dataset={dataset} v={v} run={run} onChanged={reload} setError={setError} /></td><td>{v.status === "active" ? "active" : "archivée"}</td>
-                <td><button type="button" className="pcms-btn" onClick={() => setVF({ id: v.id, code: v.code, name: v.name, scientificName: v.scientificName, colorKey: v.colorKey, description: v.description || "", terroir: v.terroir || "", translations: v.translations || {} })}>Modifier</button>
-                  <button type="button" className="pcms-btn" onClick={() => run("updateVariety", { id: v.id, status: v.status === "active" ? "archived" : "active" })}>{v.status === "active" ? "Archiver" : "Réactiver"}</button></td></tr>
+              <tr key={v.id}><td data-label="Code"><span className="gm-sw" style={{ background: v.color }} />{v.code}{v.colorCode && <span className="gm-cc">{v.colorCode}</span>}{v.used && <span className="pcms-hint"> (figé)</span>}</td><td data-label="Nom">{v.name}{v.nameHistory?.length > 0 && <div className="pcms-hint">anciens noms : {v.nameHistory.map((n) => n.name).join(", ")}</div>}</td><td data-label="Nom scientifique"><i>{v.scientificName || "—"}</i></td><td data-label="Images" style={{ gridColumn: "1 / -1" }}><VarietyImages dataset={dataset} v={v} run={run} onChanged={reload} setError={setError} /></td><td data-label="Statut">{v.status === "active" ? "active" : "archivée"}</td>
+                <td className="hf-row-actions"><button type="button" className="pcms-btn gm-mini" onClick={() => setVF({ id: v.id, code: v.code, name: v.name, scientificName: v.scientificName, colorKey: v.colorKey, description: v.description || "", terroir: v.terroir || "", translations: v.translations || {} })}>Modifier</button>
+                  <button type="button" className="pcms-btn gm-mini" onClick={() => run("updateVariety", { id: v.id, status: v.status === "active" ? "archived" : "active" })}>{v.status === "active" ? "Archiver" : "Réactiver"}</button>
+                  <DeleteButton kind="variety" id={v.id} ctx={del} /></td></tr>
             ))}
           </tbody></table></div>
           <p className="pcms-section-title" style={{ marginTop: 20 }}>{vF.id ? "Modifier la variété" : "Ajouter une variété"}</p>
@@ -1424,10 +1492,6 @@ export default function GestionModule() {
         </section>
       )}
 
-      {tab === "espace" && (
-        <ClientSpaceAdmin snap={snap} dataset={dataset} run={run} openMail={(items, detail) => setSpaceMail({ items, detail })} />
-      )}
-      {spaceMail && <MailModal dataset={dataset} items={spaceMail.items} variety={spaceMail.detail?.variety} harvest={spaceMail.detail?.harvest} documents={snap.documents} onClose={() => setSpaceMail(null)} onSent={async (m) => { setSpaceMail(null); setNotice(m); await reload(); }} />}
       {tab === "analyses" && (
         <section className="pcms-panel" style={serif}>
           <p className="pcms-panel-title">4. Analyses Eurofins (PDF, stockage privé)</p>
@@ -1446,12 +1510,13 @@ export default function GestionModule() {
             const data = await res.json();
             if (!res.ok) setError(data.error); else { setNotice("Document ajouté."); reload(); }
           }}>Ajouter le PDF</button>
-          <div className="gm-scroll" style={{ marginTop: 20 }}><table className="gm-table"><thead><tr><th>Document</th><th>Version</th><th>Associé à</th><th>Statut</th><th /></tr></thead><tbody>
+          <div className="pcms-actions" style={{ marginTop: 20 }}>{snap.documents.length > 0 && <DeleteAllButton kind="document" ctx={del} label="Tout supprimer (analyses et PDF)" />}</div>
+          <div className="gm-scroll" style={{ marginTop: 12 }}><table className="gm-table gm-cards"><thead><tr><th>Document</th><th>Version</th><th>Associé à</th><th>Statut</th><th /></tr></thead><tbody>
             {snap.documents.map((d) => (
-              <tr key={d.id}><td>{d.title}<div className="pcms-hint">{d.analysisRef} {d.analysisDate}</div></td><td>v{d.version}</td>
-                <td>{d.links.length === 0 ? <span className="pcms-hint">aucun périmètre</span> : d.links.map((l) => <div key={l.id}>{scopeOptions.find((o) => o.v === `${l.scopeType}:${l.scopeId}:${l.varietyId || ""}`)?.l || l.scopeType} <button type="button" className="pcms-btn" style={{ fontSize: 12, padding: "2px 8px" }} onClick={() => run("unlinkDocument", { id: l.id })}>retirer</button></div>)}</td>
-                <td>{d.status}</td>
-                <td><a className="pcms-btn" href={`/api/admin/gestion/file?dataset=${dataset}&id=${d.id}`} target="_blank" rel="noreferrer">Consulter</a>
+              <tr key={d.id}><td data-label="Document">{d.title}<div className="pcms-hint">{d.analysisRef} {d.analysisDate}</div></td><td data-label="Version">v{d.version}</td>
+                <td data-label="Associé à">{d.links.length === 0 ? <span className="pcms-hint">aucun périmètre</span> : d.links.map((l) => <div key={l.id}>{scopeOptions.find((o) => o.v === `${l.scopeType}:${l.scopeId}:${l.varietyId || ""}`)?.l || l.scopeType} <button type="button" className="pcms-btn" style={{ fontSize: 12, padding: "2px 8px" }} onClick={() => run("unlinkDocument", { id: l.id })}>retirer</button></div>)}</td>
+                <td data-label="Statut">{d.status}</td>
+                <td className="hf-row-actions" style={{ whiteSpace: "normal" }}><DeleteButton kind="document" id={d.id} ctx={del} /> <a className="pcms-btn" href={`/api/admin/gestion/file?dataset=${dataset}&id=${d.id}`} target="_blank" rel="noreferrer">Consulter</a>
                   <button type="button" className="pcms-btn" onClick={() => setResultsDoc(resultsDoc === d.id ? null : d.id)}>{d.resultsValidated ? `Résultats (${(d.results || []).length}, validés)` : "Lire et valider les résultats"}</button>
                   <button type="button" className="pcms-btn" onClick={() => run("updateDocument", { id: d.id, status: d.status === "archive" ? "actif" : "archive" })}>{d.status === "archive" ? "Réactiver" : "Archiver"}</button>
                   <label className="pcms-btn" style={{ cursor: "pointer" }}>Remplacer le PDF (v{d.version + 1})
@@ -1476,21 +1541,65 @@ export default function GestionModule() {
         </section>
       )}
 
-      {tab === "produits" && <ProduitsGestion />}
-
-      {tab === "historique" && (
-        <section className="pcms-panel" style={serif}>
-          <p className="pcms-panel-title">Historique ({snap.audit.length} dernières opérations)</p>
-          <div className="gm-scroll"><table className="gm-table"><thead><tr><th>Date</th><th>Par</th><th>Opération</th><th>Objet</th><th>Détail</th></tr></thead><tbody>
-            {snap.audit.map((a) => <tr key={a.id}><td>{new Date(a.at).toLocaleString("fr-FR")}</td><td>{a.actor}</td><td>{a.action}</td><td>{a.target}</td><td className="pcms-hint">{a.details}</td></tr>)}
-          </tbody></table></div>
-        </section>
-      )}
-
-      {tab === "parametres" && <Settings snap={snap} run={run} dataset={dataset} />}
 
       {codesFor && <CodesModal dataset={dataset} seriesId={codesFor} onClose={() => setCodesFor(null)} onChanged={reload} />}
       {viewFor && <CodeListModal dataset={dataset} seriesId={viewFor} documents={snap.documents} onClose={() => setViewFor(null)} onChanged={reload} />}
+    </div>
+  );
+}
+
+// ── Sections d'ADMINISTRATION reprises du module (V4) ─────────────────────
+// Historique, Paramètres et administration de l'espace client quittent la
+// navigation GESTION : mêmes fonctions, mêmes données, même sécurité (routes
+// /api/admin/gestion protégées par la session administrateur).
+export function GestionAdminSection({ section }) {
+  const [snap, setSnap] = useState(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [spaceMail, setSpaceMail] = useState(null);
+  const [q, setQ] = useState("");
+  const dataset = "real";
+  const reload = useCallback(async () => {
+    const res = await fetch(`/api/admin/gestion?dataset=${dataset}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) setError(data.error || "Chargement impossible."); else setSnap(data);
+  }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { reload(); }, [reload]);
+  async function run(action, payload, msg, extra) {
+    setError(""); setNotice("");
+    try { const r = await api(dataset, action, payload, extra); if (msg) setNotice(msg); await reload(); return r; } catch (e) { setError(e.message); return null; }
+  }
+  if (!snap) return <p style={{ ...serif, color: "rgba(255,255,255,.4)", textAlign: "center" }}>{error || "Chargement…"}</p>;
+  const audit = q ? snap.audit.filter((a) => `${a.action} ${a.target} ${a.details}`.toLowerCase().includes(q.toLowerCase())) : snap.audit;
+  return (
+    <div className="pcms-container gm-root">
+      <style>{pcmsStyleSheet + css + deletionCss}</style>
+      <nav className="gm-tabs" style={serif} aria-label="Administration">
+        <Link className="gm-tab" href="/admin/gestion">Gestion</Link>
+        <Link className="gm-tab" href="/admin/historique" aria-current={section === "historique" ? "page" : undefined}>Historique</Link>
+        <Link className="gm-tab" href="/admin/parametres" aria-current={section === "parametres" ? "page" : undefined}>Paramètres</Link>
+        <Link className="gm-tab" href="/admin/espace-client" aria-current={section === "espace" ? "page" : undefined}>Espace client</Link>
+      </nav>
+      {error && <p className="pcms-error" style={serif}>{error}</p>}
+      {notice && <p className="pcms-notice" style={serif}>{notice}</p>}
+      {section === "historique" && (
+        <section className="pcms-panel" style={serif}>
+          <p className="pcms-panel-title">Historique ({snap.audit.length} dernières opérations)</p>
+          <div className="pcms-form-grid"><Field label="Rechercher"><input className="pcms-input" value={q} placeholder="ex. suppression, récolte, code" onChange={(e) => setQ(e.target.value)} /></Field></div>
+          <div className="gm-scroll"><table className="gm-table gm-cards"><thead><tr><th>Date</th><th>Par</th><th>Opération</th><th>Objet</th><th>Détail</th></tr></thead><tbody>
+            {audit.map((a) => <tr key={a.id}><td data-label="Date">{new Date(a.at).toLocaleString("fr-FR")}</td><td data-label="Par">{a.actor}</td><td data-label="Opération">{a.action}</td><td data-label="Objet">{a.target}</td><td data-label="Détail" className="pcms-hint">{a.details}</td></tr>)}
+          </tbody></table></div>
+        </section>
+      )}
+      {section === "parametres" && <div style={serif}><Settings snap={snap} run={run} dataset={dataset} /></div>}
+      {section === "espace" && (
+        <div style={serif}>
+          <ClientSpaceAdmin snap={snap} dataset={dataset} run={run} openMail={(items, detail) => setSpaceMail({ items, detail })} />
+          <p className="pcms-hint" style={{ textAlign: "center" }}>La publication des fiches se fait dans Gestion → 2. Descriptions des récoltes → 4. Fiches de miel.</p>
+        </div>
+      )}
+      {spaceMail && <MailModal dataset={dataset} items={spaceMail.items} variety={spaceMail.detail?.variety} harvest={spaceMail.detail?.harvest} documents={snap.documents} onClose={() => setSpaceMail(null)} onSent={async (m) => { setSpaceMail(null); setNotice(m); await reload(); }} />}
     </div>
   );
 }
@@ -1659,6 +1768,15 @@ function ApiarySheet({ value, onChange }) {
       </div>
       <Field label="Description des conditions d'accès"><textarea className="pcms-input" rows={2} value={a.description || ""} onChange={(e) => setA("description", e.target.value)} /></Field>
       <p className="pcms-hint">« Héliportage » n&apos;apparaît chez le client que s&apos;il est coché.</p>
+      <p className="pcms-section-title">Chemins et accès détaillés (internes — jamais montrés au client)</p>
+      <div className="pcms-form-grid">
+        <Field label="Type de chemin"><input className="pcms-input" value={a.pathType || ""} placeholder="ex. sentier forestier" onChange={(e) => setA("pathType", e.target.value)} /></Field>
+        <Field label="État du chemin"><input className="pcms-input" value={a.pathState || ""} placeholder="ex. glissant après la pluie" onChange={(e) => setA("pathState", e.target.value)} /></Field>
+        <Field label="Durée d'accès"><input className="pcms-input" value={a.durationText || ""} placeholder="ex. 45 min à pied" onChange={(e) => setA("durationText", e.target.value)} /></Field>
+      </div>
+      {[["footText", "Accès à pied"], ["carText", "Accès en voiture"], ["heliText", "Accès en hélicoptère"], ["pathDescription", "Description du chemin"], ["difficultiesText", "Difficultés rencontrées"], ["observations", "Observations sur l'accès"]].map(([k, l]) => (
+        <Field key={k} label={l}><textarea className="pcms-input" rows={2} value={a[k] || ""} onChange={(e) => setA(k, e.target.value)} /></Field>
+      ))}
       {area("extra", "Informations complémentaires (internes)")}
     </div>
   );

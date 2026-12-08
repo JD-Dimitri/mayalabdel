@@ -13,16 +13,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ordinalFr } from "@/lib/gestion/calc.mjs";
 import { TRANSLATED_LANGS } from "@/lib/gestion/i18n.mjs";
+import { SECTORS } from "@/lib/gestion/apiary.mjs";
+import { DeleteButton, DeleteAllButton } from "./Deletion";
 
 const officialCode = (start, end, total) => { const w = Math.max(3, String(Math.max(total || 0, end || 0)).length); const pad = (n) => String(Math.max(0, n || 0)).padStart(w, "0"); return `${pad(start)}-${pad(end)}/${pad(total)}`; };
 const blank = (v) => (v === null || v === undefined ? "" : String(v));
 const onlyDigits = (v) => String(v).replace(/\D/g, "");
 const emptyVariety = () => ({ name: "", scientificName: "", botanicalOrigin: "", quantity: "", unitWeightG: "", siteId: "", info: "" });
-const emptyWeather = () => ({ conditions: "", season: "", temperatureC: "", humidityPct: "", rainMm: "", sunshine: "", wind: "", particular: "", notes: "" });
 const TERRAIN_KINDS = { plat: "Terrain plat", vallonne: "Terrain vallonné", montagneux: "Terrain montagneux", pentu: "Pente", escarpe: "Terrain escarpé" };
 const EXPOSURES = { N: "Nord", NE: "Nord-est", E: "Est", SE: "Sud-est", S: "Sud", SO: "Sud-ouest", O: "Ouest", NO: "Nord-ouest" };
-const CONDITIONS = ["Ensoleillé", "Ciel dégagé", "Partiellement nuageux", "Nuageux", "Couvert", "Brouillard", "Bruine", "Averses", "Pluie faible", "Pluie", "Pluie forte", "Orage"];
-const SEASONS = ["Saison sèche (hiver austral)", "Saison des pluies (été austral)", "Intersaison"];
+export const CONDITIONS = ["Ensoleillé", "Ciel dégagé", "Partiellement nuageux", "Nuageux", "Couvert", "Brouillard", "Bruine", "Averses", "Pluie faible", "Pluie", "Pluie forte", "Orage"];
+export const SEASONS = ["Saison sèche (hiver austral)", "Saison des pluies (été austral)", "Intersaison"];
 
 // ── Carte GPSGM — une seule carte (Google Maps, calque météo Windy superposé) ──
 const TILE = 256;
@@ -42,7 +43,7 @@ const r6 = (n) => Math.round(n * 1e6) / 1e6;
 const googleSrc = (c, z, layer) => `https://maps.google.com/maps?ll=${r6(c.lat)},${r6(c.lon)}&z=${z}&t=${layer}&output=embed`;
 const windySrc = (c, z) => `https://embed.windy.com/embed.html?${new URLSearchParams({ type: "map", location: "coordinates", metricRain: "mm", metricTemp: "°C", metricWind: "km/h", zoom: String(z), overlay: "wind", product: "ecmwf", level: "surface", lat: String(r6(c.lat)), lon: String(r6(c.lon)) })}`;
 
-function GpsgmMap({ sites, selectedId, draft, onPick, onSelect }) {
+export function GpsgmMap({ sites, selectedId, draft, onPick, onSelect }) {
   const box = useRef(null);
   const drag = useRef(null);
   const wheelAt = useRef(0);
@@ -80,8 +81,14 @@ function GpsgmMap({ sites, selectedId, draft, onPick, onSelect }) {
     onPick({ lat: r6(p.lat), lon: r6(p.lon) });
   };
   const onWheel = (e) => { if (!capture) return; const t = Date.now(); if (t - wheelAt.current < 300) return; wheelAt.current = t; zoomBy(e.deltaY < 0 ? 1 : -1); };
-  const pins = [...sites.filter((s) => Number.isFinite(s.lat)), ...(draft && Number.isFinite(draft.lat) && !draft.id ? [{ ...draft, id: "__new" }] : [])];
-  const windyOn = windy > 0 && zoom <= WINDY_MAX_Z;
+  // Le repère suit les coordonnées saisies dans la fiche du point (latitude et longitude modifiables).
+  const dLat = Number(String(draft?.lat ?? "").replace(",", ".")), dLon = Number(String(draft?.lon ?? "").replace(",", "."));
+  const draftOk = draft && String(draft.lat ?? "") !== "" && String(draft.lon ?? "") !== "" && Number.isFinite(dLat) && Number.isFinite(dLon) && Math.abs(dLat) <= 90 && Math.abs(dLon) <= 180;
+  const pins = [...sites.filter((s) => Number.isFinite(s.lat)).map((s) => (draftOk && s.id === draft.id ? { ...s, lat: dLat, lon: dLon } : s)), ...(draftOk && !draft.id ? [{ ...draft, lat: dLat, lon: dLon, id: "__new" }] : [])];
+  // Synchronisation : les deux calques suivent le même centre et le même zoom, pilotés par la couche
+  // de captage. En navigation libre, la carte Google se déplace seule (aucune API de synchronisation
+  // gratuite) : le calque Windy est alors masqué pour ne jamais afficher deux vues décalées.
+  const windyOn = windy > 0 && zoom <= WINDY_MAX_Z && capture;
   return (
     <div className="hf-map">
       <div className="hf-map-tools">
@@ -103,16 +110,18 @@ function GpsgmMap({ sites, selectedId, draft, onPick, onSelect }) {
           })}
         </div>
       </div>
-      <p className="pcms-hint">{capture ? "Cliquez (ou touchez) la carte pour placer un point GPSGM ; glisser déplace la carte ; molette ou − / + pour zoomer. Cliquez un point numéroté pour consulter ou modifier ses informations." : "Navigation libre : la carte réagit normalement (ses clics ne sont pas captés). Réactivez le captage pour placer un point."}{zoom > WINDY_MAX_Z && windy > 0 ? " Le calque météo Windy n'existe que jusqu'au zoom 11." : ""}</p>
+      <p className="pcms-hint">{capture ? "Cliquez (ou touchez) la carte pour placer un point GPSGM ; glisser déplace la carte ; molette ou − / + pour zoomer. Cliquez un point numéroté pour consulter ou modifier ses informations." : "Navigation libre : la carte réagit normalement (ses clics ne sont pas captés). Réactivez le captage pour placer un point."}{zoom > WINDY_MAX_Z && windy > 0 ? " Le calque météo Windy n'existe que jusqu'au zoom 11." : ""}{!capture && windy > 0 ? " Calque météo masqué en navigation libre (synchronisation impossible avec la carte Google)." : ""}</p>
     </div>
   );
 }
 
 // ── Fiche d'un point GPSGM : point exact (interne), point publié, relief, fiche rucher ──
-function GpsgmPointForm({ value, onChange, onSave, onCancel, busy, ApiarySheet, Field }) {
+export function GpsgmPointForm({ value, onChange, onSave, onCancel, busy, ApiarySheet, Field }) {
   const v = value;
   const g = v.geo || {};
   const setG = (k, x) => onChange({ ...v, geo: { ...g, [k]: x } });
+  const ap = v.apiary || {};
+  const setAp = (k, x) => onChange({ ...v, apiary: { ...ap, [k]: x } });
   return (
     <div className="gm-box">
       <p className="pcms-section-title">{v.id ? `Point GPSGM « ${v.name || "sans nom"} »` : "Nouveau point GPSGM"}</p>
@@ -121,8 +130,14 @@ function GpsgmPointForm({ value, onChange, onSave, onCancel, busy, ApiarySheet, 
         <Field label="Latitude (exacte, interne)"><input className="pcms-input" inputMode="decimal" dir="ltr" value={blank(v.lat)} onChange={(e) => onChange({ ...v, lat: e.target.value })} /></Field>
         <Field label="Longitude (exacte, interne)"><input className="pcms-input" inputMode="decimal" dir="ltr" value={blank(v.lon)} onChange={(e) => onChange({ ...v, lon: e.target.value })} /></Field>
         <Field label="Altitude (m)"><input className="pcms-input" inputMode="numeric" value={blank(v.altitudeM)} onChange={(e) => onChange({ ...v, altitudeM: onlyDigits(e.target.value) })} /></Field>
+        <Field label="Nom du rucher (affiché au client)"><input className="pcms-input" value={ap.displayName || ""} placeholder="ex. Rucher des Hauts" onChange={(e) => setAp("displayName", e.target.value)} /></Field>
+        <Field label="Commune"><input className="pcms-input" value={ap.commune || ""} onChange={(e) => setAp("commune", e.target.value)} /></Field>
+        <Field label="Secteur"><select className="pcms-select" value={ap.sector || ""} onChange={(e) => setAp("sector", e.target.value)}><option value="">—</option>{Object.entries(SECTORS).map(([k, l]) => <option key={k} value={k}>{l.fr}</option>)}</select></Field>
+        <Field label="Lieu-dit"><input className="pcms-input" value={ap.place || ""} onChange={(e) => setAp("place", e.target.value)} /></Field>
       </div>
-      <p className="pcms-section-title">Relief (saisi à la main)</p>
+      <Field label="Informations sur le point (internes)"><textarea className="pcms-input" rows={2} value={v.note || ""} onChange={(e) => onChange({ ...v, note: e.target.value })} /></Field>
+      <p className="pcms-hint">Modifier la latitude ou la longitude déplace le repère sur la carte ; le point exact reste interne.</p>
+      <p className="pcms-section-title">Données géologiques — relief (saisi à la main)</p>
       <div className="pcms-form-grid">
         <Field label="Type de terrain"><select className="pcms-select" value={g.terrainKind || ""} onChange={(e) => setG("terrainKind", e.target.value)}><option value="">—</option>{Object.entries(TERRAIN_KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
         <Field label="Pente (%)"><input className="pcms-input" inputMode="decimal" value={blank(g.slopePct)} onChange={(e) => setG("slopePct", e.target.value)} /></Field>
@@ -131,7 +146,7 @@ function GpsgmPointForm({ value, onChange, onSave, onCancel, busy, ApiarySheet, 
       </div>
       <Field label="Description du relief"><textarea className="pcms-input" rows={2} value={g.reliefNotes || ""} onChange={(e) => setG("reliefNotes", e.target.value)} /></Field>
       <label className="pcms-checkbox-label" style={{ margin: "10px 0" }}><input type="checkbox" checked={Boolean(g.unesco)} onChange={(e) => setG("unesco", e.target.checked)} />Lieu situé dans le bien inscrit au patrimoine mondial de l&apos;UNESCO (à confirmer par le propriétaire)</label>
-      <p className="pcms-section-title">Géographie, environnement naturel et accès (fiche rucher)</p>
+      <p className="pcms-section-title">Relief, forêt et environnement, chemins et accès (fiche rucher complète)</p>
       <ApiarySheet value={v.apiary} onChange={(apiary) => onChange({ ...v, apiary })} />
       <p className="pcms-section-title">Point montré au client (bouton « Lieu de récolte »)</p>
       <div className="pcms-form-grid">
@@ -151,31 +166,9 @@ function GpsgmPointForm({ value, onChange, onSave, onCancel, busy, ApiarySheet, 
   );
 }
 
-// ── Météo propre à la récolte, pour un point GPSGM ──
-function WeatherBlock({ site, value, onChange, Field }) {
-  const w = value || emptyWeather();
-  const set = (k, x) => onChange({ ...w, [k]: x });
-  return (
-    <div className="gm-box">
-      <p className="pcms-section-title">Météo de cette récolte — {site.name}</p>
-      <div className="pcms-form-grid">
-        <Field label="Conditions météorologiques"><input className="pcms-input" list="hf-conditions" value={w.conditions} onChange={(e) => set("conditions", e.target.value)} /></Field>
-        <Field label="Saison"><input className="pcms-input" list="hf-seasons" value={w.season} onChange={(e) => set("season", e.target.value)} /></Field>
-        <Field label="Température (°C, si connue)"><input className="pcms-input" inputMode="decimal" value={w.temperatureC} onChange={(e) => set("temperatureC", e.target.value)} /></Field>
-        <Field label="Humidité (%, si connue)"><input className="pcms-input" inputMode="decimal" value={w.humidityPct} onChange={(e) => set("humidityPct", e.target.value)} /></Field>
-        <Field label="Précipitations (mm, si connues)"><input className="pcms-input" inputMode="decimal" value={w.rainMm} onChange={(e) => set("rainMm", e.target.value)} /></Field>
-        <Field label="Ensoleillement"><input className="pcms-input" value={w.sunshine} onChange={(e) => set("sunshine", e.target.value)} /></Field>
-        <Field label="Vent"><input className="pcms-input" value={w.wind} onChange={(e) => set("wind", e.target.value)} /></Field>
-        <Field label="Conditions particulières"><input className="pcms-input" value={w.particular} onChange={(e) => set("particular", e.target.value)} /></Field>
-      </div>
-      <Field label="Observations libres"><textarea className="pcms-input" rows={2} value={w.notes} onChange={(e) => set("notes", e.target.value)} /></Field>
-    </div>
-  );
-}
-
 // ── Formulaire de récolte (sections 1 à 3) ──
 function formOf(h, snap) {
-  if (h?.form) return { ...h.form, varieties: h.form.varieties?.length ? h.form.varieties : [emptyVariety()], weather: h.form.weather || {} };
+  if (h?.form) return { ...h.form, varieties: h.form.varieties?.length ? h.form.varieties : [emptyVariety()], weather: h.form.weather || {}, weatherObs: h.form.weatherObs || {} };
   const y = h && snap.years.find((x) => x.id === h.yearId);
   if (h) {
     const ls = snap.lines.filter((l) => l.harvestId === h.id);
@@ -187,11 +180,11 @@ function formOf(h, snap) {
       weather: h.gpsgmWeather ? Object.fromEntries(Object.entries(h.gpsgmWeather).map(([k, w]) => [k, Object.fromEntries(Object.entries(w).map(([a, b]) => [a, blank(b)]))])) : {},
     };
   }
-  return { year: String(new Date().getFullYear()), number: "", total: "", date: "", period: "", unitWeightG: "50", rawHoneyKg: "", hivesVisited: "", hivesProductive: "", observations: "", siteId: "", varieties: [emptyVariety()], weather: {} };
+  return { year: String(new Date().getFullYear()), number: "", total: "", date: "", period: "", unitWeightG: "50", rawHoneyKg: "", hivesVisited: "", hivesProductive: "", observations: "", siteId: "", varieties: [emptyVariety()], weather: {}, weatherObs: {} };
 }
 
 // ── Fiche générée (section 4) ──
-function ficheState(f, snap, docs) {
+export function ficheState(f, snap, docs) {
   const v = snap.varieties.find((x) => x.id === f.varietyId);
   if (f.published) return { key: "publiee", label: "Publiée", color: "#a8d8a8" };
   const missing = [!v?.scientificName && "nom scientifique", !(v?.images || []).length && "images", !docs.length && "PDF Eurofins"].filter(Boolean);
@@ -199,7 +192,7 @@ function ficheState(f, snap, docs) {
   if (missing.length) return { key: "a-completer", label: "À compléter", color: "#f4c77c", missing };
   return { key: "generee", label: "Générée", color: "#d9a35f", missing };
 }
-function docsOfFiche(snap, f) {
+export function docsOfFiche(snap, f) {
   return snap.documents.filter((d) => d.status !== "archive" && d.links.some((l) => (l.scopeType === "line" && l.scopeId === f.lineId) || (l.scopeType === "harvest" && l.scopeId === f.harvestId && l.varietyId === f.varietyId)));
 }
 
@@ -272,6 +265,7 @@ function FicheCard({ f, snap, dataset, run, reload, setError, selected, onSelect
       <div className="pcms-actions">
         <button type="button" className="pcms-btn gm-mini" onClick={() => setOpen(!open)}>{open ? "Fermer" : "Consulter / modifier"}</button>
         <a className="pcms-btn gm-mini" href={`/client/informations-gestion?apercu=1#fiche-${f.id}`} target="_blank" rel="noopener noreferrer">Prévisualiser (rendu client)</a>
+        {ui.del && <DeleteButton kind="fiche" id={f.id} ctx={ui.del} />}
       </div>
       {open && (
         <div style={{ marginTop: 14 }}>
@@ -313,13 +307,32 @@ function FicheCard({ f, snap, dataset, run, reload, setError, selected, onSelect
   );
 }
 
+// ── Champ numérique libre (V4) ──
+// Cause du bogue « 1 → 4 donne 14 » : l'ancien champ type="number" était lié à
+// varieties.length et la saisie vide était aussitôt remplacée par 1
+// (Number("") || 1) : effacer « 1 » laissait « 1 », taper 4 donnait « 14 ».
+// Ici la saisie est un brouillon texte, libre et temporairement vide ; elle
+// n'est appliquée qu'à la sortie du champ (ou Entrée), bornée et confirmée.
+function CountField({ value, onCommit, min = 1, max = 60, label }) {
+  const [draft, setDraft] = useState(String(value));
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) { setSeen(value); setDraft(String(value)); }
+  const commit = () => {
+    const n = parseInt(draft, 10);
+    if (!Number.isFinite(n) || n < min) { setDraft(String(value)); return; }
+    const k = Math.min(max, n);
+    if (k === value) { setDraft(String(k)); return; }
+    if (onCommit(k) === false) setDraft(String(value));
+  };
+  return <input className="pcms-input" inputMode="numeric" aria-label={label} value={draft} placeholder={`${min} à ${max}`} onChange={(e) => setDraft(onlyDigits(e.target.value).slice(0, String(max).length))} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } }} />;
+}
+const rowHasData = (r) => Object.values(r).some((x) => String(x || "").trim());
+
 // ── Éditeur d'une récolte ──
 function HarvestEditor({ harvest, snap, dataset, run, reload, setError, setNotice, onClose, ui }) {
-  const { Field, ApiarySheet, HarvestGenerator, onCodes, onView } = ui;
+  const { Field, HarvestGenerator, onCodes, onView } = ui;
   const [form, setForm] = useState(() => formOf(harvest, snap));
   const [harvestId, setHarvestId] = useState(harvest?.id || null);
-  const [point, setPoint] = useState(null);
-  const [busy, setBusy] = useState(false);
   const [sel, setSel] = useState([]);
   const sites = snap.harvestSites || [];
   const set = (k, x) => setForm((o) => ({ ...o, [k]: x }));
@@ -329,7 +342,12 @@ function HarvestEditor({ harvest, snap, dataset, run, reload, setError, setNotic
     if (patch.name !== undefined && !r.scientificName) next.scientificName = snap.varieties.find((v) => v.name.toLowerCase() === patch.name.trim().toLowerCase())?.scientificName || "";
     return next;
   }) }));
-  const setCount = (n) => { const k = Math.max(1, Math.min(60, Number(n) || 1)); setForm((o) => ({ ...o, varieties: Array.from({ length: k }, (_, i) => o.varieties[i] || emptyVariety()) })); };
+  const setCount = (k) => {
+    const lost = form.varieties.slice(k).filter(rowHasData);
+    if (lost.length && !window.confirm(`Passer à ${k} variété${k > 1 ? "s" : ""} retire ${lost.length} variété(s) déjà renseignée(s) : ${lost.map((r) => r.name || "sans nom").join(", ")}. Continuer ?`)) return false;
+    setForm((o) => ({ ...o, varieties: Array.from({ length: k }, (_, i) => o.varieties[i] || emptyVariety()) }));
+    return true;
+  };
   const total = Number(form.total) || 0;
   const assigned = form.varieties.reduce((n, r) => n + (Number(r.quantity) || 0), 0);
   const rest = total - assigned;
@@ -354,11 +372,12 @@ function HarvestEditor({ harvest, snap, dataset, run, reload, setError, setNotic
     if (r) setHarvestId(r.harvestId);
   };
   const genCodes = () => run("generateFicheCodes", { harvestId }, `Codes générés : ${label}.`);
-  const savePoint = async () => {
-    setBusy(true);
-    const r = await run("saveHarvestSite", { ...point, name: point.name || `Point GPSGM ${sites.length + 1}` }, "Point GPSGM enregistré.");
-    setBusy(false);
-    if (r) setPoint(null);
+  const obsLabel = (o) => [o.date ? new Date(`${o.date}T12:00`).toLocaleDateString("fr-FR") : "sans date", o.time, o.conditions, o.temperatureC != null ? `${o.temperatureC} °C` : ""].filter(Boolean).join(" · ");
+  // Choix explicite d'une observation ; si la récolte existe déjà, la copie est enregistrée tout de suite
+  // (modifiable ou retirable à tout moment, même après les codes).
+  const chooseObs = async (siteId, observationId) => {
+    set("weatherObs", { ...(form.weatherObs || {}), [siteId]: observationId || undefined });
+    if (harvestId) await run("linkObservation", { harvestId, siteId, observationId }, observationId ? "Observation météo associée à la récolte." : "Observation météo retirée de la récolte.");
   };
   const publish = async (value) => {
     if (!sel.length) return;
@@ -394,11 +413,12 @@ function HarvestEditor({ harvest, snap, dataset, run, reload, setError, setNotic
       <section className="pcms-panel">
         <p className="pcms-panel-title">2. Variétés de miel</p>
         <div className="pcms-form-grid">
-          <Field label="Nombre de variétés dans la récolte"><input className="pcms-input" type="number" min={1} max={60} value={form.varieties.length} onChange={(e) => setCount(e.target.value)} /></Field>
+          <Field label="Nombre de variétés dans la récolte (1 à 60)"><CountField value={form.varieties.length} onCommit={setCount} label="Nombre de variétés" /></Field>
         </div>
         {form.varieties.map((r, i) => (
           <div key={i} className="gm-box">
-            <p className="pcms-section-title">Variété {i + 1}{previews[i] ? <span className="gm-pill" style={{ marginLeft: 12, letterSpacing: 0 }}>1er code : {previews[i]}</span> : null}</p>
+            <p className="pcms-section-title">Variété {i + 1}{previews[i] ? <span className="gm-pill" style={{ marginLeft: 12, letterSpacing: 0 }}>1er code : {previews[i]}</span> : null}
+              {form.varieties.length > 1 && <button type="button" className="pcms-btn pcms-btn-danger gm-mini" style={{ marginLeft: 12 }} onClick={() => { if (!rowHasData(r) || window.confirm(`Retirer la variété ${i + 1}${r.name ? ` « ${r.name} »` : ""} de cette saisie ?`)) setForm((o) => ({ ...o, varieties: o.varieties.filter((_, j) => j !== i) })); }}>Retirer</button>}</p>
             <div className="pcms-form-grid">
               <Field label="Nom du miel"><input className="pcms-input" list="hf-variety-names" value={r.name} onChange={(e) => setRow(i, { name: e.target.value })} /></Field>
               <Field label="Nom scientifique (saisi par le propriétaire)"><input className="pcms-input" style={{ fontStyle: "italic" }} value={r.scientificName} onChange={(e) => setRow(i, { scientificName: e.target.value })} /></Field>
@@ -422,17 +442,26 @@ function HarvestEditor({ harvest, snap, dataset, run, reload, setError, setNotic
       </section>
 
       <section className="pcms-panel">
-        <p className="pcms-panel-title">3. Carte GPSGM — points géo-météorologiques</p>
-        <GpsgmMap sites={sites} selectedId={point?.id || null} draft={point} onPick={(pt) => setPoint((p) => (p && !p.id ? { ...p, ...pt } : { name: "", ...pt, altitudeM: "", geo: { publish: "approx" }, apiary: {} }))} onSelect={(id) => { const s = sites.find((x) => x.id === id); if (s) setPoint({ ...s, altitudeM: blank(s.altitudeM), geo: { publish: "approx", ...(s.geo || {}) }, apiary: s.apiary || {} }); }} />
-        <div className="pcms-actions" style={{ margin: "6px 0 12px" }}>
-          {sites.map((s, i) => <button key={s.id} type="button" className={`pcms-btn gm-mini${point?.id === s.id ? " is-on" : ""}`} onClick={() => setPoint({ ...s, altitudeM: blank(s.altitudeM), geo: { publish: "approx", ...(s.geo || {}) }, apiary: s.apiary || {} })}>{i + 1}. {s.name}</button>)}
-          <button type="button" className="pcms-btn gm-mini" onClick={() => setPoint({ name: "", lat: "", lon: "", altitudeM: "", geo: { publish: "approx" }, apiary: {} })}>+ Saisir un point par ses coordonnées</button>
-        </div>
-        {point && <GpsgmPointForm value={point} onChange={setPoint} onSave={savePoint} onCancel={() => setPoint(null)} busy={busy} ApiarySheet={ApiarySheet} Field={Field} />}
-        {usedSites.length > 0 ? usedSites.map((s) => <WeatherBlock key={s.id} site={s} value={form.weather[s.id]} onChange={(w) => set("weather", { ...form.weather, [s.id]: w })} Field={Field} />)
-          : <p className="pcms-hint">Associez un point GPSGM à la récolte ou aux variétés (sections 1 et 2) pour saisir la météo de cette récolte. La météo est propre à chaque récolte : elle n&apos;écrase jamais celle d&apos;une récolte passée au même point.</p>}
-        <datalist id="hf-conditions">{CONDITIONS.map((c) => <option key={c} value={c} />)}</datalist>
-        <datalist id="hf-seasons">{SEASONS.map((c) => <option key={c} value={c} />)}</datalist>
+        <p className="pcms-panel-title">3. Point GPSGM et météo de la récolte</p>
+        <p className="pcms-hint">Les points GPSGM et leurs observations météo se créent dans l&apos;onglet « 1. Données terrestres ». Ici, choisissez explicitement l&apos;observation de chaque point (aucune association automatique par année). Une copie datée est figée dans la récolte : modifier plus tard l&apos;observation ne réécrit jamais l&apos;historique.</p>
+        {usedSites.length > 0 ? usedSites.map((s) => {
+          const list = (snap.observations || []).filter((o) => o.siteId === s.id);
+          const chosen = form.weatherObs?.[s.id] || "";
+          const saved = h?.gpsgmWeather?.[s.id];
+          return (
+            <div key={s.id} className="gm-box">
+              <p className="pcms-section-title">{s.name}</p>
+              <Field label="Observation météo de cette récolte">
+                <select className="pcms-select" value={chosen} onChange={(e) => chooseObs(s.id, e.target.value)}>
+                  <option value="">— aucune —</option>
+                  {list.map((o) => <option key={o.id} value={o.id}>{obsLabel(o)}</option>)}
+                </select>
+              </Field>
+              {!list.length && <p className="pcms-hint">Aucune observation pour ce point : ajoutez-en une dans « 1. Données terrestres ».</p>}
+              {saved && <p className="pcms-hint">Météo enregistrée dans la récolte : {[saved.date, saved.conditions, saved.temperatureC != null ? `${saved.temperatureC} °C` : "", saved.humidityPct != null ? `${saved.humidityPct} %` : "", saved.wind].filter(Boolean).join(" · ") || "saisie manuelle antérieure"}{saved.observationId ? "" : " (saisie manuelle antérieure, conservée)"}</p>}
+            </div>
+          );
+        }) : <p className="pcms-hint">Associez un point GPSGM à la récolte ou aux variétés (sections 1 et 2) pour choisir sa météo.</p>}
       </section>
 
       <section className="pcms-panel">
@@ -493,10 +522,11 @@ export default function HarvestFlow({ snap, dataset, run, reload, setError, setN
   }
   return (
     <section className="pcms-panel">
-      <p className="pcms-panel-title">Tableau des récoltes</p>
+      <p className="pcms-panel-title">2. Descriptions des récoltes</p>
       <div className="pcms-actions" style={{ marginBottom: 18 }}>
         <button type="button" className="pcms-btn pcms-btn-primary" onClick={() => setEditing("new")}>+ Créer une récolte</button>
         <a className="pcms-btn" href="/client/informations-gestion?apercu=1" target="_blank" rel="noopener noreferrer">Espace client (aperçu administrateur)</a>
+        {ui.del && rows.length > 0 && <DeleteAllButton kind="harvest" ctx={ui.del} />}
       </div>
       {!rows.length && <p className="pcms-analysis-empty">Aucune récolte. Commencez par « Créer une récolte ».</p>}
       {rows.length > 0 && (
@@ -514,7 +544,8 @@ export default function HarvestFlow({ snap, dataset, run, reload, setError, setN
                   <td data-label="Codes">{r.codes}</td>
                   <td data-label="Espace client">{r.fiches ? `${r.pub} / ${r.fiches} publiée${r.pub > 1 ? "s" : ""}` : "—"}</td>
                   <td data-label="État">{r.stage}</td>
-                  <td><button type="button" className="pcms-btn gm-mini" onClick={() => setEditing(r.h.id)}>{r.stage === "Brouillon" ? "Reprendre" : "Ouvrir"}</button></td>
+                  <td className="hf-row-actions"><button type="button" className="pcms-btn gm-mini" onClick={() => setEditing(r.h.id)}>{r.stage === "Brouillon" ? "Reprendre" : "Ouvrir"}</button>
+                    {ui.del && <DeleteButton kind="harvest" id={r.h.id} ctx={ui.del} />}</td>
                 </tr>
               ))}
             </tbody>

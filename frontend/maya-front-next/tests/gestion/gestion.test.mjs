@@ -759,3 +759,60 @@ test("V2 T21-T37 fiches, codes après fiches, format 001-049/312, publication et
   // T34 : codes définitifs jamais régénérés.
   await run("updateSettings", { referenceFormatValidated: true }).catch(() => null);
 });
+
+test("V4 observations météo explicites, copie figée dans la récolte, suppressions contrôlées", async () => {
+  const D = "demo";
+  const r4 = (a, p) => svc.runAction(D, "test", a, p);
+  const site = await r4("saveHarvestSite", { name: "Point V4", lat: -21.2, lon: 55.5 });
+  const site2 = await r4("saveHarvestSite", { name: "Point V4 libre", lat: -21.3, lon: 55.6 });
+  await assert.rejects(r4("saveObservation", { siteId: site.id }), /vide/);
+  const obs = await r4("saveObservation", { siteId: site.id, date: "2026-11-02", time: "09:30", conditions: "Ensoleillé", temperatureC: "24", windKmh: "12", windDir: "NE" });
+  const obs2 = await r4("saveObservation", { siteId: site2.id, date: "2026-11-03", conditions: "Pluie" });
+  const g = await r4("generateFiches", { year: "2026", number: "7", total: "10", siteId: site.id, weatherObs: { [site.id]: obs.id }, varieties: [{ name: "Miel V4", quantity: "10" }] });
+  let h = store.readStore(D).harvests.find((x) => x.id === g.harvestId);
+  assert.equal(h.gpsgmWeather[site.id].conditions, "Ensoleillé");
+  assert.equal(h.gpsgmWeather[site.id].wind, "12 km/h, NE");
+  // Modifier l'observation ne réécrit pas l'historique de la récolte.
+  await r4("saveObservation", { id: obs.id, siteId: site.id, date: "2026-11-02", conditions: "Orage" });
+  h = store.readStore(D).harvests.find((x) => x.id === g.harvestId);
+  assert.equal(h.gpsgmWeather[site.id].conditions, "Ensoleillé", "copie figée");
+  await assert.rejects(r4("linkObservation", { harvestId: h.id, siteId: site.id, observationId: obs2.id }), /autre point/);
+  // Dépendances : point utilisé, observation choisie -> refus motivés.
+  let plan = svc.planDeletion(D, { kind: "site", id: site.id });
+  assert.ok(plan.blockers.length >= 1);
+  await assert.rejects(r4("deleteItem", { kind: "site", id: site.id }), /refusée/);
+  await assert.rejects(r4("deleteItem", { kind: "observation", id: obs.id }), /Choisie/);
+  await r4("linkObservation", { harvestId: h.id, siteId: site.id, observationId: "" });
+  assert.equal(store.readStore(D).harvests.find((x) => x.id === h.id).gpsgmWeather[site.id], undefined);
+  await r4("deleteItem", { kind: "observation", id: obs.id });
+  // Point libre : supprimé avec ses observations.
+  plan = svc.planDeletion(D, { kind: "site", id: site2.id });
+  assert.equal(plan.blockers.length, 0); assert.match(plan.effects.join(), /observation/);
+  await r4("deleteItem", { kind: "site", id: site2.id });
+  assert.ok(!store.readStore(D).observations.some((o) => o.id === obs2.id), "aucune observation orpheline");
+  // Variété utilisée : refus ; fiche publiée : refus ; récolte avec code ouvert au client : protégée.
+  const vId = g.fiches[0].varietyId;
+  await assert.rejects(r4("deleteItem", { kind: "variety", id: vId }), /Utilisée/);
+  await r4("publishFiches", { ids: [g.fiches[0].id] });
+  await assert.rejects(r4("deleteItem", { kind: "fiche", id: g.fiches[0].id }), /publiée/);
+  await r4("publishFiches", { ids: [g.fiches[0].id], value: false });
+  const c = await r4("generateFicheCodes", { harvestId: h.id });
+  const inst = svc.seriesDetail(D, c.series[0].id).instances[0];
+  await r4("grantClientAccess", { instanceIds: [inst.id] });
+  await assert.rejects(r4("deleteItem", { kind: "harvest", id: h.id }), /protégée/);
+  await r4("grantClientAccess", { instanceIds: [inst.id], value: false });
+  plan = svc.planDeletion(D, { kind: "harvest", id: h.id });
+  assert.equal(plan.blockers.length, 0, plan.blockers.join());
+  await r4("deleteItem", { kind: "harvest", id: h.id });
+  const s = store.readStore(D);
+  assert.ok(!s.lines.some((l) => l.harvestId === h.id) && !s.fiches.some((f) => f.harvestId === h.id) && !s.series.some((x) => x.harvestId === h.id), "cascade sans orphelins");
+  assert.ok(!s.instances.some((i) => i.id === inst.id));
+  // Variété désormais libre : suppression possible.
+  await r4("deleteItem", { kind: "variety", id: vId });
+  // Tout supprimer : phrase exacte exigée ; les éléments protégés sont listés.
+  await assert.rejects(r4("deleteAll", { kind: "site", phrase: "oui" }), /je supprime tout/);
+  const all = await r4("deleteAll", { kind: "site", phrase: "Je supprime tout" });
+  assert.equal(all.blocked.length, 0); assert.ok(all.deleted >= 1);
+  assert.ok(svc.PASSWORD_ACTIONS.has("deleteAll"), "mot de passe administrateur exigé par la route");
+  assert.ok(store.readStore(D).audit.some((a) => a.action === "suppression.totale"), "journalisé");
+});
