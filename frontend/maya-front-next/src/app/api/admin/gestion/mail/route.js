@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import { isAdmin, sameOrigin, datasetOf } from "@/lib/gestion/http";
 import { parseRecipients } from "@/lib/recipients";
+import { checkFile } from "@/lib/gestion/fileCheck.mjs";
 import { runAction, readDocumentFile, GestionError } from "@/lib/gestion/service.mjs";
 import { langOf, emailText, clientSpacePath, CLIENT_LANGS } from "@/lib/gestion/i18n.mjs";
 import { luxuryEmail, luxuryTitle, luxuryText, luxuryButton, esc, FONT, GOLD, GOLD_LIGHT, CREAM, MUTED, LINE, mailOrigin } from "@/lib/email/luxury";
@@ -19,7 +20,15 @@ import { luxuryEmail, luxuryTitle, luxuryText, luxuryButton, esc, FONT, GOLD, GO
 // échec -> nouveaux codes révoqués. Le client n'est jamais privé d'accès.
 
 const MAX_ATTACH = 15 * 1024 * 1024;
-const ALLOWED = /\.(pdf|png|jpe?g|webp|gif|txt|csv|docx?|xlsx?)$/i;
+// V5 §19 : extensions autorisées ; le contenu réel est vérifié par sa signature (fileCheck).
+const ALLOWED = ["pdf", "png", "jpg", "jpeg", "webp", "gif", "txt", "csv", "doc", "docx", "xls", "xlsx"];
+
+// Raison d'un refus SMTP, lisible par l'administrateur (code et réponse du serveur, jamais d'identifiant).
+function smtpReason(error) {
+  if (error?.responseCode) return `${error.responseCode} ${String(error.response || "").replace(/\s+/g, " ").slice(0, 160)}`.trim();
+  const code = String(error?.code || "");
+  return { EAUTH: "authentification SMTP refusée (configuration du serveur)", ECONNECTION: "connexion au serveur SMTP impossible", ESOCKET: "connexion au serveur SMTP impossible (réseau ou TLS)", EDNS: "serveur SMTP introuvable (DNS)", ETIMEDOUT: "délai dépassé avec le serveur SMTP", EENVELOPE: "adresse refusée par le serveur SMTP", EMESSAGE: "message refusé" }[code] || code || "échec SMTP";
+}
 
 
 function transporter() {
@@ -92,12 +101,16 @@ export async function POST(request) {
       size += d.buffer.length;
       attachments.push({ filename: `${d.title.replace(/[^\w\- àâçéèêëîïôûùüÿ]/gi, "").slice(0, 80) || "analyse"}.pdf`, content: d.buffer, contentType: "application/pdf" });
     }
-    for (const f of form.getAll("files").slice(0, 10)) {
+    const files = form.getAll("files");
+    if (files.length > 20) return NextResponse.json({ error: "20 pièces jointes au maximum." }, { status: 422 });
+    for (const f of files) {
       if (!(f instanceof File) || !f.size) continue;
-      if (!ALLOWED.test(f.name)) return NextResponse.json({ error: `Type de fichier refusé : ${f.name}` }, { status: 422 });
+      if (size + f.size > MAX_ATTACH) return NextResponse.json({ error: "Pièces jointes trop lourdes (15 Mo au total)." }, { status: 422 });
       const buf = Buffer.from(await f.arrayBuffer());
+      const chk = checkFile(f.name, buf, ALLOWED);
+      if (!chk.ok) return NextResponse.json({ error: `Pièce jointe refusée — ${chk.name} : ${chk.reason}.` }, { status: 422 });
       size += buf.length;
-      attachments.push({ filename: f.name.slice(0, 120), content: buf });
+      attachments.push({ filename: chk.name, content: buf });
     }
   } catch (error) {
     return NextResponse.json({ error: error instanceof GestionError ? error.message : "Pièce jointe illisible." }, { status: 422 });
@@ -125,13 +138,14 @@ export async function POST(request) {
       await runAction(dataset, "maya-admin", "mailFinalize", { items, ok: true, to, markDistributed: Boolean(p.markDistributed) });
       results.push({ to, ok: true, codes: items.map((it) => it.reference) });
     } catch (error) {
-      console.error("[gestion-mail] échec d'envoi :", error?.code || error?.message);
-      await runAction(dataset, "maya-admin", "mailFinalize", { items, ok: false, to, error: String(error?.code || "échec SMTP") }).catch(() => {});
-      results.push({ to, ok: false });
+      const reason = smtpReason(error);
+      console.error("[gestion-mail] échec d'envoi :", error?.code || "", error?.responseCode || "");
+      await runAction(dataset, "maya-admin", "mailFinalize", { items, ok: false, to, error: reason.slice(0, 200) }).catch(() => {});
+      results.push({ to, ok: false, reason, codes: items.map((it) => it.reference) });
     }
   }
   const sent = results.filter((r) => r.ok).length;
   if (sent) await runAction(dataset, "maya-admin", "markClientSpaceSent", { count: sent }).catch(() => {});
-  if (!sent) return NextResponse.json({ error: "L’e-mail n’a pas pu être envoyé. Aucun code n’a été modifié.", results }, { status: 502 });
+  if (!sent) return NextResponse.json({ error: `L’e-mail n’a pas pu être envoyé (${results.map((r) => `${r.to} : ${r.reason}`).join(" ; ").slice(0, 400)}). Aucun code n’a été modifié.`, results }, { status: 502 });
   return NextResponse.json({ ok: true, sent, failed: results.length - sent, results, to: valid.join(", "), withAccessCode: true, lang });
 }

@@ -16,6 +16,10 @@ import { TRANSLATED_LANGS } from "@/lib/gestion/i18n.mjs";
 import { SECTORS } from "@/lib/gestion/apiary.mjs";
 import { DeleteButton, DeleteAllButton, DeleteSelectionButton, SelectionBar, RowCheck, useSelection } from "./Deletion";
 import { ModeBar, ModeFieldset, useEditMode } from "./EditMode";
+import { FilePicker } from "./Uploads";
+
+const COMPLEMENT_TYPES = [["rapport-complementaire", "Rapport complémentaire"], ["analyse-pollinique", "Analyse pollinique"], ["certificat", "Certificat"], ["fiche-technique", "Fiche technique"], ["autre", "Autre document"]];
+const DOC_TYPE_LABEL = Object.fromEntries([["analyse-eurofins", "Analyse principale Eurofins"], ...COMPLEMENT_TYPES]);
 
 const officialCode = (start, end, total) => { const w = Math.max(3, String(Math.max(total || 0, end || 0)).length); const pad = (n) => String(Math.max(0, n || 0)).padStart(w, "0"); return `${pad(start)}-${pad(end)}/${pad(total)}`; };
 const blank = (v) => (v === null || v === undefined ? "" : String(v));
@@ -291,6 +295,28 @@ function FicheCard({ f, snap, dataset, run, reload, setError, selected, onSelect
     setBusy(false);
     if (r) ficheMode.view();
   };
+  // V5 §17 : documents complémentaires — plusieurs PDF typés, envoyés un par un, jamais en remplacement.
+  const [extra, setExtra] = useState([]);
+  const [extraType, setExtraType] = useState("rapport-complementaire");
+  const uploadExtra = async () => {
+    if (!extra.length) return;
+    setBusy(true);
+    let okN = 0;
+    for (const file of extra) {
+      try {
+        const fd = new FormData(); fd.append("file", file); fd.append("dataset", dataset);
+        fd.append("meta", JSON.stringify({ title: `${DOC_TYPE_LABEL[extraType]} — ${file.name.replace(/\.pdf$/i, "")}`.slice(0, 190), laboratory: "Eurofins", docType: extraType }));
+        const res = await fetch("/api/admin/gestion/documents", { method: "POST", body: fd });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { setError(`${file.name} : ${data.error || "import impossible"}`); break; }
+        await run("linkDocument", { documentId: data.document.id, scopeType: "line", scopeId: f.lineId });
+        okN++;
+      } catch { setError(`${file.name} : import impossible (réseau).`); break; }
+    }
+    setBusy(false);
+    setExtra((list) => list.slice(okN));
+    await reload();
+  };
   const uploadPdf = async (file, replaceId) => {
     if (!file) return;
     setBusy(true);
@@ -353,7 +379,7 @@ function FicheCard({ f, snap, dataset, run, reload, setError, selected, onSelect
           <p className="pcms-section-title" style={{ marginTop: 18 }}>Analyse Eurofins (une par miel et par récolte)</p>
           {docs.map((d) => (
             <div key={d.id} className="hf-doc">
-              <span>{d.title} <span className="pcms-hint">v{d.version}{d.resultsValidated ? ` · ${(d.results || []).length} résultat(s) validé(s)` : " · résultats à vérifier"}</span></span>
+              <span><span className="gm-doctype">{DOC_TYPE_LABEL[d.docType] || "Document"}</span> {d.title} <span className="pcms-hint">v{d.version}{d.resultsValidated ? ` · ${(d.results || []).length} résultat(s) validé(s)` : " · résultats à vérifier"}</span></span>
               <span className="pcms-actions" style={{ marginTop: 0 }}>
                 <a className="pcms-btn gm-mini" href={`/api/admin/gestion/file?dataset=${dataset}&id=${d.id}`} target="_blank" rel="noreferrer">Consulter le PDF</a>
                 <button type="button" className="pcms-btn gm-mini" onClick={() => setResultsOf(resultsOf === d.id ? null : d.id)}>{d.resultsValidated ? "Résultats" : "Lire et valider les résultats"}</button>
@@ -362,7 +388,13 @@ function FicheCard({ f, snap, dataset, run, reload, setError, selected, onSelect
               {resultsOf === d.id && <ReportResults key={d.id} doc={d} run={run} onClose={() => setResultsOf(null)} />}
             </div>
           ))}
-          {!docs.length && <label className="pcms-btn" style={{ cursor: "pointer", display: "inline-block" }}>{busy ? "Import…" : "Importer le PDF Eurofins de ce miel"}<input type="file" accept="application/pdf" style={{ display: "none" }} disabled={busy} onChange={(e) => { const file = e.target.files[0]; e.target.value = ""; uploadPdf(file); }} /></label>}
+          {!docs.some((d) => d.docType === "analyse-eurofins") && <label className="pcms-btn" style={{ cursor: "pointer", display: "inline-block" }}>{busy ? "Import…" : "Importer le PDF Eurofins de ce miel"}<input type="file" accept="application/pdf" style={{ display: "none" }} disabled={busy} onChange={(e) => { const file = e.target.files[0]; e.target.value = ""; uploadPdf(file); }} /></label>}
+          <p className="pcms-section-title" style={{ marginTop: 18 }}>Documents complémentaires (plusieurs PDF)</p>
+          <div className="pcms-form-grid">
+            <Field label="Type des documents à ajouter"><select className="pcms-select" value={extraType} onChange={(e) => setExtraType(e.target.value)}>{COMPLEMENT_TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+          </div>
+          <FilePicker files={extra} onChange={setExtra} disabled={busy} accept="application/pdf,.pdf" maxTotal={50 * 1024 * 1024} label="Choisir des PDF" hint="Chaque PDF devient un document distinct associé à cette fiche ; aucun document existant n'est remplacé. Le serveur vérifie qu'il s'agit bien de PDF." />
+          {extra.length > 0 && <button type="button" className="pcms-btn pcms-btn-primary gm-mini" disabled={busy || extra.reduce((n, x) => n + x.size, 0) > 50 * 1024 * 1024} onClick={uploadExtra}>{busy ? "Envoi…" : `Envoyer ${extra.length} document${extra.length > 1 ? "s" : ""}`}</button>}
         </div>
       )}
     </div>
@@ -676,6 +708,7 @@ export const harvestFlowCss = `
   .hf-facts b { color:rgba(217,163,95,.8); font-weight:400; font-size:12px; letter-spacing:.1em; text-transform:uppercase; margin-right:6px; }
   .hf-doc { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; align-items:center; padding:8px 0; border-top:1px solid rgba(217,163,95,.12); }
   .hf-doc .gm-mini { margin-left:0; }
+  .gm-doctype { display:inline-block; font-size:11px; letter-spacing:.1em; text-transform:uppercase; border:1px solid #d9a35f; color:#fff; background:#000; padding:1px 6px; margin-right:6px; }
   .hf-table td .gm-mini { margin-left:0; }
   .pcms-actions .gm-mini { margin-left:0; }
   @media (max-width:640px) {

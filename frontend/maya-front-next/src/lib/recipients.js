@@ -20,7 +20,7 @@ export function isValidEmail(value) {
  * Les doublons sont retirés sans tenir compte de la casse (la première
  * orthographe saisie est conservée).
  *
- * @returns {{ valid: string[], invalid: string[], all: string[] }}
+ * @returns {{ valid: string[], invalid: string[], all: string[], duplicates: string[] }}
  */
 export function parseRecipients(raw) {
   const parts = String(raw || "")
@@ -31,13 +31,14 @@ export function parseRecipients(raw) {
   const seen = new Set();
   const valid = [];
   const invalid = [];
+  const duplicates = [];
 
   for (const part of parts) {
     const key = part.toLowerCase();
-    if (seen.has(key)) continue;
+    if (seen.has(key)) { duplicates.push(part); continue; }
     seen.add(key);
     (isValidEmail(part) ? valid : invalid).push(part);
   }
 
-  return { valid, invalid, all: [...valid, ...invalid] };
+  return { valid, invalid, all: [...valid, ...invalid], duplicates };
 }

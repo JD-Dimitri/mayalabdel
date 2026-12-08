@@ -870,3 +870,25 @@ test("V5 sélection multiple : plan, protégés conservés, séries et codes pro
   const done = await r5("deleteAll", { kind: "instance", seriesId: c2.series[0].id, phrase: "je supprime tout" });
   assert.equal(done.deleted, 4);
 });
+
+test("V5 envois : signatures de fichiers, noms sûrs, destinataires multiples", async () => {
+  const fc = await import("../../src/lib/gestion/fileCheck.mjs");
+  const { parseRecipients } = await import("../../src/lib/recipients.js");
+  const pdf = Buffer.from("%PDF-1.7\n...");
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+  const exe = Buffer.from([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00]);
+  const allowed = ["pdf", "png", "jpg", "txt"];
+  assert.equal(fc.checkFile("analyse.pdf", pdf, allowed).ok, true);
+  assert.equal(fc.checkFile("photo.png", png, allowed).ok, true);
+  assert.equal(fc.checkFile("faux.pdf", exe, allowed).ok, false, "extension PDF, contenu exécutable : refusé");
+  assert.equal(fc.checkFile("photo.png", pdf, allowed).ok, false, "PDF renommé en PNG : refusé");
+  assert.equal(fc.checkFile("script.exe", exe, allowed).ok, false);
+  assert.equal(fc.safeFileName("../../etc/pass<wd>.pdf"), "passwd.pdf");
+  assert.equal(fc.safeFileName(String.raw`C:\dossier\a.pdf`), "a.pdf");
+  assert.equal(fc.sniffType(Buffer.from([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32])), "mp4");
+  const r = parseRecipients("a@exemple.fr; B@exemple.fr,\nb@exemple.fr ; pas-un-mail; c@exemple.fr;");
+  assert.deepEqual(r.valid, ["a@exemple.fr", "B@exemple.fr", "c@exemple.fr"]);
+  assert.deepEqual(r.invalid, ["pas-un-mail"]);
+  assert.deepEqual(r.duplicates, ["b@exemple.fr"]);
+  assert.equal(parseRecipients("x@exemple.fr;").valid.length, 1, "point-virgule final accepté");
+});

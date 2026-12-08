@@ -14,6 +14,8 @@ import HarvestFlow, { harvestFlowCss, ficheState, docsOfFiche } from "./HarvestF
 import TerrainTab from "./TerrainTab";
 import { DeleteButton, DeleteAllButton, DeleteSelectionButton, SelectionBar, RowCheck, useSelection, deletionCss } from "./Deletion";
 import { editModeCss, ModeBar, ModeFieldset } from "./EditMode";
+import { FilePicker, uploadsCss, fmtSize } from "./Uploads";
+import { parseRecipients } from "@/lib/recipients";
 import { suggestColor, autoVarietyCode, normalizeName } from "@/lib/gestion/varietyColors.mjs";
 import { CLIENT_LANGS, TRANSLATED_LANGS, emailText } from "@/lib/gestion/i18n.mjs";
 import FlagLanguagePicker from "@/components/ui/FlagLanguagePicker";
@@ -121,6 +123,7 @@ const css = `
   .gm-img { position:relative; display:inline-block; }
   .gm-img img { width:54px; height:54px; object-fit:cover; border:1px solid rgba(217,163,95,.4); display:block; }
   .gm-img button { position:absolute; top:-7px; right:-7px; width:20px; height:20px; border-radius:50%; border:1px solid #d9a35f; background:#111; color:#f4c77c; font-size:13px; line-height:16px; cursor:pointer; padding:0; }
+  .gm-rcpt { color:#fff; font-size:14px; margin:-4px 0 6px; }
   .gm-honeys td { vertical-align:middle; } .gm-honeys .gm-pill { font-size:14px; }
   @media (max-width:600px) { .gm-honeys, .gm-honeys tbody, .gm-honeys tr, .gm-honeys td { display:block; width:100%; } .gm-honeys tr { border-top:1px solid rgba(217,163,95,.3); padding:6px 0; } .gm-honeys td { white-space:normal !important; text-align:left !important; border:0; padding:3px 6px; } }
   .gm-cl-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 10px; }
@@ -712,12 +715,15 @@ function MailModal({ dataset, items, variety, harvest, documents, onClose, onSen
   };
   const [markDistributed, setMarkDistributed] = useState(true);
   const [perRecipient, setPerRecipient] = useState(false);
-  const recipients = to.split(/[\s,;]+/).filter(Boolean);
+  // V5 §18 : analyse en direct (séparateurs ; , retour à la ligne ; « ; » final accepté) — mêmes règles que le serveur.
+  const parsed = parseRecipients(to);
+  const recipients = parsed.valid;
   const [docIds, setDocIds] = useState(() => new Set());
   const [files, setFiles] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const usable = (documents || []).filter((d) => d.status !== "archive");
+  const docBytes = usable.filter((d) => docIds.has(d.id)).reduce((n, d) => n + (d.size || 0), 0);
   const send = async () => {
     setBusy(true); setError("");
     const fd = new FormData();
@@ -731,7 +737,7 @@ function MailModal({ dataset, items, variety, harvest, documents, onClose, onSen
       else {
         const ok = (data.results || []).filter((r) => r.ok);
         const ko = (data.results || []).filter((r) => !r.ok);
-        onSent(`Espace client envoyé à ${ok.length} client${ok.length > 1 ? "s" : ""} : ${ok.map((r) => `${r.to} (${r.codes.join(", ")})`).join(" ; ")}${ko.length ? ` — ÉCHEC pour ${ko.map((r) => r.to).join(", ")}` : ""}${data.lang && data.lang !== "fr" ? `, en ${CLIENT_LANGS.find((l) => l.code === data.lang)?.label}` : ""}. Accès client ouvert.`);
+        onSent(`Espace client envoyé à ${ok.length} client${ok.length > 1 ? "s" : ""} : ${ok.map((r) => `${r.to} (${r.codes.join(", ")})`).join(" ; ")}${ko.length ? ` — ÉCHEC pour ${ko.map((r) => `${r.to} (${r.reason || "refus SMTP"})`).join(", ")}` : ""}${data.lang && data.lang !== "fr" ? `, en ${CLIENT_LANGS.find((l) => l.code === data.lang)?.label}` : ""}. Accès client ouvert.`);
       }
     } catch { setError("Envoi impossible (réseau)."); }
     setBusy(false);
@@ -751,10 +757,20 @@ function MailModal({ dataset, items, variety, harvest, documents, onClose, onSen
           </div>
           <p className="pcms-hint" style={{ margin: "0 0 12px" }}>{CLIENT_LANGS.find((l) => l.code === lang)?.label} — objet, message, gabarit et lien de l&apos;espace client traduits.</p>
           <div className="pcms-form-grid">
-            <Field label="E-mail du client ou des clients (séparés par une virgule ou un retour à la ligne)"><textarea className="pcms-input" rows={2} autoFocus value={to} placeholder="client@exemple.com, autre.client@exemple.com" onChange={(e) => setTo(e.target.value)} /></Field>
+            <Field label="E-mail du client ou des clients (séparés par ; , ou un retour à la ligne)" required><textarea className="pcms-input" rows={3} autoFocus value={to} placeholder="client@exemple.com; autre.client@exemple.com;" onChange={(e) => setTo(e.target.value)} /></Field>
+            <div className="gm-rcpt" role="status" aria-live="polite">
+              <b>{recipients.length}</b> destinataire{recipients.length > 1 ? "s" : ""} valide{recipients.length > 1 ? "s" : ""}{recipients.length > 20 ? " — 20 au maximum par envoi" : ""}
+              {parsed.invalid.length > 0 && <div className="pcms-error" style={{ margin: "4px 0 0" }}>Adresse(s) invalide(s) : {parsed.invalid.join(", ")}</div>}
+              {parsed.duplicates.length > 0 && <div className="pcms-hint" style={{ margin: "4px 0 0" }}>Doublon(s) ignoré(s) : {parsed.duplicates.join(", ")}</div>}
+            </div>
             {recipients.length > 1 && (
               <label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={perRecipient} onChange={(e) => setPerRecipient(e.target.checked)} />
                 {perRecipient ? `Un code différent par client, dans l'ordre (${recipients.length} clients, ${items.length} codes choisis)` : `Chacun des ${recipients.length} clients reçoit les ${items.length} code(s) choisi(s)`}</label>
+            )}
+            {perRecipient && recipients.length > 1 && (
+              <ul className="gm-del-list" aria-label="Code attribué à chaque destinataire">
+                {recipients.map((r, k) => <li key={r}>{r} → <b>{items[k]?.commercialReference || "aucun code (choisissez plus de codes)"}</b></li>)}
+              </ul>
             )}
             <Field label="Objet"><input className="pcms-input" value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
           </div>
@@ -765,9 +781,11 @@ function MailModal({ dataset, items, variety, harvest, documents, onClose, onSen
           {usable.length === 0 ? <p className="pcms-hint">Aucun document Eurofins enregistré.</p> : usable.map((d) => (
             <label key={d.id} style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={docIds.has(d.id)} onChange={() => setDocIds((o) => { const n = new Set(o); if (n.has(d.id)) n.delete(d.id); else n.add(d.id); return n; })} /> {d.title} <span className="pcms-hint">(PDF v{d.version})</span></label>
           ))}
-          <Field label="Autres fichiers (PDF, images, documents — 15 Mo au total)"><input className="pcms-input" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.csv,.doc,.docx,.xls,.xlsx" onChange={(e) => setFiles([...e.target.files])} /></Field>
+          <p className="pcms-label" style={{ marginTop: 10 }}>Autres pièces jointes (PDF, images, documents)</p>
+          <FilePicker files={files} onChange={setFiles} disabled={busy} maxTotal={15 * 1024 * 1024 - docBytes} accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.csv,.doc,.docx,.xls,.xlsx"
+            hint={`Limite de 15 Mo au total, documents Eurofins cochés compris${docBytes ? ` (${fmtSize(docBytes)} déjà pris par les PDF cochés)` : ""}. Le type réel de chaque fichier est vérifié par le serveur.`} />
           {error && <p className="pcms-error">{error}</p>}
-          <button type="button" className="pcms-btn pcms-btn-primary" disabled={busy || !to.trim()} onClick={send}>{busy ? "Envoi en cours…" : "Envoyer"}</button>
+          <button type="button" className="pcms-btn pcms-btn-primary" disabled={busy || !recipients.length || parsed.invalid.length > 0 || recipients.length > 20 || files.reduce((n, f) => n + f.size, 0) + docBytes > 15 * 1024 * 1024 || (perRecipient && items.length < recipients.length)} onClick={send}>{busy ? "Envoi en cours…" : `Envoyer à ${recipients.length} destinataire${recipients.length > 1 ? "s" : ""}`}</button>
           <button type="button" className="pcms-btn" disabled={busy} onClick={onClose}>Annuler</button>
         </div>
       </section>
@@ -1242,7 +1260,7 @@ export default function GestionModule() {
     if (r) setVF({ code: "", name: "", scientificName: "", colorKey: "", description: "", terroir: "", translations: {} });
     setVBusy(false);
   }
-  const [dF, , bindD] = useForm({ title: "", analysisRef: "", analysisDate: "", laboratory: "Eurofins" });
+  const [dF, setDF, bindD] = useForm({ title: "", analysisRef: "", analysisDate: "", laboratory: "Eurofins", docType: "analyse-eurofins" });
   const [resultsDoc, setResultsDoc] = useState(null);
   const [linkF, , bindLink] = useForm({ documentId: "", target: "" });
 
@@ -1255,6 +1273,9 @@ export default function GestionModule() {
   // V5 §14 : sélection multiple des tables variétés et analyses.
   const varSel = useSelection((snap?.varieties || []).map((v) => v.id));
   const docSel = useSelection((snap?.documents || []).map((d) => d.id));
+  // V5 §16-17 : plusieurs PDF par envoi, typés ; jamais de remplacement automatique.
+  const [pdfFiles, setPdfFiles] = useState([]);
+  const [pdfBusy, setPdfBusy] = useState(false);
 
   if (!snap) return <p style={{ ...serif, color: "rgba(255,255,255,.4)", textAlign: "center" }}>{error || "Chargement…"}</p>;
 
@@ -1292,7 +1313,7 @@ export default function GestionModule() {
 
   return (
     <div className="pcms-container gm-root">
-      <style>{pcmsStyleSheet + css + harvestFlowCss + deletionCss + editModeCss}</style>
+      <style>{pcmsStyleSheet + css + harvestFlowCss + deletionCss + editModeCss + uploadsCss}</style>
       {/* V5 : un seul bouton Retour fixe, celui du layout /admin (BackButton). La récolte ouverte
           se ferme par « ← Retour au tableau des récoltes », en haut et en bas de l'éditeur. */}
       {!(tab === "descriptions" && editing !== null) && (
@@ -1518,16 +1539,26 @@ export default function GestionModule() {
             <Field label="Référence d'analyse"><input {...bindD("analysisRef")} /></Field>
             <Field label="Date d'analyse"><input {...bindD("analysisDate")} type="date" /></Field>
             <Field label="Laboratoire"><input {...bindD("laboratory")} /></Field>
-            <Field label="PDF"><input id="gm-pdf" type="file" accept="application/pdf" className="pcms-input" /></Field>
+            <Field label="Type de document"><select className="pcms-select" value={dF.docType || "analyse-eurofins"} onChange={(e) => setDF({ ...dF, docType: e.target.value })}>
+              <option value="analyse-eurofins">Analyse principale Eurofins</option><option value="rapport-complementaire">Rapport complémentaire</option><option value="analyse-pollinique">Analyse pollinique</option><option value="certificat">Certificat</option><option value="fiche-technique">Fiche technique</option><option value="autre">Autre document</option>
+            </select></Field>
           </div>
-          <button type="button" className="pcms-btn pcms-btn-primary" onClick={async () => {
-            const file = document.getElementById("gm-pdf").files[0];
-            if (!file) { setError("Choisissez un PDF."); return; }
-            const fd = new FormData(); fd.append("file", file); fd.append("dataset", dataset); fd.append("meta", JSON.stringify(dF));
-            const res = await fetch("/api/admin/gestion/documents", { method: "POST", body: fd });
-            const data = await res.json();
-            if (!res.ok) setError(data.error); else { setNotice("Document ajouté."); reload(); }
-          }}>Ajouter le PDF</button>
+          <FilePicker files={pdfFiles} onChange={setPdfFiles} disabled={pdfBusy} accept="application/pdf,.pdf" maxTotal={100 * 1024 * 1024} label="Choisir un ou plusieurs PDF" hint="25 Mo au plus par PDF. Plusieurs PDF : chacun devient un document distinct (nom du document + nom du fichier). Aucun document existant n'est remplacé." />
+          <button type="button" className="pcms-btn pcms-btn-primary" disabled={pdfBusy || !pdfFiles.length} onClick={async () => {
+            setPdfBusy(true); setError("");
+            let okN = 0;
+            for (const file of pdfFiles) {
+              const base = file.name.replace(/\.pdf$/i, "");
+              const title = pdfFiles.length === 1 ? (dF.title || base) : `${dF.title ? `${dF.title} — ` : ""}${base}`;
+              const fd = new FormData(); fd.append("file", file); fd.append("dataset", dataset); fd.append("meta", JSON.stringify({ ...dF, title: title.slice(0, 190) }));
+              const res = await fetch("/api/admin/gestion/documents", { method: "POST", body: fd });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok) { setError(`${file.name} : ${data.error || "envoi impossible"}`); break; }
+              okN++;
+            }
+            setPdfFiles((l) => l.slice(okN)); setPdfBusy(false);
+            if (okN) { setNotice(`${okN} document${okN > 1 ? "s" : ""} ajouté${okN > 1 ? "s" : ""}.`); reload(); }
+          }}>{pdfBusy ? "Envoi…" : `Ajouter ${pdfFiles.length > 1 ? `les ${pdfFiles.length} PDF` : "le PDF"}`}</button>
           {snap.documents.length > 0 && <div style={{ marginTop: 20 }}><SelectionBar kind="document" s={docSel} total={snap.documents.length} ctx={del} allProps={{ label: "Tout supprimer (analyses et PDF)" }} /></div>}
           <div className="gm-scroll" style={{ marginTop: 12 }}><table className="gm-table gm-cards"><thead><tr><th><span className="sr-only">Sélection</span></th><th>Document</th><th>Version</th><th>Associé à</th><th>Statut</th><th /></tr></thead><tbody>
             {snap.documents.map((d) => (
@@ -1592,7 +1623,7 @@ export function GestionAdminSection({ section }) {
   const audit = q ? snap.audit.filter((a) => `${a.action} ${a.target} ${a.details}`.toLowerCase().includes(q.toLowerCase())) : snap.audit;
   return (
     <div className="pcms-container gm-root">
-      <style>{pcmsStyleSheet + css + deletionCss + editModeCss}</style>
+      <style>{pcmsStyleSheet + css + deletionCss + editModeCss + uploadsCss}</style>
       <nav className="gm-tabs" style={serif} aria-label="Administration">
         <Link className="gm-tab" href="/admin/gestion">Gestion</Link>
         <Link className="gm-tab" href="/admin/historique" aria-current={section === "historique" ? "page" : undefined}>Historique</Link>

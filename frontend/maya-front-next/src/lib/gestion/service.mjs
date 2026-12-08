@@ -1431,7 +1431,8 @@ export async function verifyProductCode(dataset, input, choice = null) {
 }
 
 // ── Documents d'analyse ───────────────────────────────────────────────────
-const DOC_TYPES = ["analyse-eurofins", "certificat", "analyse-pollinique", "autre"];
+// V5 §17 : une analyse principale par fiche + documents complémentaires typés.
+export const DOC_TYPES = ["analyse-eurofins", "rapport-complementaire", "analyse-pollinique", "certificat", "fiche-technique", "autre"];
 function docMeta(p, existing = {}) {
   const pick = (key, fn, fallback) => (p[key] !== undefined ? fn(p[key]) : existing[key] ?? fallback);
   const title = pick("title", (v) => str(v, 200), "");
