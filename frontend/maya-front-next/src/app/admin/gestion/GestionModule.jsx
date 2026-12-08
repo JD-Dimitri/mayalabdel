@@ -13,6 +13,7 @@ import ClientSpaceAdmin from "./ClientSpaceAdmin";
 import HarvestFlow, { harvestFlowCss, ficheState, docsOfFiche } from "./HarvestFlow";
 import TerrainTab from "./TerrainTab";
 import { DeleteButton, DeleteAllButton, deletionCss } from "./Deletion";
+import { editModeCss, ModeBar, ModeFieldset } from "./EditMode";
 import { suggestColor, autoVarietyCode, normalizeName } from "@/lib/gestion/varietyColors.mjs";
 import { CLIENT_LANGS, TRANSLATED_LANGS, emailText } from "@/lib/gestion/i18n.mjs";
 import FlagLanguagePicker from "@/components/ui/FlagLanguagePicker";
@@ -121,6 +122,7 @@ const css = `
   .gm-img img { width:54px; height:54px; object-fit:cover; border:1px solid rgba(217,163,95,.4); display:block; }
   .gm-img button { position:absolute; top:-7px; right:-7px; width:20px; height:20px; border-radius:50%; border:1px solid #d9a35f; background:#111; color:#f4c77c; font-size:13px; line-height:16px; cursor:pointer; padding:0; }
   .gm-honeys td { vertical-align:middle; } .gm-honeys .gm-pill { font-size:14px; }
+  @media (max-width:600px) { .gm-honeys, .gm-honeys tbody, .gm-honeys tr, .gm-honeys td { display:block; width:100%; } .gm-honeys tr { border-top:1px solid rgba(217,163,95,.3); padding:6px 0; } .gm-honeys td { white-space:normal !important; text-align:left !important; border:0; padding:3px 6px; } }
   .gm-cl-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 10px; }
   .gm-cl-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:7px 4px; border-bottom:1px solid rgba(217,163,95,.12); }
   .gm-cl-row.is-off { opacity:.45; } .gm-cl-row.is-off .gm-cl-ref { text-decoration:line-through; }
@@ -158,6 +160,15 @@ const css = `
   .gm-root .pcms-field { min-width:0; }
   .gm-root .pcms-form-grid { grid-template-columns:repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
   .gm-root .gm-scroll { max-width:100%; }
+
+  /* V5 §09 — titres blancs sur fond noir (contraste AAA), filet doré conservé comme ornement. */
+  .gm-root .pcms-panel-title { color:#fff; background:#000; border-bottom:1px solid rgba(217,163,95,.7); padding-bottom:8px; }
+  .gm-root .pcms-section-title { color:#fff; background:#000; border-left:3px solid #d9a35f; padding-left:10px; }
+  .gm-root .gm-tab, .gm-root h1, .gm-root h2, .gm-root h3 { color:#fff; }
+  .gm-root .gm-tab[aria-selected=true] { color:#000; }
+  /* V5 §11 — libellés en gras, blancs ; champ obligatoire signalé par un astérisque doré + texte accessible. */
+  .gm-root .pcms-label { font-weight:700; color:#fff; }
+  .gm-root .gm-req { color:#f4c77c; margin-left:3px; }
   .hf-row-actions { white-space:nowrap; } .hf-row-actions .gm-mini { margin:2px 4px 2px 0; }
   .gm-cards tr[aria-selected=true] td { background:rgba(217,163,95,.12); }
   @media (max-width:760px) {
@@ -190,10 +201,10 @@ function downloadCsv(name, rows) {
   URL.revokeObjectURL(url);
 }
 
-function Field({ label, children }) {
+function Field({ label, children, required }) {
   return (
     <label className="pcms-field" style={serif}>
-      <span className="pcms-label">{label}</span>
+      <span className="pcms-label">{label}{required && <><span className="gm-req" aria-hidden="true">*</span><span className="sr-only"> (obligatoire)</span></>}</span>
       {children}
     </label>
   );
@@ -1279,7 +1290,7 @@ export default function GestionModule() {
 
   return (
     <div className="pcms-container gm-root">
-      <style>{pcmsStyleSheet + css + harvestFlowCss + deletionCss}</style>
+      <style>{pcmsStyleSheet + css + harvestFlowCss + deletionCss + editModeCss}</style>
       {/* V5 : un seul bouton Retour fixe, celui du layout /admin (BackButton). La récolte ouverte
           se ferme par « ← Retour au tableau des récoltes », en haut et en bas de l'éditeur. */}
       {!(tab === "descriptions" && editing !== null) && (
@@ -1478,16 +1489,21 @@ export default function GestionModule() {
             ))}
           </tbody></table></div>
           <p className="pcms-section-title" style={{ marginTop: 20 }}>{vF.id ? "Modifier la variété" : "Ajouter une variété"}</p>
+          <ModeFieldset mode={vF.id ? "edit" : "create"}>
           <div className="pcms-form-grid">
             <Field label="Code abrégé (vide = automatique)"><input {...bindV("code")} maxLength={6} /></Field>
-            <Field label="Nom commercial"><input {...bindV("name")} /></Field>
+            <Field label="Nom commercial" required><input {...bindV("name")} required /></Field>
             <Field label="Nom scientifique"><input {...bindV("scientificName")} /></Field>
             <Field label="Terroir (affiché au client)"><input {...bindV("terroir")} /></Field>
             <Field label="Description (affichée au client)"><input {...bindV("description")} /></Field>
             <Field label="Couleur (vide = automatique selon le nom)"><select {...bindV("colorKey")} className="pcms-select"><option value="">Automatique</option>{(snap.colorPalette || []).map((c) => { const owner = snap.varieties.find((x) => x.colorKey === c.key && x.id !== vF.id && x.status !== "archived"); return <option key={c.key} value={c.key} disabled={!!owner}>{c.label} ({c.code}){owner ? ` — prise par ${owner.name}` : ""}</option>; })}</select></Field>
           </div>
           <p className="pcms-hint">Saisissez la fiche en français : à l&apos;enregistrement, elle est traduite automatiquement dans les 5 autres langues de l&apos;espace client et des e-mails (anglais, arabe, chinois, japonais, coréen). Le nom du miel et le nom scientifique ne se traduisent pas.</p>
-          <button type="button" className="pcms-btn pcms-btn-primary" disabled={vBusy} onClick={saveVariety}>{vBusy ? "Enregistrement et traduction…" : "Enregistrer"}</button>
+          </ModeFieldset>
+          <ModeBar mode={vF.id ? "edit" : "create"} busy={vBusy} onSave={saveVariety} saveLabel="Enregistrer"
+            onCancel={() => setVF({ code: "", name: "", scientificName: "", colorKey: "", description: "", terroir: "", translations: {} })}
+            onReset={() => setVF({ code: "", name: "", scientificName: "", colorKey: "", description: "", terroir: "", translations: {} })} />
+          {vBusy && <p className="pcms-hint" role="status">Enregistrement et traduction…</p>}
         </section>
       )}
 
@@ -1573,7 +1589,7 @@ export function GestionAdminSection({ section }) {
   const audit = q ? snap.audit.filter((a) => `${a.action} ${a.target} ${a.details}`.toLowerCase().includes(q.toLowerCase())) : snap.audit;
   return (
     <div className="pcms-container gm-root">
-      <style>{pcmsStyleSheet + css + deletionCss}</style>
+      <style>{pcmsStyleSheet + css + deletionCss + editModeCss}</style>
       <nav className="gm-tabs" style={serif} aria-label="Administration">
         <Link className="gm-tab" href="/admin/gestion">Gestion</Link>
         <Link className="gm-tab" href="/admin/historique" aria-current={section === "historique" ? "page" : undefined}>Historique</Link>

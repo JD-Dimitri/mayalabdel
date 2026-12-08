@@ -15,6 +15,7 @@ import { ordinalFr } from "@/lib/gestion/calc.mjs";
 import { TRANSLATED_LANGS } from "@/lib/gestion/i18n.mjs";
 import { SECTORS } from "@/lib/gestion/apiary.mjs";
 import { DeleteButton, DeleteAllButton } from "./Deletion";
+import { ModeBar, ModeFieldset, useEditMode } from "./EditMode";
 
 const officialCode = (start, end, total) => { const w = Math.max(3, String(Math.max(total || 0, end || 0)).length); const pad = (n) => String(Math.max(0, n || 0)).padStart(w, "0"); return `${pad(start)}-${pad(end)}/${pad(total)}`; };
 const blank = (v) => (v === null || v === undefined ? "" : String(v));
@@ -183,8 +184,8 @@ export function GpsgmPointForm({ value, onChange, ApiarySheet, Field }) {
       <p className="pcms-section-title">{v.id ? `Point GPSGM « ${v.name || "sans nom"} »` : "Nouveau point GPSGM"}</p>
       <div className="pcms-form-grid">
         <Field label="Nom du lieu (interne)"><input className="pcms-input" value={v.name || ""} placeholder="ex. Rucher des Hauts" onChange={(e) => onChange({ ...v, name: e.target.value })} /></Field>
-        <Field label="Latitude (exacte, interne)"><input className="pcms-input" inputMode="decimal" dir="ltr" value={blank(v.lat)} onChange={(e) => onChange({ ...v, lat: e.target.value })} /></Field>
-        <Field label="Longitude (exacte, interne)"><input className="pcms-input" inputMode="decimal" dir="ltr" value={blank(v.lon)} onChange={(e) => onChange({ ...v, lon: e.target.value })} /></Field>
+        <Field label="Latitude (exacte, interne)" required><input className="pcms-input" inputMode="decimal" dir="ltr" value={blank(v.lat)} onChange={(e) => onChange({ ...v, lat: e.target.value })} /></Field>
+        <Field label="Longitude (exacte, interne)" required><input className="pcms-input" inputMode="decimal" dir="ltr" value={blank(v.lon)} onChange={(e) => onChange({ ...v, lon: e.target.value })} /></Field>
         <Field label="Altitude (m)"><input className="pcms-input" inputMode="numeric" value={blank(v.altitudeM)} onChange={(e) => onChange({ ...v, altitudeM: onlyDigits(e.target.value) })} /></Field>
         <Field label="Nom du rucher (affiché au client)"><input className="pcms-input" value={ap.displayName || ""} placeholder="ex. Rucher des Hauts" onChange={(e) => setAp("displayName", e.target.value)} /></Field>
         <Field label="Commune"><input className="pcms-input" value={ap.commune || ""} onChange={(e) => setAp("commune", e.target.value)} /></Field>
@@ -261,7 +262,11 @@ function FicheCard({ f, snap, dataset, run, reload, setError, selected, onSelect
   const [busy, setBusy] = useState(false);
   const [resultsOf, setResultsOf] = useState(null);
   const d0 = f.details || {};
-  const [ed, setEd] = useState(() => ({ collection: blank(d0.collection), essence: blank(d0.essence), boxEssence: blank(d0.boxEssence), origin: blank(d0.origin), vintage: blank(d0.vintage), description: blank(d0.description), characteristics: blank(d0.characteristics), botanical: blank(d0.botanical), extra: blank(d0.extra), scientificName: blank(v?.scientificName), botanicalOrigin: blank(v?.botanicalOrigin), siteId: blank(f.siteId) }));
+  const initialEd = () => ({ collection: blank(d0.collection), essence: blank(d0.essence), boxEssence: blank(d0.boxEssence), origin: blank(d0.origin), vintage: blank(d0.vintage), description: blank(d0.description), characteristics: blank(d0.characteristics), botanical: blank(d0.botanical), extra: blank(d0.extra), scientificName: blank(v?.scientificName), botanicalOrigin: blank(v?.botanicalOrigin), siteId: blank(f.siteId) });
+  const [ed, setEd] = useState(initialEd);
+  // V5 : la fiche s'ouvre en consultation (valeurs enregistrées, fond noir) ; « Modifier » passe en édition.
+  const ficheMode = useEditMode(false);
+  const ficheDirty = JSON.stringify(ed) !== JSON.stringify(initialEd());
   const bind = (k) => ({ className: "pcms-input", value: ed[k], onChange: (e) => setEd({ ...ed, [k]: e.target.value }) });
   const save = async () => {
     setBusy(true);
@@ -284,7 +289,7 @@ function FicheCard({ f, snap, dataset, run, reload, setError, selected, onSelect
     const { scientificName, botanicalOrigin, siteId, ...details } = ed;
     const r = await run("updateFiche", { id: f.id, siteId, scientificName, botanicalOrigin, details: { ...details, translations: tr } }, failed ? `Fiche enregistrée (${failed} traduction(s) indisponible(s) : le français s'affiche à la place).` : "Fiche enregistrée et traduite.");
     setBusy(false);
-    if (r) setOpen(false);
+    if (r) ficheMode.view();
   };
   const uploadPdf = async (file, replaceId) => {
     if (!file) return;
@@ -316,12 +321,13 @@ function FicheCard({ f, snap, dataset, run, reload, setError, selected, onSelect
       </div>
       {st.missing?.length > 0 && <p className="pcms-hint">À compléter : {st.missing.join(", ")}.</p>}
       <div className="pcms-actions">
-        <button type="button" className="pcms-btn gm-mini" onClick={() => setOpen(!open)}>{open ? "Fermer" : "Consulter / modifier"}</button>
+        <button type="button" className="pcms-btn gm-mini" onClick={() => { if (open && ficheDirty && !window.confirm("Fermer la fiche sans enregistrer les modifications ?")) return; if (open) { setEd(initialEd()); ficheMode.view(); } setOpen(!open); }}>{open ? "Fermer" : "Consulter / modifier"}</button>
         <a className="pcms-btn gm-mini" href={`/client/informations-gestion?apercu=1#fiche-${f.id}`} target="_blank" rel="noopener noreferrer">Prévisualiser (rendu client)</a>
         {ui.del && <DeleteButton kind="fiche" id={f.id} ctx={ui.del} />}
       </div>
       {open && (
         <div style={{ marginTop: 14 }}>
+          <ModeFieldset mode={ficheMode.mode}>
           <p className="pcms-section-title">Identification</p>
           <div className="pcms-form-grid">
             <Field label="Nom scientifique (saisi ou validé par le propriétaire)"><input {...bind("scientificName")} style={{ fontStyle: "italic" }} /></Field>
@@ -338,7 +344,10 @@ function FicheCard({ f, snap, dataset, run, reload, setError, selected, onSelect
           <Field label="Caractéristiques"><textarea {...bind("characteristics")} rows={2} /></Field>
           <Field label="Informations botaniques"><textarea {...bind("botanical")} rows={2} /></Field>
           <Field label="Informations complémentaires"><textarea {...bind("extra")} rows={2} /></Field>
-          <button type="button" className="pcms-btn pcms-btn-primary" disabled={busy} onClick={save} style={{ marginTop: 10 }}>{busy ? "Enregistrement et traduction…" : "Enregistrer la fiche"}</button>
+          </ModeFieldset>
+          <ModeBar mode={ficheMode.mode} busy={busy} dirty={ficheDirty} onEdit={ficheMode.edit} editLabel="Modifier la fiche" onSave={save} saveLabel="Enregistrer la fiche"
+            onCancel={() => { if (ficheDirty && !window.confirm("Annuler les modifications non enregistrées de la fiche ?")) return; setEd(initialEd()); ficheMode.view(); }}
+            deleteSlot={ui.del ? <DeleteButton kind="fiche" id={f.id} ctx={ui.del} /> : null} />
           <p className="pcms-section-title" style={{ marginTop: 18 }}>Images illustratrices (galerie du miel)</p>
           {v && <VarietyImages dataset={dataset} v={v} run={run} onChanged={reload} setError={setError} />}
           <p className="pcms-section-title" style={{ marginTop: 18 }}>Analyse Eurofins (une par miel et par récolte)</p>
@@ -387,6 +396,10 @@ function HarvestEditor({ harvest, snap, dataset, run, reload, setError, setNotic
   const [form, setForm] = useState(() => formOf(harvest, snap));
   const [harvestId, setHarvestId] = useState(harvest?.id || null);
   const [sel, setSel] = useState([]);
+  // V5 : récolte existante = consultation (sections 1 et 2 en lecture seule, fond noir) ; « Modifier » ouvre l'édition.
+  const hMode = useEditMode(!harvestId);
+  const [formBase, setFormBase] = useState(() => JSON.stringify(formOf(harvest, snap)));
+  const formDirty = JSON.stringify(form) !== formBase;
   const sites = snap.harvestSites || [];
   const set = (k, x) => setForm((o) => ({ ...o, [k]: x }));
   const setRow = (i, patch) => setForm((o) => ({ ...o, varieties: o.varieties.map((r, j) => {
@@ -417,19 +430,22 @@ function HarvestEditor({ harvest, snap, dataset, run, reload, setError, setNotic
 
   const saveDraft = async () => {
     const r = await run("saveHarvestDraft", payload(), `Brouillon enregistré : ${label}. Vous pourrez reprendre la saisie depuis le tableau des récoltes.`);
-    if (r) setHarvestId(r.harvestId);
+    if (r) { setHarvestId(r.harvestId); setFormBase(JSON.stringify(form)); hMode.view(); }
   };
   const generate = async () => {
     if (fiches.length && !window.confirm(`Régénérer les fiches de la ${label} ? Les compléments déjà saisis dans les fiches sont conservés${series.length ? " ; les codes provisoires seront retirés et à régénérer" : ""}.`)) return;
     const r = await run("generateFiches", payload(), `${form.varieties.length > 1 ? `${form.varieties.length} fiches générées` : "Fiche générée"} : ${label}. Le bouton GÉNÉRER LES CODES est maintenant actif.`);
-    if (r) setHarvestId(r.harvestId);
+    if (r) { setHarvestId(r.harvestId); setFormBase(JSON.stringify(form)); hMode.view(); }
   };
   const genCodes = () => run("generateFicheCodes", { harvestId }, `Codes générés : ${label}.`);
   const obsLabel = (o) => [o.date ? new Date(`${o.date}T12:00`).toLocaleDateString("fr-FR") : "sans date", o.time, o.conditions, o.temperatureC != null ? `${o.temperatureC} °C` : ""].filter(Boolean).join(" · ");
   // Choix explicite d'une observation ; si la récolte existe déjà, la copie est enregistrée tout de suite
   // (modifiable ou retirable à tout moment, même après les codes).
   const chooseObs = async (siteId, observationId) => {
-    set("weatherObs", { ...(form.weatherObs || {}), [siteId]: observationId || undefined });
+    const nextObs = { ...(form.weatherObs || {}), [siteId]: observationId || undefined };
+    set("weatherObs", nextObs);
+    // Enregistré immédiatement côté serveur : la référence « non modifié » suit.
+    if (harvestId) setFormBase((b) => JSON.stringify({ ...JSON.parse(b), weatherObs: nextObs }));
     if (harvestId) await run("linkObservation", { harvestId, siteId, observationId }, observationId ? "Observation météo associée à la récolte." : "Observation météo retirée de la récolte.");
   };
   const publish = async (value) => {
@@ -448,12 +464,21 @@ function HarvestEditor({ harvest, snap, dataset, run, reload, setError, setNotic
       <div className="pcms-actions" style={{ marginBottom: 16 }}>
         <button type="button" className="pcms-btn" onClick={onClose}>← Retour au tableau des récoltes</button>
       </div>
+      <ModeBar mode={hMode.mode} dirty={formDirty} editLabel="Modifier la récolte" saveLabel="Enregistrer la récolte (brouillon)"
+        onEdit={hMode.edit} onSave={saveDraft}
+        onCancel={() => {
+          if (formDirty && !window.confirm("Annuler les modifications non enregistrées de la récolte ?")) return;
+          if (hMode.mode === "create") { onClose(); return; }
+          setForm(JSON.parse(formBase)); hMode.view();
+        }}
+        onReset={() => { if (formDirty && !window.confirm("Réinitialiser toute la saisie de cette nouvelle récolte ?")) return; setForm(formOf(null, snap)); }} />
+      <ModeFieldset mode={hMode.mode}>
       <section className="pcms-panel">
         <p className="pcms-panel-title">1. Récolte</p>
         <div className="pcms-form-grid">
-          <Field label="Année de la récolte"><input className="pcms-input" inputMode="numeric" value={form.year} onChange={(e) => set("year", onlyDigits(e.target.value).slice(0, 4))} /></Field>
-          <Field label={`Ordre de la récolte${form.number ? ` : ${ordinalFr(Number(form.number))} récolte` : ""}`}><input className="pcms-input" inputMode="numeric" value={form.number} placeholder="1 = première, 2 = deuxième…" onChange={(e) => set("number", onlyDigits(e.target.value).slice(0, 3))} /></Field>
-          <Field label="Nombre total de bocaux récoltés"><input className="pcms-input" inputMode="numeric" value={form.total} onChange={(e) => set("total", onlyDigits(e.target.value))} /></Field>
+          <Field label="Année de la récolte" required><input className="pcms-input" inputMode="numeric" value={form.year} onChange={(e) => set("year", onlyDigits(e.target.value).slice(0, 4))} /></Field>
+          <Field required label={`Ordre de la récolte${form.number ? ` : ${ordinalFr(Number(form.number))} récolte` : ""}`}><input className="pcms-input" inputMode="numeric" value={form.number} placeholder="1 = première, 2 = deuxième…" onChange={(e) => set("number", onlyDigits(e.target.value).slice(0, 3))} /></Field>
+          <Field label="Nombre total de bocaux récoltés" required><input className="pcms-input" inputMode="numeric" value={form.total} onChange={(e) => set("total", onlyDigits(e.target.value))} /></Field>
           <Field label="Date de récolte"><input className="pcms-input" type="date" value={form.date} onChange={(e) => set("date", e.target.value)} /></Field>
           <Field label="Période de récolte"><input className="pcms-input" value={form.period} placeholder="ex. fin décembre" onChange={(e) => set("period", e.target.value)} /></Field>
           <Field label="Poids d'un bocal (g)"><input className="pcms-input" inputMode="decimal" value={form.unitWeightG} onChange={(e) => set("unitWeightG", e.target.value)} /></Field>
@@ -476,10 +501,10 @@ function HarvestEditor({ harvest, snap, dataset, run, reload, setError, setNotic
             <p className="pcms-section-title">Variété {i + 1}{previews[i] ? <span className="gm-pill" style={{ marginLeft: 12, letterSpacing: 0 }}>1er code : {previews[i]}</span> : null}
               {form.varieties.length > 1 && <button type="button" className="pcms-btn pcms-btn-danger gm-mini" style={{ marginLeft: 12 }} onClick={() => { if (!rowHasData(r) || window.confirm(`Retirer la variété ${i + 1}${r.name ? ` « ${r.name} »` : ""} de cette saisie ?`)) setForm((o) => ({ ...o, varieties: o.varieties.filter((_, j) => j !== i) })); }}>Retirer</button>}</p>
             <div className="pcms-form-grid">
-              <Field label="Nom du miel"><input className="pcms-input" list="hf-variety-names" value={r.name} onChange={(e) => setRow(i, { name: e.target.value })} /></Field>
+              <Field label="Nom du miel" required><input className="pcms-input" list="hf-variety-names" value={r.name} onChange={(e) => setRow(i, { name: e.target.value })} /></Field>
               <Field label="Nom scientifique (saisi par le propriétaire)"><input className="pcms-input" style={{ fontStyle: "italic" }} value={r.scientificName} onChange={(e) => setRow(i, { scientificName: e.target.value })} /></Field>
               <Field label="Origine botanique (si connue)"><input className="pcms-input" value={r.botanicalOrigin} onChange={(e) => setRow(i, { botanicalOrigin: e.target.value })} /></Field>
-              <Field label="Nombre de bocaux de cette variété"><input className="pcms-input" inputMode="numeric" value={r.quantity} onChange={(e) => setRow(i, { quantity: onlyDigits(e.target.value) })} /></Field>
+              <Field label="Nombre de bocaux de cette variété" required><input className="pcms-input" inputMode="numeric" value={r.quantity} onChange={(e) => setRow(i, { quantity: onlyDigits(e.target.value) })} /></Field>
               <Field label="Poids par bocal (g, si différent)"><input className="pcms-input" inputMode="decimal" value={r.unitWeightG} placeholder={form.unitWeightG} onChange={(e) => setRow(i, { unitWeightG: e.target.value })} /></Field>
               <Field label="Point GPSGM associé"><select className="pcms-select" value={r.siteId} onChange={(e) => setRow(i, { siteId: e.target.value })}><option value="">— point de la récolte —</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
             </div>
@@ -496,6 +521,7 @@ function HarvestEditor({ harvest, snap, dataset, run, reload, setError, setNotic
         </div>
         {total > 0 && !balanced && <p className="pcms-error">La somme des bocaux des variétés doit être strictement égale au nombre total de bocaux récoltés. Génération des fiches et des codes bloquée ; l&apos;enregistrement en brouillon reste possible.</p>}
       </section>
+      </ModeFieldset>
 
       <section className="pcms-panel">
         <p className="pcms-panel-title">3. Point GPSGM et météo de la récolte</p>

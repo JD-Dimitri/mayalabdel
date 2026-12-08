@@ -11,6 +11,7 @@
 import { useState } from "react";
 import { GpsgmMap, GpsgmPointForm, CONDITIONS, SEASONS } from "./HarvestFlow";
 import { DeleteButton, DeleteAllButton } from "./Deletion";
+import { ModeBar, ModeFieldset, useEditMode } from "./EditMode";
 
 const blank = (v) => (v === null || v === undefined ? "" : String(v));
 const DIRECTIONS = ["N", "NE", "E", "SE", "S", "SO", "O", "NO", "Variable"];
@@ -25,8 +26,9 @@ function ObservationForm({ value, onChange, onSave, onCancel, busy, Field }) {
   return (
     <div className="gm-box">
       <p className="pcms-section-title">{o.id ? "Modifier l'observation météo" : "Nouvelle observation météo"}</p>
+      <ModeFieldset mode={o.id ? "edit" : "create"}>
       <div className="pcms-form-grid">
-        <Field label="Date"><input {...bind("date")} type="date" /></Field>
+        <Field label="Date" required><input {...bind("date")} type="date" required /></Field>
         <Field label="Heure"><input {...bind("time")} type="time" /></Field>
         <Field label="Période"><select className="pcms-select" value={o.period} onChange={(e) => onChange({ ...o, period: e.target.value })}><option value="">—</option>{PERIODS.map((x) => <option key={x}>{x}</option>)}</select></Field>
         <Field label="Conditions"><input {...bind("conditions")} list="tt-conditions" placeholder="ex. Ensoleillé" /></Field>
@@ -44,10 +46,8 @@ function ObservationForm({ value, onChange, onSave, onCancel, busy, Field }) {
       <datalist id="tt-conditions">{CONDITIONS.map((c) => <option key={c} value={c} />)}</datalist>
       <datalist id="tt-seasons">{SEASONS.map((c) => <option key={c} value={c} />)}</datalist>
       <p className="pcms-hint">Les nombres se saisissent librement (virgule ou point) ; ils sont vérifiés à l&apos;enregistrement.</p>
-      <div className="pcms-actions">
-        <button type="button" className="pcms-btn pcms-btn-primary" disabled={busy} onClick={onSave}>{busy ? "Enregistrement…" : "Enregistrer l'observation"}</button>
-        <button type="button" className="pcms-btn" onClick={onCancel}>Annuler</button>
-      </div>
+      </ModeFieldset>
+      <ModeBar mode={o.id ? "edit" : "create"} busy={busy} onSave={onSave} onCancel={onCancel} onReset={() => onChange(emptyObs(o.siteId))} saveLabel="Enregistrer l'observation" />
     </div>
   );
 }
@@ -61,7 +61,8 @@ export default function TerrainTab({ snap, run, ui }) {
   // V5 — instantané de référence du point ouvert : sert à détecter les modifications non enregistrées.
   const [pointBase, setPointBase] = useState("");
   const setPoint = (p) => setPointState(p);
-  const openPoint = (p) => { setPointState(p); setPointBase(p ? JSON.stringify(p) : ""); };
+  const pointMode = useEditMode(!point?.id);
+  const openPoint = (p) => { setPointState(p); setPointBase(p ? JSON.stringify(p) : ""); pointMode.view(); };
   const pointDirty = Boolean(point) && JSON.stringify(point) !== pointBase;
   const closePoint = () => {
     if (pointDirty && !window.confirm("Des modifications du point GPSGM ne sont pas enregistrées. Fermer sans enregistrer ?")) return;
@@ -100,10 +101,17 @@ export default function TerrainTab({ snap, run, ui }) {
         }}
         onSelect={(id) => { const s = sites.find((x) => x.id === id); if (!s) return; if (pointDirty && point?.id !== id && !window.confirm("Des modifications du point ouvert ne sont pas enregistrées. Ouvrir un autre point ?")) return; setObs(null); openPoint(editable(s)); }} />
       {point && (
-        <div className="pcms-actions tt-map-actions">
-          <button type="button" className="pcms-btn pcms-btn-primary" disabled={busy} onClick={savePoint}>{busy ? "Enregistrement…" : "Enregistrer le point GPSGM"}</button>
-          <button type="button" className="pcms-btn" onClick={closePoint}>Fermer</button>
-          {pointDirty && <span className="pcms-hint" role="status" style={{ margin: 0 }}>Modifications non enregistrées</span>}
+        <div className="tt-map-actions">
+          <ModeBar mode={pointMode.mode} busy={busy} dirty={pointDirty} saveLabel="Enregistrer le point GPSGM" editLabel="Modifier le point"
+            onEdit={pointMode.edit} onSave={savePoint}
+            onCancel={() => {
+              if (pointMode.mode === "create") { closePoint(); return; }
+              if (pointDirty && !window.confirm("Annuler les modifications non enregistrées du point ?")) return;
+              setPointState(JSON.parse(pointBase)); pointMode.view();
+            }}
+            onReset={() => { if (pointDirty && !window.confirm("Réinitialiser la saisie du nouveau point (coordonnées conservées) ?")) return; setPointState({ name: "", lat: point.lat, lon: point.lon, altitudeM: "", note: "", geo: { publish: "approx" }, apiary: {} }); }}
+            deleteSlot={point.id ? <DeleteButton kind="site" id={point.id} ctx={{ ...del, done: (m) => { openPoint(null); del.done(m); } }} /> : null}
+            extra={<button type="button" className="pcms-btn" onClick={closePoint}>Fermer</button>} />
         </div>
       )}
 
@@ -130,7 +138,7 @@ export default function TerrainTab({ snap, run, ui }) {
         </table></div>
       ) : <p className="pcms-analysis-empty">Aucun point : cliquez sur la carte ou saisissez des coordonnées.</p>}
 
-      {point && <GpsgmPointForm value={point} onChange={setPoint} ApiarySheet={ApiarySheet} Field={Field} />}
+      {point && <ModeFieldset mode={pointMode.mode}><GpsgmPointForm value={point} onChange={setPoint} ApiarySheet={ApiarySheet} Field={Field} /></ModeFieldset>}
 
       {point?.id && (
         <div className="gm-box">
