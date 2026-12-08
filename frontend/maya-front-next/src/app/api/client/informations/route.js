@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { verifyClientCode, verifyProductCode, resumeClientAccess } from "@/lib/gestion/service.mjs";
+import { verifyClientCode, verifyProductCode, resumeClientAccess, clientSpacePreview, previewCodeSpace } from "@/lib/gestion/service.mjs";
+import { isAdmin } from "@/lib/gestion/http";
 import { CLIENT_COOKIE, makeClientSession, readClientSession } from "@/lib/gestion/clientSession.mjs";
 import { makeDocToken } from "@/lib/eurofinsDocs";
 import { hit, clientIp } from "@/lib/rateLimit";
@@ -21,9 +22,27 @@ function cookieOptions(maxAge) {
   return { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge };
 }
 
+const imageUrl = (x) => ({ alt: x.alt, url: `/api/eurofins/image?f=${encodeURIComponent(x.file)}` });
+function docOut(d) {
+  return {
+    label: d.title,
+    date: d.issuedDate || d.analysisDate,
+    laboratory: d.laboratory,
+    reference: d.reportReference || "",
+    results: Array.isArray(d.results) ? d.results : [],
+    url: `/api/eurofins/pdf?k=${makeDocToken(d.fileName, d.title)}`,
+    downloadUrl: d.allowDownload ? `/api/eurofins/pdf?k=${makeDocToken(d.fileName, "dl")}&dl=1` : null,
+  };
+}
+
 function publicPayload(r) {
   return {
     ok: true,
+    preview: Boolean(r.preview),
+    previewCode: r.previewCode || null,
+    // Fiches de miel envoyées vers l'espace client et associées au code (08/12) :
+    // point GPS publiable uniquement (filtré côté serveur), analyses par fiche.
+    fiches: (r.fiches || []).map((f) => ({ ...f, images: f.images.map(imageUrl), documents: f.documents.map(docOut) })),
     // Section VII : première connexion et date de fin d'accès (6 mois).
     access: r.access ? { firstAccessAt: r.access.firstAccessAt, expiresAt: r.access.expiresAt, validityMonths: r.access.validityMonths } : null,
     // Espace modifié depuis /admin/gestion (accueil, images, informations supplémentaires).
@@ -39,7 +58,7 @@ function publicPayload(r) {
       terroir: p.terroir,
       translations: p.translations,
       color: p.color,
-      images: p.images.map((x) => ({ alt: x.alt, url: `/api/eurofins/image?f=${encodeURIComponent(x.file)}` })),
+      images: p.images.map(imageUrl),
       year: p.year,
       harvestNumber: p.harvestNumber,
       harvestDate: p.harvestDate,
@@ -50,15 +69,7 @@ function publicPayload(r) {
       references: p.references,
       referenceCount: p.referenceCount,
     })),
-    documents: r.documents.map((d) => ({
-      label: d.title,
-      date: d.issuedDate || d.analysisDate,
-      laboratory: d.laboratory,
-      reference: d.reportReference || "",
-      results: Array.isArray(d.results) ? d.results : [],
-      url: `/api/eurofins/pdf?k=${makeDocToken(d.fileName, d.title)}`,
-      downloadUrl: d.allowDownload ? `/api/eurofins/pdf?k=${makeDocToken(d.fileName, "dl")}&dl=1` : null,
-    })),
+    documents: r.documents.map(docOut),
   };
 }
 
@@ -66,6 +77,12 @@ function publicPayload(r) {
 export async function GET(request) {
   const limit = hit(`client-session:${clientIp(request)}`, { limit: 120, windowMs: 10 * 60 * 1000 });
   if (!limit.allowed) return NextResponse.json({ ok: false, reason: "too_many" }, { status: 429, headers: NO_STORE });
+  // Aperçu administrateur (08/12) : toutes les fiches envoyées, sans code.
+  // Refusé à tout visiteur non authentifié comme administrateur.
+  if (new URL(request.url).searchParams.get("apercu") === "1") {
+    if (!(await isAdmin())) return NextResponse.json({ ok: false, reason: "no_session" }, { status: 403, headers: NO_STORE });
+    return NextResponse.json(publicPayload(clientSpacePreview("real")), { headers: NO_STORE });
+  }
   const jar = await cookies();
   const session = readClientSession(jar.get(CLIENT_COOKIE)?.value);
   if (!session) return NextResponse.json({ ok: false, reason: "no_session" }, { headers: NO_STORE });
@@ -100,6 +117,14 @@ export async function POST(request) {
   try { body = await request.json(); } catch { return NextResponse.json({ ok: false, reason: "invalid" }, { status: 400 }); }
   const code = typeof body?.code === "string" ? body.code.trim().slice(0, 64) : "";
   if (!code) return NextResponse.json({ ok: false, reason: "not_found" }, { status: 422 });
+  // Aperçu administrateur d'un code donné : aucune utilisation comptée, aucune session client ouverte.
+  if (body?.apercu === true) {
+    if (!(await isAdmin())) return NextResponse.json({ ok: false, reason: "not_found" }, { status: 403, headers: NO_STORE });
+    const pv = previewCodeSpace("real", code, typeof body?.choice === "string" ? body.choice.slice(0, 64) : null);
+    if (pv.ok && pv.ambiguous) return NextResponse.json({ ok: true, ambiguous: true, choices: pv.choices }, { headers: NO_STORE });
+    if (!pv.ok) return NextResponse.json({ ok: false, reason: "not_found" }, { headers: NO_STORE });
+    return NextResponse.json({ ...publicPayload(pv), clientAccess: pv.clientAccess }, { headers: NO_STORE });
+  }
   // Compatibilité : les anciens codes d'accès MLC-XXXX-XXXX-XXXX restent lus.
   const choice = typeof body?.choice === "string" ? body.choice.slice(0, 64) : null;
   const r = /^MLC[-\s]?[A-Z0-9]{4}[-\s]?[A-Z0-9]{4}/i.test(code) ? await verifyClientCode("real", code) : await verifyProductCode("real", code, choice);

@@ -160,6 +160,146 @@ function climateLine(c, lang) {
   return `${c.annualMeanC} °C${range}${c.annualRainMm !== null && c.annualRainMm !== undefined ? ` · ${c.annualRainMm} mm ${T.rain} / ${T.year}` : ""}`;
 }
 
+// ── Fiches de miel (08/12) et carte Google Maps unique ──
+const FICHE = {
+  fr: { yours: "Votre miel", place: "Lieu de récolte", collection: "Collection", essence: "Essence de miel", boxEssence: "Essence du coffret", origin: "Origine", vintage: "Millésime", botanicalOrigin: "Origine botanique", characteristics: "Caractéristiques", botanical: "Informations botaniques", extra: "Informations complémentaires", jars: "Bocaux de cette variété", jarsTotal: "Bocaux de la récolte", unitWeight: "Poids d’un bocal", relief: "Relief", weather: "Météo de la récolte", season: "Saison", rain: "Précipitations", sunshine: "Ensoleillement", wind: "Vent", particular: "Conditions particulières", slope: "Pente", facing: "Versant", sea: "Distance à la mer", unesco: "Situé dans le bien inscrit au patrimoine mondial de l’UNESCO", analysis: "Analyse Eurofins", map: "Carte", world: "Monde", ocean: "Océan Indien", island: "La Réunion", heritage: "Patrimoine mondial UNESCO", heritageNote: "Le bien « Pitons, cirques et remparts de l’île de la Réunion » est inscrit au patrimoine mondial depuis 2010. Ses limites officielles ne sont pas tracées sur cette carte : consultez la carte officielle de l’UNESCO.", heritageLink: "Carte officielle (UNESCO)", approx: "Position approchée (environ 1 km), pour la protection du rucher.", preview: "Aperçu administrateur — ce que voient les clients (aucune utilisation de code comptée).", previewCode: "Prévisualiser avec un code", previewAll: "Toutes les fiches publiées", noFiche: "Aucune fiche publiée pour le moment.", kinds: { montagneux: "terrain montagneux" } },
+  en: { yours: "Your honey", place: "Harvest site", collection: "Collection", essence: "Honey essence", boxEssence: "Box wood", origin: "Origin", vintage: "Vintage", botanicalOrigin: "Botanical origin", characteristics: "Characteristics", botanical: "Botanical information", extra: "Additional information", jars: "Jars of this variety", jarsTotal: "Jars in the harvest", unitWeight: "Jar weight", relief: "Terrain", weather: "Harvest weather", season: "Season", rain: "Rainfall", sunshine: "Sunshine", wind: "Wind", particular: "Particular conditions", slope: "Slope", facing: "Facing", sea: "Distance to the sea", unesco: "Located within the UNESCO World Heritage property", analysis: "Eurofins analysis", map: "Map", world: "World", ocean: "Indian Ocean", island: "Réunion Island", heritage: "UNESCO World Heritage", heritageNote: "The “Pitons, cirques and remparts of Reunion Island” property has been on the World Heritage List since 2010. Its official boundaries are not drawn on this map: see UNESCO’s official map.", heritageLink: "Official map (UNESCO)", approx: "Approximate position (about 1 km), to protect the apiary.", preview: "Administrator preview — what clients see (no code use counted).", previewCode: "Preview with a code", previewAll: "All published sheets", noFiche: "No sheet published yet.", kinds: { montagneux: "mountainous terrain" } },
+  ar: { yours: "عسلك", place: "مكان الحصاد", collection: "المجموعة", essence: "نوع العسل", boxEssence: "خشب العلبة", origin: "المنشأ", vintage: "سنة الإنتاج", botanicalOrigin: "المنشأ النباتي", characteristics: "الخصائص", botanical: "معلومات نباتية", extra: "معلومات إضافية", jars: "برطمانات هذا الصنف", jarsTotal: "برطمانات الحصاد", unitWeight: "وزن البرطمان", relief: "التضاريس", weather: "طقس الحصاد", season: "الموسم", rain: "الأمطار", sunshine: "الإشعاع الشمسي", wind: "الرياح", particular: "ظروف خاصة", slope: "الانحدار", facing: "اتجاه السفح", sea: "المسافة إلى البحر", unesco: "يقع ضمن الموقع المدرج في قائمة التراث العالمي لليونسكو", analysis: "تحليل يوروفينز", map: "الخريطة", world: "العالم", ocean: "المحيط الهندي", island: "جزيرة لا ريونيون", heritage: "التراث العالمي لليونسكو", heritageNote: "أُدرج موقع «قمم وحلبات وأسوار جزيرة لا ريونيون» في قائمة التراث العالمي منذ عام 2010. حدوده الرسمية غير مرسومة على هذه الخريطة: راجع الخريطة الرسمية لليونسكو.", heritageLink: "الخريطة الرسمية (اليونسكو)", approx: "موقع تقريبي (نحو 1 كم) لحماية المنحل.", preview: "معاينة المسؤول — ما يراه العملاء (دون احتساب أي استخدام للرمز).", previewCode: "معاينة برمز", previewAll: "كل البطاقات المنشورة", noFiche: "لا توجد بطاقة منشورة حاليًا.", kinds: { montagneux: "أرض جبلية" } },
+  zh: { yours: "您的蜂蜜", place: "采收地点", collection: "系列", essence: "蜂蜜品类", boxEssence: "礼盒木材", origin: "产地", vintage: "年份", botanicalOrigin: "植物来源", characteristics: "特点", botanical: "植物学信息", extra: "补充信息", jars: "该品种瓶数", jarsTotal: "本次采收瓶数", unitWeight: "每瓶重量", relief: "地形", weather: "采收时天气", season: "季节", rain: "降水", sunshine: "日照", wind: "风", particular: "特殊情况", slope: "坡度", facing: "坡向", sea: "距海距离", unesco: "位于联合国教科文组织世界遗产范围内", analysis: "Eurofins 检测", map: "地图", world: "世界", ocean: "印度洋", island: "留尼汪岛", heritage: "联合国教科文组织世界遗产", heritageNote: "“留尼汪岛的山峰、冰斗和峭壁”自 2010 年起列入《世界遗产名录》。本地图未绘制其官方边界，请查阅联合国教科文组织官方地图。", heritageLink: "官方地图（UNESCO）", approx: "大致位置（约 1 公里），以保护蜂场。", preview: "管理员预览 — 客户所见内容（不计入代码使用）。", previewCode: "使用代码预览", previewAll: "所有已发布的档案", noFiche: "暂无已发布的档案。", kinds: { montagneux: "山地地形" } },
+  ja: { yours: "お客様の蜂蜜", place: "採蜜地", collection: "コレクション", essence: "蜂蜜の種類", boxEssence: "化粧箱の木材", origin: "産地", vintage: "ヴィンテージ", botanicalOrigin: "植物の由来", characteristics: "特徴", botanical: "植物に関する情報", extra: "補足情報", jars: "この品種の瓶数", jarsTotal: "採蜜全体の瓶数", unitWeight: "1瓶の重量", relief: "地形", weather: "採蜜時の天気", season: "季節", rain: "降水量", sunshine: "日照", wind: "風", particular: "特記事項", slope: "傾斜", facing: "斜面の向き", sea: "海までの距離", unesco: "ユネスコ世界遺産の登録範囲内に位置", analysis: "Eurofins 分析", map: "地図", world: "世界", ocean: "インド洋", island: "レユニオン島", heritage: "ユネスコ世界遺産", heritageNote: "「レユニオン島の尖峰群、圏谷群および岩壁群」は2010年に世界遺産に登録されました。公式の境界はこの地図には描かれていません。ユネスコの公式地図をご覧ください。", heritageLink: "公式地図（UNESCO）", approx: "おおよその位置（約1km）。養蜂場保護のため。", preview: "管理者プレビュー — お客様に表示される内容（コードの利用は記録されません）。", previewCode: "コードでプレビュー", previewAll: "公開中のすべてのシート", noFiche: "公開中のシートはまだありません。", kinds: { montagneux: "山岳地形" } },
+  ko: { yours: "고객님의 꿀", place: "수확지", collection: "컬렉션", essence: "꿀 종류", boxEssence: "상자 목재", origin: "원산지", vintage: "빈티지", botanicalOrigin: "식물 기원", characteristics: "특징", botanical: "식물 정보", extra: "추가 정보", jars: "이 품종의 병 수", jarsTotal: "수확 전체 병 수", unitWeight: "병당 무게", relief: "지형", weather: "수확 당시 날씨", season: "계절", rain: "강수량", sunshine: "일조", wind: "바람", particular: "특이 사항", slope: "경사", facing: "사면 방향", sea: "바다까지 거리", unesco: "유네스코 세계유산 등재 구역 내 위치", analysis: "Eurofins 분석", map: "지도", world: "세계", ocean: "인도양", island: "레위니옹섬", heritage: "유네스코 세계유산", heritageNote: "‘레위니옹섬의 봉우리, 권곡, 절벽’은 2010년 세계유산에 등재되었습니다. 공식 경계는 이 지도에 표시되지 않습니다. 유네스코 공식 지도를 참고하세요.", heritageLink: "공식 지도 (UNESCO)", approx: "대략적인 위치(약 1km), 양봉장 보호를 위함.", preview: "관리자 미리보기 — 고객이 보는 화면 (코드 사용은 집계되지 않음).", previewCode: "코드로 미리보기", previewAll: "게시된 모든 시트", noFiche: "아직 게시된 시트가 없습니다.", kinds: { montagneux: "산악 지형" } },
+};
+const REUNION = { lat: -21.115, lon: 55.536 };
+const HERITAGE_URL = { fr: "https://whc.unesco.org/fr/list/1317/", en: "https://whc.unesco.org/en/list/1317/" };
+const HERITAGE_Q = "Pitons, cirques et remparts de l'île de la Réunion";
+function mapSrc(view, lang) {
+  const hl = `&hl=${lang === "zh" ? "zh-CN" : lang}`;
+  if (view.kind === "point") return `https://maps.google.com/maps?q=${view.lat},${view.lon}&z=${view.precision === "exact" ? 15 : 13}&t=k&output=embed${hl}`;
+  if (view.kind === "heritage") return `https://maps.google.com/maps?q=${encodeURIComponent(HERITAGE_Q)}&z=10&t=p&output=embed${hl}`;
+  const z = view.kind === "world" ? 2 : view.kind === "ocean" ? 4 : 10;
+  return `https://maps.google.com/maps?ll=${REUNION.lat},${REUNION.lon}&z=${z}&t=${view.kind === "island" ? "p" : "m"}&output=embed${hl}`;
+}
+
+/** Carte Google Maps UNIQUE de l'espace client : consultation seule, recentrée par les boutons « Lieu de récolte ». */
+function ClientMap({ view, setView, lang }) {
+  const F = FICHE[lang] || FICHE.fr;
+  return (
+    <section id="ci-map" className="ci-honey ci-map">
+      <p className="ci-title" style={{ textAlign: "start", letterSpacing: ".2em" }}>{F.map}{view.kind === "point" && view.name ? ` — ${view.name}` : ""}</p>
+      <div className="ci-map-nav">
+        {[["world", F.world], ["ocean", F.ocean], ["island", F.island], ["heritage", F.heritage]].map(([k, l]) => <button key={k} type="button" className={`ci-chip${view.kind === k ? " is-on" : ""}`} onClick={() => setView({ kind: k })}>{l}</button>)}
+      </div>
+      <iframe className="ci-map-frame" title={F.map} src={mapSrc(view, lang)} loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
+      {view.kind === "point" && view.precision !== "exact" && <p className="ci-note" style={{ textAlign: "start" }}>{F.approx}</p>}
+      {view.kind === "heritage" && <p className="ci-desc" style={{ marginTop: 8 }}>{F.heritageNote} <a className="ci-link" href={HERITAGE_URL[lang] || HERITAGE_URL.en} target="_blank" rel="noopener noreferrer">{F.heritageLink}</a></p>}
+    </section>
+  );
+}
+
+function Docs({ docs, lang, fmtDate }) {
+  const R = REPORT[lang] || REPORT.fr;
+  const [openDoc, setOpenDoc] = useState(null);
+
+  return docs.map((d, i) => (
+    <div key={i} className="ci-doc-wrap">
+      <div className="ci-doc">
+        <span>
+          {d.label}{d.date ? ` · ${fmtDate(d.date)}` : ""}
+          {(d.laboratory || d.reference) && <span className="ci-doc-meta">{[d.laboratory, d.reference && `${R.ref} ${d.reference}`].filter(Boolean).join(" · ")}</span>}
+        </span>
+        <span className="ci-doc-actions">
+          <button type="button" className="ci-link" aria-expanded={openDoc === i} onClick={() => setOpenDoc(openDoc === i ? null : i)}>{openDoc === i ? R.close : R.view}</button>
+          <a href={d.url} target="_blank" rel="noopener noreferrer">{R.newTab}</a>
+          {d.downloadUrl && <a href={d.downloadUrl}>{R.download}</a>}
+        </span>
+      </div>
+      {openDoc === i && <iframe className="ci-viewer" src={d.url} title={d.label} />}
+      {d.results?.length > 0 && (
+        <div className="ci-scroll">
+          <table className="ci-results">
+            <thead><tr><th>{R.analysis}</th><th>{R.result}</th></tr></thead>
+            <tbody>{d.results.map((r, k) => <tr key={k}><td dir="auto">{r.name}</td><td dir="ltr">{r.sign}{r.value}{r.uncertainty ? ` (± ${r.uncertainty})` : ""}{r.unit ? ` ${r.unit}` : ""}{r.detail ? ` ${r.detail}` : ""}</td></tr>)}</tbody>
+          </table>
+          <p className="ci-note" style={{ textAlign: "start" }}>{R.source}</p>
+        </div>
+      )}
+    </div>
+  ));
+}
+
+function FicheCard({ f, lang, t, fmtDate, onPlace }) {
+  const F = FICHE[lang] || FICHE.fr;
+  const TT = TERRAIN[lang] || TERRAIN.fr;
+  const d = f.details || {};
+  const dt = (k) => d.translations?.[lang]?.[k] || d[k] || "";
+  const w = f.weather || {};
+  const r = f.relief || {};
+  const has = (v) => v !== undefined && v !== null && v !== "";
+  const kind = r.terrainKind ? TT.kinds[r.terrainKind] || F.kinds[r.terrainKind] || r.terrainKind : "";
+  return (
+    <section id={`fiche-${f.id}`} className="ci-honey">
+      {f.images?.length > 0 && (
+        <div className="ci-gallery">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {f.images.map((img, k) => <img key={k} src={img.url} alt={img.alt} loading="lazy" />)}
+        </div>
+      )}
+      {f.own && <p className="ci-badge">{F.yours}</p>}
+      <h2 className="ci-name">{f.color && <span className="ci-dot" style={{ background: f.color }} />}{f.variety}</h2>
+      {f.scientificName && <p className="ci-sci">{f.scientificName}</p>}
+      {(dt("description") || localizedVarietyText(f, "description", lang)) && <p className="ci-desc" dir="auto">{d.description ? dt("description") : localizedVarietyText(f, "description", lang)}</p>}
+      {f.location && <p><button type="button" className="ci-btn ci-place" onClick={() => onPlace(f)}>◉ {F.place}</button></p>}
+      <div className="ci-harvest-head"><span>{t.year} {f.year}</span><span>{f.harvestNumber ? harvestLabel(t, lang, f.harvestNumber) : ""}</span></div>
+      {f.harvestDate && <Row label={t.date}>{fmtDate(f.harvestDate)}</Row>}
+      {has(d.collection) && <Row label={F.collection}>{d.collection}</Row>}
+      {has(d.essence) && <Row label={F.essence}>{d.essence}</Row>}
+      {has(d.boxEssence) && <Row label={F.boxEssence}>{d.boxEssence}</Row>}
+      {has(d.origin) && <Row label={F.origin}>{d.origin}</Row>}
+      <Row label={F.vintage} ltr>{d.vintage || f.year}</Row>
+      {has(f.botanicalOrigin) && <Row label={F.botanicalOrigin}>{f.botanicalOrigin}</Row>}
+      {has(f.jars) && <Row label={F.jars} ltr>{f.jars}</Row>}
+      {has(f.jarsTotal) && <Row label={F.jarsTotal} ltr>{f.jarsTotal}</Row>}
+      {has(f.unitWeightG) && <Row label={F.unitWeight} ltr>{f.unitWeightG} g</Row>}
+      {dt("characteristics") && <Row label={F.characteristics}><span dir="auto">{dt("characteristics")}</span></Row>}
+      {has(d.botanical) && <Row label={F.botanical}><span dir="auto">{d.botanical}</span></Row>}
+      {dt("extra") && <Row label={F.extra}><span dir="auto">{dt("extra")}</span></Row>}
+      {Object.keys(w).length > 0 && (
+        <div className="ci-sub">
+          <p className="ci-sub-title">{F.weather}</p>
+          {has(w.conditions) && <Row label={t.weather}>{translateWeather(w.conditions, lang)}</Row>}
+          {has(w.season) && <Row label={F.season}><span dir="auto">{w.season}</span></Row>}
+          {has(w.temperatureC) && <Row label={t.temperature} ltr>{w.temperatureC} °C</Row>}
+          {has(w.humidityPct) && <Row label={t.humidity} ltr>{w.humidityPct} %</Row>}
+          {has(w.rainMm) && <Row label={F.rain} ltr>{w.rainMm} mm</Row>}
+          {has(w.sunshine) && <Row label={F.sunshine}><span dir="auto">{w.sunshine}</span></Row>}
+          {has(w.wind) && <Row label={F.wind}><span dir="auto">{w.wind}</span></Row>}
+          {has(w.particular) && <Row label={F.particular}><span dir="auto">{w.particular}</span></Row>}
+          {has(w.notes) && <p className="ci-desc" dir="auto">{w.notes}</p>}
+        </div>
+      )}
+      {Object.keys(r).length > 0 && (
+        <div className="ci-sub">
+          <p className="ci-sub-title">{F.relief}</p>
+          {kind && <p className="ci-desc" style={{ margin: "4px 0" }}>{kind}</p>}
+          {has(r.slopePct) && <Row label={F.slope} ltr>{r.slopePct} %</Row>}
+          {has(r.exposure) && <Row label={F.facing}>{TT.dirs[r.exposure] || r.exposure}</Row>}
+          {has(r.seaDistanceKm) && <Row label={F.sea} ltr>{r.seaDistanceKm} km</Row>}
+          {has(r.notes) && <p className="ci-desc" dir="auto">{r.notes}</p>}
+          {r.unesco && <p className="ci-desc" style={{ fontStyle: "italic" }}>{F.unesco}</p>}
+        </div>
+      )}
+      {/* Bocaux et poids déjà affichés plus haut : retirés du bloc production réutilisé. */}
+      <Passport p={{ apiary: f.apiary, production: f.production ? Object.fromEntries(Object.entries(f.production).filter(([k]) => !["jarsTotal", "varietyJars", "unitWeightG"].includes(k))) : null }} lang={lang} />
+      {f.documents?.length > 0 && (
+        <div className="ci-sub">
+          <p className="ci-sub-title">{F.analysis}</p>
+          <Docs docs={f.documents} lang={lang} fmtDate={fmtDate} />
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function ClientInformationsPage() {
   const { currentLang } = useLanguage();
   const lang = T[currentLang] ? currentLang : "fr";
@@ -182,7 +322,26 @@ export default function ClientInformationsPage() {
   const A = ACCESS[lang] || ACCESS.fr;
   const R = REPORT[lang] || REPORT.fr;
   const [openDoc, setOpenDoc] = useState(null);
-
+  const [mapView, setMapView] = useState({ kind: "island" });
+  const [preview, setPreview] = useState(false);
+  const [previewInput, setPreviewInput] = useState("");
+  const F = FICHE[lang] || FICHE.fr;
+  const loadPreview = useCallback(async (code = "", choice = null) => {
+    setStatus("loading");
+    try {
+      const res = code
+        ? await fetch("/api/client/informations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, choice, apercu: true }) })
+        : await fetch("/api/client/informations?apercu=1", { cache: "no-store" });
+      const d = await res.json().catch(() => ({}));
+      if (d.ok && d.ambiguous) { setChoices({ code, list: d.choices || [], preview: true }); setStatus("idle"); return; }
+      if (d.ok) { setData(d); setChoices(null); setStatus("ok"); setPreview(true); return; }
+      setStatus("refused"); setMessage("notFound");
+    } catch { setStatus("refused"); setMessage("error"); }
+  }, []);
+  const place = (f) => {
+    setMapView({ kind: "point", lat: f.location.lat, lon: f.location.lon, precision: f.location.precision, name: f.variety });
+    document.getElementById("ci-map")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   const check = useCallback(async (value, choice = null) => {
     if (!value.trim()) return;
     setStatus("loading"); setMessage(""); setLastCode(value);
@@ -213,6 +372,11 @@ export default function ClientInformationsPage() {
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
       id = setTimeout(() => check(value), 0);
     };
+    // Aperçu administrateur (?apercu=1) : jamais de code ni de session client.
+    if (new URLSearchParams(window.location.search).get("apercu") === "1") {
+      id = setTimeout(() => loadPreview(), 0);
+      return () => clearTimeout(id);
+    }
     fromHash();
     if (!window.location.hash.includes("code=")) {
       // Changement de langue / retour sur la page : reprise par la session
@@ -225,7 +389,7 @@ export default function ClientInformationsPage() {
     }
     window.addEventListener("hashchange", fromHash);
     return () => { window.removeEventListener("hashchange", fromHash); clearTimeout(id); };
-  }, [check]);
+  }, [check, loadPreview]);
 
   const fmtDate = (d) => { try { return new Date(d).toLocaleDateString(LOCALE[lang]); } catch { return d; } };
 
@@ -286,6 +450,16 @@ export default function ClientInformationsPage() {
         .ci-sub-title { color:#d9a35f; letter-spacing:.18em; text-transform:uppercase; font-size:12px; margin:0 0 4px; }
         .ci-row span { min-width:0; overflow-wrap:anywhere; }
         @media (max-width:520px) { .ci-row { flex-direction:column; gap:2px; } .ci-row b { min-width:0; } }
+        .ci-badge { display:inline-block; border:1px solid #d9a35f; color:#f4c77c; border-radius:9999px; padding:2px 12px; font-size:12px; letter-spacing:.14em; text-transform:uppercase; margin:0 0 10px; }
+        .ci-place { margin:6px 0 12px; font-style:normal; letter-spacing:.06em; min-height:44px; }
+        .ci-map, [id^=fiche-] { scroll-margin-top:110px; }
+        .ci-map-nav { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 10px; }
+        .ci-chip { border:1px solid rgba(217,163,95,.45); background:transparent; color:#d9a35f; border-radius:9999px; padding:6px 14px; font-family:inherit; font-size:14px; cursor:pointer; min-height:40px; }
+        .ci-chip.is-on { background:rgba(217,163,95,.18); color:#f4c77c; border-color:#d9a35f; }
+        .ci-map-frame { width:100%; height:min(60vh, 460px); min-height:280px; border:1px solid rgba(217,163,95,.3); display:block; background:#111; }
+        .ci-preview { border:1px dashed rgba(217,163,95,.6); padding:12px 14px; margin:0 0 22px; text-align:center; color:rgba(245,240,232,.8); }
+        .ci-preview-form { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; align-items:center; margin-top:8px; }
+        .ci-preview-form .ci-input { max-width:220px; }
         .ci-note { text-align:center; font-size:13px; color:rgba(245,240,232,.45); margin-top:18px; }
       `}</style>
       <div className="ci-wrap">
@@ -307,7 +481,7 @@ export default function ClientInformationsPage() {
               <div className="ci-choices">
                 <p className="ci-intro" style={{ margin: "22px 0 10px" }}>{t.ambiguous}</p>
                 {choices.list.map((c) => (
-                  <button key={c.choice} type="button" className="ci-btn" disabled={status === "loading"} onClick={() => check(choices.code, c.choice)}>
+                  <button key={c.choice} type="button" className="ci-btn" disabled={status === "loading"} onClick={() => (choices.preview ? loadPreview(choices.code, c.choice) : check(choices.code, c.choice))}>
                     {c.variety} · {t.year} {c.year} · {c.harvestNumber ? harvestLabel(t, lang, c.harvestNumber) : ""}
                   </button>
                 ))}
@@ -318,6 +492,16 @@ export default function ClientInformationsPage() {
         )}
 
         {admin && <NextLink className="ci-admin-edit" href="/admin/gestion?onglet=espace">Modifier l&apos;espace (administration)</NextLink>}
+        {preview && (
+          <div className="ci-preview">
+            <p>{F.preview}{data?.previewCode ? ` · ${data.previewCode}` : ""}</p>
+            <form className="ci-preview-form" onSubmit={(e) => { e.preventDefault(); if (previewInput.trim()) loadPreview(previewInput.trim()); }}>
+              <input className="ci-input" dir="ltr" value={previewInput} placeholder="001-049/312" onChange={(e) => setPreviewInput(e.target.value)} aria-label={F.previewCode} />
+              <button type="submit" className="ci-btn">{F.previewCode}</button>
+              <button type="button" className="ci-btn" onClick={() => { setPreviewInput(""); loadPreview(); }}>{F.previewAll}</button>
+            </form>
+          </div>
+        )}
         {status === "ok" && data && (
           <>
             {data.space && (tr(data.space.welcome) || data.space.images?.length > 0 || data.space.blocks?.length > 0) && (
@@ -337,7 +521,10 @@ export default function ClientInformationsPage() {
                 ))}
               </section>
             )}
-            {honeys.map((h, i) => (
+            {data.fiches?.length > 0 && data.fiches.map((f) => <FicheCard key={f.id} f={f} lang={lang} t={t} fmtDate={fmtDate} onPlace={place} />)}
+            {preview && !data.fiches?.length && <p className="ci-desc" style={{ textAlign: "center" }}>{F.noFiche}</p>}
+            {(data.fiches?.length > 0 || preview) && <ClientMap view={mapView} setView={setMapView} lang={lang} />}
+            {!data.fiches?.length && honeys.map((h, i) => (
               <section key={i} className="ci-honey">
                 {h.images?.length > 0 && (
                   <div className="ci-gallery">
@@ -367,7 +554,7 @@ export default function ClientInformationsPage() {
                 ))}
               </section>
             ))}
-            <section className="ci-honey">
+            {!data.fiches?.length && !preview && <section className="ci-honey">
               <p className="ci-title" style={{ textAlign: "start", letterSpacing: ".2em" }}>{t.analyses}</p>
               {data.documents.length === 0 && <p className="ci-desc">{t.noDoc}</p>}
               {data.documents.map((d, i) => (
@@ -400,7 +587,7 @@ export default function ClientInformationsPage() {
                   )}
                 </div>
               ))}
-            </section>
+            </section>}
             {data.access?.expiresAt && (
               <section className="ci-honey ci-access">
                 <p className="ci-title" style={{ textAlign: "start", letterSpacing: ".2em" }}>{A.title}</p>
@@ -410,7 +597,7 @@ export default function ClientInformationsPage() {
                 {data.documents.length > 0 && <p className="ci-desc" style={{ marginTop: 10, fontStyle: "italic" }}>{A.download}</p>}
               </section>
             )}
-            <p style={{ textAlign: "center" }}><button type="button" className="ci-btn" onClick={() => { fetch("/api/client/informations", { method: "DELETE" }).catch(() => {}); setData(null); setChoices(null); setStatus("idle"); }}>{t.other}</button></p>
+            {!preview && <p style={{ textAlign: "center" }}><button type="button" className="ci-btn" onClick={() => { fetch("/api/client/informations", { method: "DELETE" }).catch(() => {}); setData(null); setChoices(null); setStatus("idle"); }}>{t.other}</button></p>}
           </>
         )}
       </div>

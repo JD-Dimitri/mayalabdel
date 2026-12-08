@@ -156,7 +156,9 @@ export default function ClientSpaceAdmin({ snap, dataset, run, openMail }) {
       <div className="gm-weather-row">
         <span className="gm-pill" style={{ color: st.color, borderColor: st.color }}>{st.label}{sp.status === "envoye" && sp.sentAt ? ` le ${new Date(sp.sentAt).toLocaleString("fr-FR")}` : ""}{sp.status === "a-envoyer" && sp.updatedAt ? ` (modifié le ${new Date(sp.updatedAt).toLocaleString("fr-FR")})` : ""}</span>
         <a className="pcms-btn" href="/client/informations-gestion" target="_blank" rel="noopener noreferrer">Voir l&apos;espace client</a>
+        {/* Référentiel V2 §21 : l'espace client est modifiable depuis Gestion par l'administrateur. */}
         <button type="button" className="pcms-btn" onClick={editing ? () => setEditing(false) : startEdit}>{editing ? "Fermer sans enregistrer" : "Modifier l'espace"}</button>
+        <a className="pcms-btn" href="/client/informations-gestion?apercu=1" target="_blank" rel="noopener noreferrer">Aperçu administrateur (fiches publiées)</a>
         <button type="button" className="pcms-btn pcms-btn-primary" onClick={() => { setPicking(true); setMsg(null); }}>{sp.status === "a-envoyer" ? "Envoyer au(x) client(s) — à envoyer" : "Envoyer au(x) client(s)"}</button>
       </div>
       {msg && <p className={msg.ok ? "pcms-notice" : "pcms-error"}>{msg.text}</p>}

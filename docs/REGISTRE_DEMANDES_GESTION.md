@@ -1,5 +1,7 @@
 # Registre des demandes — module /gestion et espace client
 
+> 08/12/2026 : le réajustement global (référentiel V2 : récolte → variétés → carte GPSGM → fiches → codes → espace client) est suivi dans [REGISTRE_REAJUSTEMENT_GESTION_V2.md](REGISTRE_REAJUSTEMENT_GESTION_V2.md). / The V2 readjustment is tracked in that file.
+
 **Version française** · [English version below](#english-version)
 
 Mise à jour : 06/12/2026 — branche `gestion-recoltes-codes-2026-12-04`.

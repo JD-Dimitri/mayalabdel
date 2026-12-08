@@ -10,6 +10,7 @@ import { serif, pcmsStyleSheet } from "@/cms/components/ProductForm/formStyles";
 import ProduitsGestion from "./ProduitsGestion";
 import PointCapture, { reliefText, climateText } from "./PointCapture";
 import ClientSpaceAdmin from "./ClientSpaceAdmin";
+import HarvestFlow, { harvestFlowCss } from "./HarvestFlow";
 import { suggestColor, autoVarietyCode, normalizeName } from "@/lib/gestion/varietyColors.mjs";
 import { CLIENT_LANGS, TRANSLATED_LANGS, emailText } from "@/lib/gestion/i18n.mjs";
 import FlagLanguagePicker from "@/components/ui/FlagLanguagePicker";
@@ -21,17 +22,20 @@ import { parseReportText } from "@/lib/gestion/eurofinsExtract.mjs";
 const officialCode = (start, end, total) => { const w = Math.max(3, String(Math.max(total || 0, end || 0)).length); const pad = (n) => String(Math.max(0, n || 0)).padStart(w, "0"); return `${pad(start)}-${pad(end)}/${pad(total)}`; };
 
 const TABS = [
-  // Ordre de travail (06/12) : 1 données terrestres du jour, 2 description de la
-  // récolte (lien automatique avec la météo de l'année), 3 variétés, 4 analyses.
-  ["dashboard", "Tableau de bord"],
-  ["terrain", "1. Données terrestres"],
-  ["recoltes", "2. Descriptions des récoltes"],
-  ["varietes", "3. Variétés de miels"],
-  ["analyses", "4. Analyses Eurofins"],
+  // Référentiel V2 (08/12/2026) : on entre directement dans le tableau des
+  // récoltes ; tout le parcours (récolte, variétés, carte GPSGM, fiches, codes,
+  // envoi vers l'espace client) s'y déroule en sections numérotées.
+  // L'ancien onglet « 1. Données terrestres » (météo et relief automatiques) est
+  // retiré du parcours : météo et relief sont saisis à la main (composant
+  // WeatherCapture conservé, non affiché). L'assistant « Description des
+  // récoltes » est remplacé par le parcours ; sa vue des codes reste en « Codes ».
+  ["recoltes", "Récoltes"],
   ["espace", "Espace client"],
-  // Espace prêt pour la première vraie récolte (06/12) : l'ancien onglet « Produits »
-  // (codes fiche, remplacés par le code produit) et l'« Espace démo » sont masqués.
-  // Pour les réafficher : remettre ["produits", "Produits"] ici / SHOW_DEMO = true.
+  ["codes", "Codes"],
+  ["analyses", "Analyses Eurofins"],
+  ["varietes", "Variétés"],
+  ["dashboard", "Tableau de bord"],
+  // Masqués depuis le 06/12 : ["produits", "Produits"] / SHOW_DEMO = true.
   ["historique", "Historique"],
   ["parametres", "Paramètres"],
 ];
@@ -39,6 +43,7 @@ const TABS = [
 const SHOW_DEMO = false;
 
 const css = `
+  .gm-back { position:fixed; top:14px; left:14px; z-index:250; border:1px solid rgba(217,163,95,.6); background:rgba(0,0,0,.85); color:#f4c77c; font-size:14px; letter-spacing:.06em; padding:6px 12px; cursor:pointer; min-height:36px; }
   .gm-tabs { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin:0 auto 28px; max-width:1040px; }
   .gm-tab { border:1px solid rgba(217,163,95,.35); background:transparent; color:rgba(244,199,124,.75); padding:8px 14px; font-size:15px; cursor:pointer; }
   .gm-tab[aria-selected=true] { background:#d9a35f; color:#0a0a0a; }
@@ -1133,10 +1138,11 @@ function TerrestrialData({ snap }) {
 export default function GestionModule() {
   // « ?onglet=espace » ouvre directement un onglet (lien « Modifier l'espace » de l'espace client).
   const [tab, setTab] = useState(() => {
-    if (typeof window === "undefined") return "terrain";
+    if (typeof window === "undefined") return "recoltes";
     const t = new URLSearchParams(window.location.search).get("onglet");
-    return TABS.some(([id]) => id === t) ? t : "terrain";
+    return TABS.some(([id]) => id === t) ? t : "recoltes";
   });
+  const [editing, setEditing] = useState(null);
   const [spaceMail, setSpaceMail] = useState(null);
   const [dataset, setDataset] = useState("real");
   const [snap, setSnap] = useState(null);
@@ -1223,11 +1229,15 @@ export default function GestionModule() {
 
   return (
     <div className="pcms-container">
-      <style>{pcmsStyleSheet + css}</style>
+      <style>{pcmsStyleSheet + css + harvestFlowCss}</style>
+      {/* Bouton Retour fixe (captures de référence) : ferme la récolte ouverte, sinon retour à l'administration. */}
+      <button type="button" className="gm-back" style={serif} onClick={() => { if (tab === "recoltes" && editing !== null) { setEditing(null); window.scrollTo({ top: 0 }); } else window.location.assign("/admin"); }}>← Retour</button>
+      {!(tab === "recoltes" && editing !== null) && (
       <div className="gm-tabs" role="tablist" style={serif}>
-        {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className="gm-tab" onClick={() => setTab(id)}>{label}</button>)}
+        {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className="gm-tab" onClick={() => { setTab(id); setEditing(null); }}>{label}</button>)}
       </div>
-      {tab !== "produits" && (
+      )}
+      {tab !== "produits" && tab !== "recoltes" && (
         <div className="pcms-actions" style={{ justifyContent: "center", marginBottom: 20 }}>
           {SHOW_DEMO && <button type="button" className={`pcms-btn ${dataset === "real" ? "pcms-btn-primary" : ""}`} onClick={() => setDataset("real")}>Données réelles</button>}
           {SHOW_DEMO && <button type="button" className={`pcms-btn ${dataset === "demo" ? "pcms-btn-primary" : ""}`} onClick={() => setDataset("demo")}>Espace démo</button>}
@@ -1264,10 +1274,14 @@ export default function GestionModule() {
         </section>
       )}
 
-      {tab === "terrain" && <WeatherCapture snap={snap} dataset={dataset} run={run} onChanged={reload} />}
       {tab === "recoltes" && (
+        <div style={serif}>
+          <HarvestFlow snap={snap} dataset={dataset} run={run} reload={reload} setError={setError} setNotice={setNotice} editing={editing} setEditing={setEditing}
+            ui={{ Field, ApiarySheet, VarietyImages, ReportResults, HarvestGenerator, onCodes: setCodesFor, onView: setViewFor }} />
+        </div>
+      )}
+      {tab === "codes" && (
         <>
-          <HarvestWizard snap={snap} run={run} />
           <section className="pcms-panel" style={serif}>
             <p className="pcms-panel-title">Récapitulatif par année</p>
             <div className="gm-scroll"><table className="gm-table gm-yearsum" style={{ maxWidth: 820 }}>

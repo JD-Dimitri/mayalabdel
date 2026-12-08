@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { validateFicheCode } from "@/cms/services/accessCodeService";
 import { verifyClientCode, verifyProductCode } from "@/lib/gestion/service.mjs";
 import { makeDocToken } from "@/lib/eurofinsDocs";
+import { CLIENT_COOKIE, makeClientSession } from "@/lib/gestion/clientSession.mjs";
 import { hit, clientIp } from "@/lib/rateLimit";
 
 function sanitizeCode(value) {
@@ -42,9 +43,13 @@ export async function POST(request) {
   if (client.reason === "already_used" || client.reason === "expired") return NextResponse.json({ ok: false, reason: client.reason }, { status: 200 });
   if (client.ok && client.ambiguous) return NextResponse.json({ ok: true, kind: "choice", choices: client.choices });
   if (client.ok) {
-    return NextResponse.json({
+    // 08/12 — Accès Eurofins = espace client complet : le code vérifié ouvre
+    // LA MÊME session signée que /client/informations-gestion (cookie HttpOnly,
+    // commun à toutes les langues) ; la page redirige vers l'espace client.
+    const res = NextResponse.json({
       ok: true,
       kind: "client",
+      redirect: "/client/informations-gestion",
       products: client.products.map((p) => ({ ...p, images: p.images.map((x) => ({ alt: x.alt, url: `/api/eurofins/image?f=${encodeURIComponent(x.file)}` })) })),
       documents: client.documents.map((d) => ({
         label: d.title,
@@ -53,7 +58,12 @@ export async function POST(request) {
         url: `/api/eurofins/pdf?k=${makeDocToken(d.fileName, d.title)}`,
         downloadUrl: d.allowDownload ? `/api/eurofins/pdf?k=${makeDocToken(d.fileName, "dl")}&dl=1` : null,
       })),
-    });
+    }, { headers: { "Cache-Control": "no-store" } });
+    if (client.access?.id) {
+      const sess = makeClientSession({ kind: client.access.kind, id: client.access.id }, client.access.expiresAt);
+      res.cookies.set(CLIENT_COOKIE, sess.value, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: sess.maxAge });
+    }
+    return res;
   }
 
   const result = await validateFicheCode(code);

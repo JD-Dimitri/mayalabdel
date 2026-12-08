@@ -87,6 +87,11 @@ export default function AccesAnalysesEurofinsPage() {
       }
       setChoices(null);
       if (data.kind === "client") {
+        // Accès Eurofins = espace client complet (même session, sans ressaisie du code).
+        if (data.redirect) {
+          window.location.assign(`${currentLang && currentLang !== "fr" ? `/${currentLang}` : ""}${data.redirect}`);
+          return;
+        }
         setClient({ products: data.products || [], documents: data.documents || [] });
         setStatus("client");
         return;

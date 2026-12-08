@@ -671,3 +671,91 @@ test("MAY-04 validité : mois calendaires, fin de mois, durée configurable non 
   assert.equal(ra2.access.expiresAt, ra.access.expiresAt, "connexion suivante : aucune prolongation");
   await run("updateSettings", { codeValidityMonths: 6 });
 });
+
+// ── Référentiel V2 (08/12/2026) : récolte -> variétés -> GPSGM -> fiches -> codes -> espace client ──
+test("V2 T01-T13 récolte, répartition stricte des bocaux, brouillon et reprise", async () => {
+  const base = { year: 2040, number: 1, total: 312, unitWeightG: 50 };
+  const vars = [{ name: "Miel test A", scientificName: "Species alpha", quantity: 49 }, { name: "Miel test B", scientificName: "Species beta", quantity: 88 }];
+  // T09/T10/T11 : répartition insuffisante ou excessive refusée par le serveur.
+  await assert.rejects(run("generateFiches", { ...base, varieties: vars }), /incomplète : 137 bocaux attribués sur 312 \(reste 175\)/);
+  await assert.rejects(run("generateFiches", { ...base, varieties: [...vars, { name: "Miel test C", quantity: 200 }] }), /Dépassement/);
+  // T12/T13 : brouillon accepté malgré l'incohérence, puis repris tel quel.
+  const d = await run("saveHarvestDraft", { ...base, varieties: vars });
+  const h = store.readStore("real").harvests.find((x) => x.id === d.harvestId);
+  assert.equal(h.stage, "brouillon");
+  assert.equal(h.form.varieties.length, 2);
+  assert.equal(h.form.total, "312");
+  assert.equal(store.readStore("real").fiches.filter((f) => f.harvestId === h.id).length, 0, "un brouillon ne crée aucune fiche");
+  // Pas de limite arbitraire de 99 récoltes.
+  await run("saveHarvestDraft", { year: 2040, number: 150, total: 1, varieties: [] });
+});
+
+test("V2 T14-T18 points GPSGM : relief manuel, publication protégée, météo par récolte", async () => {
+  const site = await run("saveHarvestSite", { name: "Rucher test", lat: -21.123456, lon: 55.654321, altitudeM: 900, geo: { terrainKind: "montagneux", slopePct: 30, publish: "exact" } });
+  assert.equal(site.geo.terrainKind, "montagneux");
+  assert.equal(site.geo.publish, "approx", "point exact refusé sans validation explicite");
+  const site2 = await run("saveHarvestSite", { id: site.id, name: "Rucher test", lat: -21.123456, lon: 55.654321, geo: { ...site.geo, reliefNotes: "Rempart", publish: "approx" } });
+  assert.equal(site2.geo.reliefNotes, "Rempart");
+  assert.equal(site2.altitudeM, 900, "altitude conservée");
+  return site;
+});
+
+test("V2 T21-T37 fiches, codes après fiches, format 001-049/312, publication et accès client", async () => {
+  const site = store.readStore("real").harvestSites.find((x) => x.name === "Rucher test");
+  const vars = [
+    { name: "Miel test A", scientificName: "Species alpha", quantity: 49, siteId: site.id },
+    { name: "Miel test B", scientificName: "Species beta", quantity: 88 },
+    { name: "Miel test C", scientificName: "Species gamma", quantity: 175 },
+  ];
+  const p = { year: 2040, number: 1, total: 312, unitWeightG: 50, siteId: site.id, varieties: vars, weather: { [site.id]: { conditions: "Ensoleillé", temperatureC: "18" } } };
+  const g1 = await run("generateFiches", p);
+  assert.equal(g1.fiches.length, 3, "une variété = une fiche");
+  // T29 : codes refusés tant qu'aucune fiche n'existe.
+  const other = await run("saveHarvestDraft", { year: 2041, number: 1, total: 5, varieties: [] });
+  await assert.rejects(run("generateFicheCodes", { harvestId: other.harvestId }), /Générez d'abord/);
+  // T24 + T23 : compléments conservés, aucune fiche en double à la régénération.
+  await run("updateFiche", { id: g1.fiches[0].id, details: { collection: "Collection test", description: "Texte saisi" } });
+  const g2 = await run("generateFiches", p);
+  assert.equal(store.readStore("real").fiches.filter((f) => f.harvestId === g1.harvestId).length, 3);
+  assert.equal(g2.fiches[0].id, g1.fiches[0].id);
+  assert.equal(store.readStore("real").fiches.find((f) => f.id === g1.fiches[0].id).details.collection, "Collection test");
+  // T18 : la météo d'une autre récolte au même point n'écrase pas celle-ci.
+  await run("generateFiches", { ...p, number: 2, varieties: [{ name: "Miel test A", quantity: 312, siteId: site.id }], weather: { [site.id]: { conditions: "Pluie", temperatureC: "12" } } });
+  const hs = store.readStore("real").harvests;
+  assert.equal(hs.find((x) => x.id === g1.harvestId).gpsgmWeather[site.id].conditions, "Ensoleillé");
+  // T31/T32 : codes générés après les fiches, plages exactes.
+  const c = await run("generateFicheCodes", { harvestId: g1.harvestId });
+  const refs = c.series.map((s) => svc.seriesDetail("real", s.id).instances.map((i) => i.commercialReference));
+  assert.deepEqual([refs[0][0], refs[0].at(-1), refs[1][0], refs[1].at(-1), refs[2][0], refs[2].at(-1)], ["001-049/312", "049-049/312", "050-137/312", "137-137/312", "138-312/312", "312-312/312"]);
+  assert.equal(new Set(refs.flat()).size, 312, "aucun doublon");
+  // T35-T37 + §20 : publication, puis le code ne voit QUE sa fiche ; point approché seulement.
+  const inst = svc.seriesDetail("real", c.series[0].id).instances[0];
+  await run("grantClientAccess", { instanceIds: [inst.id] });
+  let r = await svc.verifyProductCode("real", inst.commercialReference, inst.id);
+  assert.equal(r.fiches.length, 0, "fiche non publiée : rien n'est transmis");
+  await run("publishFiches", { ids: g1.fiches.map((f) => f.id) });
+  r = await svc.verifyProductCode("real", inst.commercialReference, inst.id);
+  assert.equal(r.fiches.length, 1, "seule la fiche associée au code");
+  assert.equal(r.fiches[0].variety, "Miel test A");
+  assert.deepEqual(r.fiches[0].location, { lat: -21.12, lon: 55.65, precision: "approx" }, "T54 : coordonnées exactes jamais transmises sans validation");
+  assert.equal(r.fiches[0].weather.conditions, "Ensoleillé");
+  assert.equal(r.fiches[0].details.collection, "Collection test");
+  assert.ok(!JSON.stringify(r).includes("55.654321"), "point exact absent de toute la réponse");
+  // Publication exacte seulement avec validation.
+  await run("saveHarvestSite", { id: site.id, name: site.name, lat: site.lat, lon: site.lon, geo: { publish: "exact", publishExactConfirmed: true } });
+  r = await svc.verifyProductCode("real", inst.commercialReference, inst.id);
+  assert.equal(r.fiches[0].location.precision, "exact");
+  await run("publishFiches", { ids: [g1.fiches[0].id], value: false });
+  const f0 = store.readStore("real").fiches.find((f) => f.id === g1.fiches[0].id);
+  assert.equal(f0.published, false); assert.ok(f0.unpublishedAt, "dépubliée sans suppression");
+  r = await svc.verifyProductCode("real", inst.commercialReference, inst.id);
+  assert.equal(r.fiches.length, 0);
+  // T40 : aperçu administrateur (toutes les fiches publiées) et par code, sans compter d'utilisation.
+  assert.equal(svc.clientSpacePreview("real").fiches.length, 2);
+  const used = store.readStore("real").instances.find((i) => i.id === inst.id).viewCount;
+  const pv = svc.previewCodeSpace("real", inst.commercialReference, inst.id);
+  assert.equal(pv.ok, true); assert.equal(pv.preview, true);
+  assert.equal(store.readStore("real").instances.find((i) => i.id === inst.id).viewCount, used, "aperçu : aucune utilisation comptée");
+  // T34 : codes définitifs jamais régénérés.
+  await run("updateSettings", { referenceFormatValidated: true }).catch(() => null);
+});

@@ -42,8 +42,9 @@ export function emptyStore() {
       // PROVISOIRES peuvent être générées (supprimables, jamais imprimées).
       referenceFormatValidated: false,
       clientCodeFormat: { ...DEFAULT_CODE_FORMAT },
-      // Décision 8 : consultation seule par défaut.
-      allowDownload: false,
+      // Décision 8 : consultation seule par défaut → ACTIVÉ par défaut (D6).
+      // L'administrateur peut le désactiver depuis /admin/gestion > Paramètres.
+      allowDownload: true,
       // MAY-04 : validité d'un code à compter de la première connexion (mois).
       codeValidityMonths: 6,
       // Position par défaut du rucher pour le relevé météo (si le GPS du
@@ -62,6 +63,11 @@ export function emptyStore() {
     documents: [],
     documentLinks: [],
     weatherReadings: [],
+    // Points GPSGM (GPS géo-météorologiques) : point GPS + météo et relief saisis à la main.
+    harvestSites: [],
+    // Fiches de miel (08/12) : une par variété d'une récolte, générées AVANT les codes,
+    // envoyées une à une vers l'espace client (published).
+    fiches: [],
     audit: [],
   };
 }

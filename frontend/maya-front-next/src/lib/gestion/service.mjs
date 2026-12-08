@@ -23,7 +23,7 @@ import { durationMinutes, productionStats, harvestTotal, varietyTotal } from "./
 import { validateTemplate, formatReference, findCollisions } from "./referenceFormat.mjs";
 import { suggestColor, colorByKey, autoVarietyCode, normalizeName, COLORS } from "./varietyColors.mjs";
 import { analysePoint, checkPoint } from "./terrain.mjs";
-import { cleanApiary, publicApiary } from "./apiary.mjs";
+import { cleanApiary, publicApiary, RELIEFS } from "./apiary.mjs";
 import { cleanResults } from "./eurofinsExtract.mjs";
 import { generateClientCode, hashClientCode, codeHint, sameHash, sanitizeFormat, normalizeClientCode } from "./clientCodes.mjs";
 
@@ -247,6 +247,7 @@ export function snapshot(dataset) {
     colorPalette: COLORS,
     weatherReadings: (store.weatherReadings || []).slice(0, 200),
     harvestSites: store.harvestSites || [],
+    fiches: store.fiches || [],
     clientSpace: spaceOf(store),
     harvestStats,
   };
@@ -440,6 +441,8 @@ function saveHarvestSite(store, actor, p) {
   if (p.terrain && typeof p.terrain === "object") fields.terrain = cleanTerrain(p.terrain);
   // Fiche rucher (MAY-07/08/09) : conservée telle quelle si elle n'est pas renvoyée.
   if (p.apiary && typeof p.apiary === "object") fields.apiary = cleanApiary(p.apiary);
+  // Point GPSGM (08/12) : météo et relief saisis à la main par le propriétaire.
+  if (p.geo && typeof p.geo === "object") fields.geo = cleanGeo(p.geo);
   if (site) {
     if (!fields.terrain && site.terrain && (site.lat !== fields.lat || site.lon !== fields.lon)) site.terrain = null;
     if (fields.altitudeM === null && site.altitudeM !== null && site.lat === fields.lat && site.lon === fields.lon) fields.altitudeM = site.altitudeM;
@@ -447,6 +450,61 @@ function saveHarvestSite(store, actor, p) {
   } else { site = { id: randomUUID(), ...fields, createdAt: now() }; store.harvestSites.push(site); }
   audit(store, actor, p.id ? "lieu.modification" : "lieu.creation", name);
   return site;
+}
+// ── Point GPSGM (GPS géo-météorologique, 08/12) ─────────────────────────
+// Caractéristiques PERMANENTES du point (relief saisi à la main, mer, UNESCO,
+// publication) ; la géographie, l'environnement et l'accès restent dans la
+// fiche rucher (apiary). La MÉTÉO n'est pas ici : elle est propre à chaque
+// récolte (harvest.gpsgmWeather[siteId]) pour ne jamais écraser une récolte passée.
+const EXPOSURES = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
+export const TERRAIN_KINDS = ["plat", "vallonne", "montagneux", "pentu", "escarpe"];
+export const PUBLISH_MODES = ["approx", "exact", "none"];
+function cleanGeo(g = {}) {
+  const mode = PUBLISH_MODES.includes(g.publish) ? g.publish : "approx";
+  return {
+    terrainKind: TERRAIN_KINDS.includes(g.terrainKind) ? g.terrainKind : "",
+    slopePct: numOrNull(g.slopePct, { min: 0, max: 500 }),
+    exposure: EXPOSURES.includes(g.exposure) ? g.exposure : "",
+    seaDistanceKm: numOrNull(g.seaDistanceKm, { min: 0, max: 100 }),
+    reliefNotes: str(g.reliefNotes, 1500),
+    unesco: Boolean(g.unesco),
+    // Point montré au client : approché (~1 km) par défaut ; exact seulement
+    // après validation explicite ; aucun point si « none ».
+    publish: mode === "exact" && g.publishExactConfirmed !== true ? "approx" : mode,
+    publishExactConfirmed: mode === "exact" && g.publishExactConfirmed === true,
+  };
+}
+const WEATHER_KEYS = ["conditions", "season", "sunshine", "wind", "particular", "notes"];
+function cleanHarvestWeather(w = {}) {
+  const out = Object.fromEntries(WEATHER_KEYS.map((k) => [k, str(w[k], k === "notes" || k === "particular" ? 1500 : 160)]));
+  out.temperatureC = numOrNull(w.temperatureC, { min: -30, max: 60 });
+  out.humidityPct = numOrNull(w.humidityPct, { min: 0, max: 100 });
+  out.rainMm = numOrNull(w.rainMm, { min: 0, max: 10000 });
+  return out;
+}
+const dropEmpty = (o) => { for (const k of Object.keys(o)) if (o[k] === null || o[k] === undefined || o[k] === "" || o[k] === false || (Array.isArray(o[k]) && !o[k].length)) delete o[k]; return o; };
+/** Point publiable : jamais le point exact sans validation explicite (appliqué côté serveur). */
+function publicPoint(site) {
+  if (!site || !Number.isFinite(site.lat) || !Number.isFinite(site.lon)) return null;
+  const mode = site.geo?.publish || "approx";
+  if (mode === "none") return null;
+  if (mode === "exact" && site.geo?.publishExactConfirmed) return { lat: site.lat, lon: site.lon, precision: "exact" };
+  return { lat: Math.round(site.lat * 100) / 100, lon: Math.round(site.lon * 100) / 100, precision: "approx" };
+}
+/** Relief permanent saisi à la main, tel que montré au client. */
+function publicRelief(site) {
+  const g = site?.geo; if (!g) return null;
+  const out = dropEmpty({ terrainKind: g.terrainKind, slopePct: g.slopePct, exposure: g.exposure, seaDistanceKm: g.seaDistanceKm, notes: g.reliefNotes, unesco: g.unesco });
+  return Object.keys(out).length ? out : null;
+}
+function saveHarvestWeather(store, actor, p) {
+  const h = need(find(store.harvests, p.harvestId), "Récolte");
+  const siteId = siteIdOf(store, p.siteId);
+  if (!siteId) throw new GestionError("Point GPSGM requis.");
+  h.gpsgmWeather = { ...(h.gpsgmWeather || {}), [siteId]: { ...cleanHarvestWeather(p.weather || {}), updatedAt: now() } };
+  h.updatedAt = now();
+  audit(store, actor, "gpsgm.meteo", `R${h.number}`, find(store.harvestSites, siteId)?.name || "");
+  return h.gpsgmWeather[siteId];
 }
 const numKeys = (o, keys) => Object.fromEntries(keys.map((k) => [k, Number.isFinite(Number(o?.[k])) && o?.[k] !== null && o?.[k] !== "" ? Number(o[k]) : null]));
 /** Analyse du terrain réduite aux champs attendus (relief 1 km, climat 12 mois). */
@@ -509,8 +567,8 @@ const elevationParam = (alt) => (alt !== null && alt !== undefined ? `&elevation
 
 function createHarvest(store, actor, p) {
   const y = need(find(store.years, p.yearId), "Année");
-  const number = intOrNull(p.number, { min: 1, max: 99 });
-  if (number === null) throw new GestionError("Numéro de récolte requis (1 à 99).");
+  const number = intOrNull(p.number, { min: 1, max: 999 });
+  if (number === null) throw new GestionError("Numéro de récolte requis (1 à 999).");
   if (store.harvests.some((h) => h.yearId === y.id && h.number === number)) {
     throw new GestionError(`La récolte n°${number} existe déjà pour ${y.year}.`, 409);
   }
@@ -522,7 +580,7 @@ function createHarvest(store, actor, p) {
 function updateHarvest(store, actor, p) {
   const h = need(find(store.harvests, p.id), "Récolte");
   if (p.number !== undefined) {
-    const number = intOrNull(p.number, { min: 1, max: 99 });
+    const number = intOrNull(p.number, { min: 1, max: 999 });
     if (number !== h.number) {
       if (store.series.some((s) => s.harvestId === h.id && s.status !== "provisoire")) {
         throw new GestionError("Des références définitives utilisent ce numéro : il ne peut plus être modifié.", 409);
@@ -1247,22 +1305,84 @@ function clientPayload(store, scopeType, scopeId) {
     grouped.push({ key, ...prod, references: prod.reference ? [prod.reference] : [] });
   }
   const docs = documentsForScope(store, scopeType, scopeId);
+  const harvestIds = new Set(paths.map((x) => x.harvestId).filter(Boolean));
+  const own = new Set(paths.map((x) => `${x.harvestId}|${x.varietyId}`));
   return {
     ok: true,
-    space: publicSpace(store, new Set(paths.map((x) => x.harvestId).filter(Boolean))),
+    space: publicSpace(store, harvestIds),
+    // Fiches envoyées vers l'espace client pour la récolte du client (la sienne en premier).
+    fiches: publicFiches(store, harvestIds, own),
     products: grouped.map(({ key, reference, ...rest }) => ({
       ...rest,
       referenceCount: rest.references.length,
       references: rest.references.slice(0, 3),
     })),
-    documents: docs.map((d) => ({
-      id: d.id, title: d.title, docType: d.docType, analysisDate: d.analysisDate,
-      laboratory: d.laboratory, version: d.version, fileName: d.fileName,
-      reportReference: d.analysisRef || "", issuedDate: d.issuedDate || "",
-      results: d.resultsValidated ? d.results || [] : [],
-      allowDownload: Boolean(store.settings.allowDownload && d.allowDownload),
-    })),
+    documents: docs.map((d) => docView(store, d)),
   };
+}
+function docView(store, d) {
+  return {
+    id: d.id, title: d.title, docType: d.docType, analysisDate: d.analysisDate,
+    laboratory: d.laboratory, version: d.version, fileName: d.fileName,
+    reportReference: d.analysisRef || "", issuedDate: d.issuedDate || "",
+    results: d.resultsValidated ? d.results || [] : [],
+    allowDownload: Boolean(store.settings.allowDownload && d.allowDownload),
+  };
+}
+const lineOfFiche = (store, f) => find(store.lines, f.lineId) || store.lines.find((l) => l.harvestId === f.harvestId && l.varietyId === f.varietyId) || null;
+/** Fiche d'un miel telle que montrée au client (texte, images, provenance, point publiable, analyse). */
+function ficheView(store, f, own = false) {
+  const h = find(store.harvests, f.harvestId);
+  const y = h && find(store.years, h.yearId);
+  const v = find(store.varieties, f.varietyId);
+  const l = lineOfFiche(store, f);
+  const site = (f.siteId && (store.harvestSites || []).find((x) => x.id === f.siteId)) || siteOf(store, h);
+  const w = site && h?.gpsgmWeather?.[site.id];
+  const d = f.details || {};
+  return {
+    id: f.id, own,
+    variety: v?.name || "", scientificName: v?.scientificName || "",
+    botanicalOrigin: v?.botanicalOrigin || "",
+    description: d.description || v?.description || "", terroir: v?.terroir || "",
+    translations: v ? cleanTranslations(v.translations) : {},
+    details: dropEmpty({ collection: d.collection, essence: d.essence, boxEssence: d.boxEssence, origin: d.origin, vintage: d.vintage, characteristics: d.characteristics, botanical: d.botanical, extra: d.extra, translations: d.translations && Object.keys(d.translations).length ? d.translations : null }),
+    color: v?.color || "",
+    images: v ? (v.images || []).map((x) => ({ file: x.file, alt: x.alt || v.name })) : [],
+    year: y?.year || null, harvestNumber: h?.number || null, harvestDate: h?.date || "", period: h?.period || "",
+    jars: l?.quantity ?? null, unitWeightG: l?.unitWeightG ?? null,
+    jarsTotal: h ? harvestTotal(linesOf(store, h.id)) || null : null,
+    production: h ? harvestProduction(store, h, v, null) : null,
+    apiary: site ? publicApiary(site) : null,
+    relief: publicRelief(site),
+    weather: w ? dropEmpty({ ...w, updatedAt: null }) : null,
+    location: publicPoint(site),
+    documents: l ? documentsForScope(store, "line", l.id).map((doc) => docView(store, doc)) : [],
+  };
+}
+/** Fiches envoyées vers l'espace client ET associées au code (jamais celles d'autres coffrets). */
+function publicFiches(store, harvestIds, own = null) {
+  return (store.fiches || [])
+    .filter((f) => f.published && harvestIds.has(f.harvestId) && (!own || own.has(`${f.harvestId}|${f.varietyId}`)))
+    .map((f) => ficheView(store, f, Boolean(own)));
+}
+/** Aperçu administrateur de l'espace client : toutes les fiches envoyées, sans code. */
+export function clientSpacePreview(dataset) {
+  const store = readStore(dataset);
+  const harvestIds = new Set((store.fiches || []).filter((f) => f.published).map((f) => f.harvestId));
+  return { ok: true, preview: true, access: null, space: publicSpace(store, harvestIds), fiches: publicFiches(store, harvestIds), products: [], documents: [] };
+}
+/** Aperçu administrateur : ce que voit le détenteur d'un code, sans compter d'utilisation ni exiger l'accès ouvert. */
+export function previewCodeSpace(dataset, input, choice = null) {
+  const n = normalizeProductCode(input);
+  if (n.length < 5) return { ok: false };
+  const store = readStore(dataset);
+  let list = store.instances.filter((i) => i.status !== "annule" && normalizeProductCode(i.commercialReference) === n);
+  if (choice) list = list.filter((i) => i.id === choice);
+  if (!list.length) return { ok: false };
+  if (list.length > 1) {
+    return { ok: true, ambiguous: true, choices: list.map((i) => { const s = find(store.series, i.seriesId); const h = s && find(store.harvests, s.harvestId); const y = h && find(store.years, h.yearId); return { choice: i.id, year: y?.year || null, harvestNumber: h?.number || null, variety: find(store.varieties, s?.varietyId)?.name || "" }; }) };
+  }
+  return { ...clientPayload(store, "instance", list[0].id), preview: true, previewCode: list[0].commercialReference, clientAccess: Boolean(list[0].clientAccess) };
 }
 
 /**
@@ -1858,6 +1978,172 @@ function createHarvestWithCodes(store, actor, p) {
   return { ...res, harvestId: h.id, year: yearN, number, total, createdVarieties: created };
 }
 
+// ── Fiches de miel (08/12) ────────────────────────────────────────────────
+// Ordre de travail : récolte (année, ordre, bocaux) + miels (noms, noms
+// scientifiques, bocaux par variété, point GPSGM) -> GÉNÉRER LES FICHES (une
+// par miel, sans code) -> GÉNÉRER LES CODES (le bouton s'allume après les
+// fiches ; même procédé de codes qu'avant) -> envoi des fiches choisies vers
+// l'espace client.
+const fichesOf = (store) => { if (!Array.isArray(store.fiches)) store.fiches = []; return store.fiches; };
+// Formulaire de récolte enregistré tel quel (brouillon et reprise de la saisie).
+function cleanForm(p = {}) {
+  const t = (v, m = 160) => str(v, m);
+  const rows = (Array.isArray(p.varieties) ? p.varieties : []).slice(0, 60).map((r) => ({
+    name: t(r?.name, 120), scientificName: t(r?.scientificName), botanicalOrigin: t(r?.botanicalOrigin, 300),
+    quantity: t(r?.quantity, 8), unitWeightG: t(r?.unitWeightG, 10), siteId: t(r?.siteId, 40), info: t(r?.info, 1500),
+  }));
+  const weather = {};
+  for (const [k, w] of Object.entries(p.weather && typeof p.weather === "object" ? p.weather : {}).slice(0, 30)) {
+    if (/^[0-9a-f-]{36}$/.test(k)) weather[k] = Object.fromEntries([...WEATHER_KEYS, "temperatureC", "humidityPct", "rainMm"].map((x) => [x, t(w?.[x], x === "notes" || x === "particular" ? 1500 : 160)]));
+  }
+  return {
+    year: t(p.year, 4), number: t(p.number, 4), total: t(p.total, 8), date: t(p.date, 10), period: t(p.period, 120),
+    unitWeightG: t(p.unitWeightG, 10), rawHoneyKg: t(p.rawHoneyKg, 12), hivesVisited: t(p.hivesVisited, 8), hivesProductive: t(p.hivesProductive, 8),
+    observations: t(p.observations, 3000), siteId: t(p.siteId, 40), varieties: rows, weather,
+  };
+}
+function harvestOfForm(store, actor, p) {
+  const yearN = intOrNull(p.year, { min: 2000, max: 2100 });
+  if (yearN === null) throw new GestionError("Année de la récolte requise.");
+  const number = intOrNull(p.number, { min: 1, max: 999 });
+  if (number === null) throw new GestionError("Ordre de la récolte requis (1re, 2e, 3e…).");
+  const y = ensureYear(store, actor, yearN);
+  const h = store.harvests.find((x) => x.yearId === y.id && x.number === number) || createHarvest(store, actor, { yearId: y.id, number });
+  return { h, yearN, number };
+}
+/** Enregistre la saisie en brouillon (aucun contrôle de répartition) pour la reprendre plus tard. */
+function saveHarvestDraft(store, actor, p) {
+  const { h, yearN, number } = harvestOfForm(store, actor, p);
+  h.form = cleanForm(p);
+  h.draftSavedAt = now();
+  if (!h.stage) h.stage = "brouillon";
+  h.updatedAt = now();
+  audit(store, actor, "recolte.brouillon", `${yearN} R${number}`);
+  return { harvestId: h.id, stage: h.stage };
+}
+function generateFiches(store, actor, p) {
+  const total = intOrNull(p.total, { min: 1, max: 100000 });
+  if (total === null) throw new GestionError("Nombre total de bocaux récoltés requis.");
+  const unitWeightG = numOrNull(p.unitWeightG ?? 50, { min: 0, max: 100000 }) ?? 50;
+  const defaultSite = siteIdOf(store, p.siteId || null);
+  const list = Array.isArray(p.varieties) ? p.varieties : [];
+  if (!list.length) throw new GestionError("Ajoutez au moins une variété de miel.");
+  if (list.length > 60) throw new GestionError("60 variétés au maximum par récolte.");
+  const seen = new Set();
+  const rows = list.map((r, i) => {
+    const name = str(r.name, 120);
+    if (!name) throw new GestionError(`Variété ${i + 1} : nom du miel requis.`);
+    const key = normalizeName(name);
+    if (seen.has(key)) throw new GestionError(`Le miel « ${name} » est saisi deux fois.`);
+    seen.add(key);
+    const quantity = intOrNull(r.quantity, { min: 1, max: 100000 });
+    if (quantity === null) throw new GestionError(`Miel « ${name} » : nombre de bocaux requis.`);
+    return {
+      name, key, quantity, scientificName: str(r.scientificName, 160), botanicalOrigin: str(r.botanicalOrigin, 300),
+      unitWeightG: numOrNull(r.unitWeightG, { min: 0, max: 100000 }) ?? unitWeightG,
+      siteId: siteIdOf(store, r.siteId || null) || defaultSite, info: str(r.info, 1500),
+    };
+  });
+  const sum = rows.reduce((n, r) => n + r.quantity, 0);
+  if (sum !== total) throw new GestionError(sum < total ? `Répartition incomplète : ${sum} bocaux attribués sur ${total} (reste ${total - sum}).` : `Dépassement : ${sum} bocaux attribués pour ${total} récoltés (${sum - total} de trop).`);
+  const { h, yearN, number } = harvestOfForm(store, actor, p);
+  if (store.series.some((s) => s.harvestId === h.id && ["definitive", "cloturee"].includes(s.status))) {
+    throw new GestionError(`La ${number === 1 ? "1re" : `${number}e`} récolte ${yearN} a déjà des codes définitifs : ses fiches ne peuvent plus être régénérées (les codes gravés ne changent jamais).`, 409);
+  }
+  Object.assign(h, harvestFields({ date: p.date ?? h.date, period: p.period ?? h.period, observations: p.observations ?? h.observations, production: { rawHoneyKg: p.rawHoneyKg ?? "", hivesVisited: p.hivesVisited ?? "", hivesProductive: p.hivesProductive ?? "" } }, h));
+  if (defaultSite) h.siteId = defaultSite;
+  // Météo saisie à la main pour CETTE récolte, point par point.
+  for (const [sid, w] of Object.entries(p.weather && typeof p.weather === "object" ? p.weather : {})) {
+    if ((store.harvestSites || []).some((x) => x.id === sid)) h.gpsgmWeather = { ...(h.gpsgmWeather || {}), [sid]: { ...cleanHarvestWeather(w), updatedAt: now() } };
+  }
+  // Les quantités changent : les codes provisoires de cette récolte sont retirés (à régénérer).
+  for (const s of store.series.filter((x) => x.harvestId === h.id && x.status === "provisoire")) deleteProvisionalSeries(store, actor, { id: s.id });
+  const created = [];
+  const items = rows.map((r) => {
+    let v = store.varieties.find((x) => normalizeName(x.name) === r.key || x.code === r.name.toUpperCase());
+    if (!v) {
+      v = createVariety(store, actor, { name: r.name, scientificName: r.scientificName, botanicalOrigin: r.botanicalOrigin });
+      created.push({ code: v.code, name: v.name, colorCode: v.colorCode });
+    } else {
+      if (v.status === "archived") v.status = "active";
+      // Nom scientifique saisi ou validé par le propriétaire : jamais inventé.
+      if (r.scientificName && r.scientificName !== v.scientificName) v.scientificName = r.scientificName;
+      if (r.botanicalOrigin && r.botanicalOrigin !== v.botanicalOrigin) v.botanicalOrigin = r.botanicalOrigin;
+    }
+    return { ...r, varietyId: v.id };
+  });
+  const keep = new Set(items.map((it) => it.varietyId));
+  store.lines = store.lines.filter((l) => l.harvestId !== h.id || keep.has(l.varietyId) || store.series.some((s) => s.lineId === l.id));
+  store.fiches = fichesOf(store).filter((f) => f.harvestId !== h.id || keep.has(f.varietyId));
+  const out = items.map((it) => {
+    const existing = store.lines.find((l) => l.harvestId === h.id && l.varietyId === it.varietyId);
+    const l = upsertLine(store, actor, { id: existing?.id, harvestId: h.id, varietyId: it.varietyId, productType: existing?.productType, quantity: it.quantity, unitWeightG: it.unitWeightG });
+    // Une variété d'une récolte = une fiche ; régénérer ne crée pas de doublon
+    // et ne touche jamais aux compléments déjà saisis (details).
+    let f = store.fiches.find((x) => x.harvestId === h.id && x.varietyId === it.varietyId);
+    if (f) Object.assign(f, { lineId: l.id, siteId: it.siteId, generatedAt: now(), updatedAt: now() });
+    else { f = { id: randomUUID(), harvestId: h.id, varietyId: it.varietyId, lineId: l.id, siteId: it.siteId, details: {}, published: false, publishedAt: null, generatedAt: now(), updatedAt: now() }; store.fiches.push(f); }
+    f.details = f.details || {};
+    if (it.info && !f.details.extra) f.details.extra = it.info;
+    return f;
+  });
+  h.form = cleanForm(p);
+  h.stage = store.series.some((s) => s.harvestId === h.id && s.status !== "remplacee") ? "codes" : "fiches";
+  h.fichesGeneratedAt = now();
+  h.updatedAt = now();
+  audit(store, actor, "fiches.generation", `${yearN} R${number}`, `${out.length} fiche(s), ${total} bocaux`);
+  return { harvestId: h.id, year: yearN, number, total, fiches: out, createdVarieties: created };
+}
+/** « Générer les codes » : uniquement après les fiches ; même procédé de codes qu'avant (001-049/312). */
+function generateFicheCodes(store, actor, p) {
+  const h = need(find(store.harvests, p.harvestId), "Récolte");
+  if (!fichesOf(store).some((f) => f.harvestId === h.id)) throw new GestionError("Générez d'abord la ou les fiches de cette récolte.", 409);
+  const items = linesOf(store, h.id).map((l) => ({ varietyId: l.varietyId, quantity: l.quantity, unitWeightG: l.unitWeightG, productType: l.productType }));
+  const res = generateHarvest(store, actor, { harvestId: h.id, items });
+  h.codesGeneratedAt = now();
+  h.stage = "codes";
+  return res;
+}
+/** Envoie (ou retire) des fiches vers l'espace client. */
+function publishFiches(store, actor, p) {
+  const ids = Array.isArray(p.ids) ? p.ids.slice(0, 500) : [];
+  if (!ids.length) throw new GestionError("Aucune fiche sélectionnée.");
+  const value = p.value !== false;
+  const done = ids.map((id) => {
+    const f = need(fichesOf(store).find((x) => x.id === id), "Fiche");
+    f.published = value; if (value) { f.publishedAt = now(); f.unpublishedAt = null; } else if (f.publishedAt) { f.unpublishedAt = now(); } f.updatedAt = now();
+    return f;
+  });
+  if (value) markSpaceToSend(spaceOf(store, true));
+  audit(store, actor, value ? "fiches.envoi-espace-client" : "fiches.retrait-espace-client", `${done.length} fiche(s)`);
+  return { count: done.length, value };
+}
+/** Complète une fiche (identification, présentation) ou change son point GPSGM. */
+const FICHE_TEXT = { collection: 160, essence: 160, boxEssence: 160, origin: 300, vintage: 20, description: 4000, characteristics: 3000, botanical: 2000, extra: 3000 };
+const FICHE_TR = ["description", "characteristics", "extra"];
+function updateFiche(store, actor, p) {
+  const f = need(fichesOf(store).find((x) => x.id === p.id), "Fiche");
+  if (p.siteId !== undefined) f.siteId = siteIdOf(store, p.siteId || null);
+  if (p.details && typeof p.details === "object") {
+    const d = { ...(f.details || {}) };
+    for (const [k, max] of Object.entries(FICHE_TEXT)) if (p.details[k] !== undefined) d[k] = str(p.details[k], max);
+    if (p.details.translations && typeof p.details.translations === "object") {
+      d.translations = Object.fromEntries(["en", "ar", "zh", "ja", "ko"].map((l) => [l, Object.fromEntries(FICHE_TR.map((k) => [k, str(p.details.translations?.[l]?.[k], FICHE_TEXT[k])]).filter(([, v]) => v))]).filter(([, o]) => Object.keys(o).length));
+    }
+    f.details = d;
+  }
+  if (p.scientificName !== undefined || p.botanicalOrigin !== undefined) {
+    const v = need(find(store.varieties, f.varietyId), "Variété");
+    if (p.scientificName !== undefined) v.scientificName = str(p.scientificName, 160);
+    if (p.botanicalOrigin !== undefined) v.botanicalOrigin = str(p.botanicalOrigin, 300);
+    v.updatedAt = now();
+  }
+  f.updatedAt = now();
+  if (f.published) markSpaceToSend(spaceOf(store, true));
+  audit(store, actor, "fiche.modification", find(store.varieties, f.varietyId)?.name || f.id);
+  return f;
+}
+
 // ── Aiguillage des actions ────────────────────────────────────────────────
 const ACTIONS = {
   createYear, updateYear,
@@ -1868,6 +2154,7 @@ const ACTIONS = {
   generateSeries: (store, actor, p) => generateSeries(store, actor, { ...p, count: undefined, replaces: undefined }),
   deleteProvisionalSeries, closeSeries, reissueSeries, setInstanceStatus, linkSeriesProduct,
   generateHarvest, createHarvestWithCodes,
+  saveHarvestDraft, generateFiches, generateFicheCodes, publishFiches, updateFiche, saveHarvestWeather,
   updateInstance, deleteInstances, mailPrepare, mailFinalize, removeVarietyImage, grantClientAccess, reactivateCodes, saveHarvestSite, deleteHarvestSite, attachWeather, deleteWeatherReading,
   saveClientSpace, removeSpaceImage, markClientSpaceSent,
   issueCodes, resetSeriesCodes, deleteSeriesCodes, revokeCode,
