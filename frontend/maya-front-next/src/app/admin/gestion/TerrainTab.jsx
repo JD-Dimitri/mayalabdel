@@ -57,7 +57,16 @@ export default function TerrainTab({ snap, run, ui }) {
   const sites = snap.harvestSites || [];
   const observations = snap.observations || [];
   const readings = snap.weatherReadings || [];
-  const [point, setPoint] = useState(null);
+  const [point, setPointState] = useState(null);
+  // V5 — instantané de référence du point ouvert : sert à détecter les modifications non enregistrées.
+  const [pointBase, setPointBase] = useState("");
+  const setPoint = (p) => setPointState(p);
+  const openPoint = (p) => { setPointState(p); setPointBase(p ? JSON.stringify(p) : ""); };
+  const pointDirty = Boolean(point) && JSON.stringify(point) !== pointBase;
+  const closePoint = () => {
+    if (pointDirty && !window.confirm("Des modifications du point GPSGM ne sont pas enregistrées. Fermer sans enregistrer ?")) return;
+    openPoint(null); setObs(null);
+  };
   const [obs, setObs] = useState(null);
   const [busy, setBusy] = useState(false);
   const usedBy = (s) => snap.harvests.filter((h) => h.siteId === s.id || h.form?.siteId === s.id || (h.form?.varieties || []).some((r) => r.siteId === s.id)).length;
@@ -68,7 +77,7 @@ export default function TerrainTab({ snap, run, ui }) {
     setBusy(true);
     const r = await run("saveHarvestSite", { ...point, name: point.name || `Point GPSGM ${sites.length + 1}` }, "Point GPSGM enregistré (GPS, données géologiques).");
     setBusy(false);
-    if (r) setPoint(editable(r));
+    if (r) openPoint(editable(r));
   };
   const saveObs = async () => {
     setBusy(true);
@@ -83,12 +92,24 @@ export default function TerrainTab({ snap, run, ui }) {
       <p className="pcms-panel-title">1. Données terrestres — carte GPSGM</p>
       <p className="pcms-hint">GPSGM : point GPS géo-météorologique. Un clic sur la carte = un point ; chaque point réunit ses données GPS, ses données géologiques et ses observations météo. Les coordonnées exactes restent internes.</p>
       <GpsgmMap sites={sites} selectedId={point?.id || null} draft={point}
-        onPick={(pt) => { setObs(null); setPoint((p) => (p && !p.id ? { ...p, ...pt } : { name: "", ...pt, altitudeM: "", note: "", geo: { publish: "approx" }, apiary: {} })); }}
-        onSelect={(id) => { const s = sites.find((x) => x.id === id); if (s) { setObs(null); setPoint(editable(s)); } }} />
+        onPick={(pt) => {
+          if (point && point.id && pointDirty && !window.confirm("Des modifications du point ouvert ne sont pas enregistrées. Créer un nouveau point à cet endroit ?")) return;
+          setObs(null);
+          if (point && !point.id) setPoint({ ...point, ...pt });
+          else { const fresh = { name: "", lat: "", lon: "", altitudeM: "", note: "", geo: { publish: "approx" }, apiary: {} }; setPointBase(JSON.stringify(fresh)); setPointState({ ...fresh, ...pt }); }
+        }}
+        onSelect={(id) => { const s = sites.find((x) => x.id === id); if (!s) return; if (pointDirty && point?.id !== id && !window.confirm("Des modifications du point ouvert ne sont pas enregistrées. Ouvrir un autre point ?")) return; setObs(null); openPoint(editable(s)); }} />
+      {point && (
+        <div className="pcms-actions tt-map-actions">
+          <button type="button" className="pcms-btn pcms-btn-primary" disabled={busy} onClick={savePoint}>{busy ? "Enregistrement…" : "Enregistrer le point GPSGM"}</button>
+          <button type="button" className="pcms-btn" onClick={closePoint}>Fermer</button>
+          {pointDirty && <span className="pcms-hint" role="status" style={{ margin: 0 }}>Modifications non enregistrées</span>}
+        </div>
+      )}
 
       <div className="pcms-actions" style={{ margin: "14px 0 8px", alignItems: "center" }}>
         <p className="pcms-section-title" style={{ margin: 0, flex: "1 1 auto" }}>Points GPSGM ({sites.length})</p>
-        <button type="button" className="pcms-btn gm-mini" onClick={() => { setObs(null); setPoint({ name: "", lat: "", lon: "", altitudeM: "", note: "", geo: { publish: "approx" }, apiary: {} }); }}>+ Saisir un point par ses coordonnées</button>
+        <button type="button" className="pcms-btn gm-mini" onClick={() => { if (pointDirty && !window.confirm("Des modifications du point ouvert ne sont pas enregistrées. Continuer ?")) return; setObs(null); openPoint({ name: "", lat: "", lon: "", altitudeM: "", note: "", geo: { publish: "approx" }, apiary: {} }); }}>+ Saisir un point par ses coordonnées</button>
         {sites.length > 0 && <DeleteAllButton kind="site" ctx={del} />}
       </div>
       {sites.length > 0 ? (
@@ -103,13 +124,13 @@ export default function TerrainTab({ snap, run, ui }) {
               <td data-label="Commune">{[s.apiary?.commune, s.apiary?.place].filter(Boolean).join(" · ") || "—"}</td>
               <td data-label="Observations">{observations.filter((o) => o.siteId === s.id).length}</td>
               <td data-label="Récoltes">{usedBy(s)}</td>
-              <td className="hf-row-actions"><button type="button" className="pcms-btn gm-mini" onClick={() => { setObs(null); setPoint(editable(s)); }}>Consulter / modifier</button><DeleteButton kind="site" id={s.id} ctx={del} /></td>
+              <td className="hf-row-actions"><button type="button" className="pcms-btn gm-mini" onClick={() => { if (pointDirty && point?.id !== s.id && !window.confirm("Des modifications du point ouvert ne sont pas enregistrées. Ouvrir un autre point ?")) return; setObs(null); openPoint(editable(s)); }}>Consulter / modifier</button><DeleteButton kind="site" id={s.id} ctx={del} /></td>
             </tr>
           ))}</tbody>
         </table></div>
       ) : <p className="pcms-analysis-empty">Aucun point : cliquez sur la carte ou saisissez des coordonnées.</p>}
 
-      {point && <GpsgmPointForm value={point} onChange={setPoint} onSave={savePoint} onCancel={() => { setPoint(null); setObs(null); }} busy={busy} ApiarySheet={ApiarySheet} Field={Field} />}
+      {point && <GpsgmPointForm value={point} onChange={setPoint} ApiarySheet={ApiarySheet} Field={Field} />}
 
       {point?.id && (
         <div className="gm-box">

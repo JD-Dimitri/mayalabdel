@@ -71,16 +71,70 @@ export function GpsgmMap({ sites, selectedId, draft, onPick, onSelect }) {
   const c = project(center.lat, center.lon, zoom);
   const toPx = (p) => { const q = project(p.lat, p.lon, zoom); return { x: q.x - c.x + size.w / 2 + off.x, y: q.y - c.y + size.h / 2 + off.y }; };
   const zoomBy = (d) => setZoom((z) => Math.min(MAX_Z, Math.max(MIN_Z, z + d)));
-  const down = (e) => { if (!capture) return; e.currentTarget.setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, moved: false }; };
-  const move = (e) => { const d = drag.current; if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; if (!d.moved && Math.hypot(dx, dy) > 6) d.moved = true; if (d.moved) setOff({ x: dx, y: dy }); };
+  // V5 — interactions de la carte (couche de captage) :
+  //  - molette : écouteur natif NON passif + preventDefault → seule la carte zoome, la page ne défile pas ;
+  //    hors de la carte, le défilement normal reprend (aucun écouteur global) ;
+  //  - un doigt / souris : glisser déplace la carte, toucher ou cliquer place un point ;
+  //  - deux doigts : pincer pour zoomer (touch-action:none sur la couche seulement) ;
+  //  - clavier : flèches = déplacer, + / − = zoomer, Entrée = placer un point au centre.
+  // Les iframes Google et Windy ne sont jamais pilotées de l'intérieur (impossible entre domaines) :
+  // la couche transparente reçoit les gestes et recalcule centre et zoom des deux calques.
+  const pointers = useRef(new Map());
+  const pinch = useRef(null);
+  const layerRef = useRef(null);
+  useEffect(() => {
+    const el = layerRef.current; if (!el || !capture) return undefined;
+    const onWheelNative = (e) => {
+      e.preventDefault();
+      const t = Date.now(); if (t - wheelAt.current < 250) return; wheelAt.current = t;
+      setZoom((z) => Math.min(MAX_Z, Math.max(MIN_Z, z + (e.deltaY < 0 ? 1 : -1))));
+    };
+    el.addEventListener("wheel", onWheelNative, { passive: false });
+    return () => el.removeEventListener("wheel", onWheelNative);
+  }, [capture]);
+  const down = (e) => {
+    if (!capture) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()];
+      pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
+      drag.current = null; setOff({ x: 0, y: 0 });
+      return;
+    }
+    drag.current = { x: e.clientX, y: e.clientY, moved: false };
+  };
+  const move = (e) => {
+    if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch.current && pointers.current.size >= 2) {
+      const [a, b] = [...pointers.current.values()];
+      const ratio = Math.hypot(a.x - b.x, a.y - b.y) / pinch.current.dist;
+      if (ratio > 1.4 || ratio < 0.7) { zoomBy(ratio > 1 ? 1 : -1); pinch.current.dist = Math.hypot(a.x - b.x, a.y - b.y) || 1; }
+      return;
+    }
+    const d = drag.current; if (!d) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (!d.moved && Math.hypot(dx, dy) > 6) d.moved = true;
+    if (d.moved) setOff({ x: dx, y: dy });
+  };
   const up = (e) => {
+    pointers.current.delete(e.pointerId);
+    if (pinch.current) { if (pointers.current.size < 2) pinch.current = null; drag.current = null; return; }
     const d = drag.current; drag.current = null; if (!d) return;
     const rect = box.current.getBoundingClientRect();
     if (d.moved) { setCenter(unproject(c.x - (e.clientX - d.x), c.y - (e.clientY - d.y), zoom)); return; }
     const p = unproject(c.x + e.clientX - rect.left - rect.width / 2, c.y + e.clientY - rect.top - rect.height / 2, zoom);
     onPick({ lat: r6(p.lat), lon: r6(p.lon) });
   };
-  const onWheel = (e) => { if (!capture) return; const t = Date.now(); if (t - wheelAt.current < 300) return; wheelAt.current = t; zoomBy(e.deltaY < 0 ? 1 : -1); };
+  const STEP = 120;
+  const onKey = (e) => {
+    const k = e.key;
+    if (k === "+" || k === "=") { e.preventDefault(); zoomBy(1); return; }
+    if (k === "-" || k === "_") { e.preventDefault(); zoomBy(-1); return; }
+    if (k === "Enter") { e.preventDefault(); onPick({ lat: r6(center.lat), lon: r6(center.lon) }); return; }
+    const mv = { ArrowLeft: [-STEP, 0], ArrowRight: [STEP, 0], ArrowUp: [0, -STEP], ArrowDown: [0, STEP] }[k];
+    if (mv) { e.preventDefault(); setCenter(unproject(c.x + mv[0], c.y + mv[1], zoom)); }
+  };
   // Le repère suit les coordonnées saisies dans la fiche du point (latitude et longitude modifiables).
   const dLat = Number(String(draft?.lat ?? "").replace(",", ".")), dLon = Number(String(draft?.lon ?? "").replace(",", "."));
   const draftOk = draft && String(draft.lat ?? "") !== "" && String(draft.lon ?? "") !== "" && Number.isFinite(dLat) && Number.isFinite(dLon) && Math.abs(dLat) <= 90 && Math.abs(dLon) <= 180;
@@ -89,19 +143,22 @@ export function GpsgmMap({ sites, selectedId, draft, onPick, onSelect }) {
   // de captage. En navigation libre, la carte Google se déplace seule (aucune API de synchronisation
   // gratuite) : le calque Windy est alors masqué pour ne jamais afficher deux vues décalées.
   const windyOn = windy > 0 && zoom <= WINDY_MAX_Z && capture;
+  const windyBlocked = windy > 0 && !windyOn ? (zoom > WINDY_MAX_Z ? `Calque météo indisponible au zoom ${zoom} (maximum ${WINDY_MAX_Z}) : dézoomez pour l'afficher.` : "Calque météo masqué en navigation libre.") : "";
   return (
     <div className="hf-map">
       <div className="hf-map-tools">
         <span className="hf-zoom"><button type="button" className="pcms-btn gm-mini" aria-label="Dézoomer" onClick={() => zoomBy(-1)}>−</button><span>Zoom {zoom}</span><button type="button" className="pcms-btn gm-mini" aria-label="Zoomer" onClick={() => zoomBy(1)}>+</button></span>
         {[["k", "Satellite"], ["p", "Relief"], ["m", "Plan"]].map(([k, l]) => <button key={k} type="button" className={`pcms-btn gm-mini${layer === k ? " is-on" : ""}`} onClick={() => setLayer(k)}>{l}</button>)}
         <button type="button" className="pcms-btn gm-mini" onClick={() => { setCenter(REUNION); setZoom(10); }}>La Réunion</button>
-        <label className="hf-windy">Calque météo (Windy) <input type="range" min={0} max={80} step={10} value={windy} onChange={(e) => setWindy(Number(e.target.value))} /> {windy ? `${windy} %` : "masqué"}</label>
+        <label className="hf-windy">Calque météo (Windy) <input type="range" min={0} max={80} step={10} value={windy} aria-describedby="hf-windy-state" onChange={(e) => setWindy(Number(e.target.value))} /> <span id="hf-windy-state">{!windy ? "masqué" : windyOn ? `${windy} %` : "indisponible"}</span></label>
         <button type="button" className={`pcms-btn gm-mini${capture ? " is-on" : ""}`} onClick={() => { setCapture((v) => !v); if (!capture) setNonce((n) => n + 1); }}>{capture ? "Captage GPS activé" : "Navigation libre"}</button>
       </div>
+      <p className="pcms-hint">{capture ? "Cliquez ou touchez la carte pour placer un point GPSGM ; glisser déplace la carte ; molette, pincement à deux doigts ou − / + pour zoomer (la page ne défile pas tant que le pointeur est sur la carte). Au clavier : flèches, + / −, Entrée. Cliquez un point numéroté pour le consulter." : "Navigation libre : la carte Google réagit seule (molette et clics gérés par Google, la page peut défiler). Réactivez le captage pour placer un point."}</p>
       <div ref={box} className="hf-map-box">
         <iframe key={`g|${googleSrc(center, zoom, layer)}|${nonce}`} title="Carte GPSGM — Google Maps" src={googleSrc(center, zoom, layer)} loading="lazy" referrerPolicy="no-referrer-when-downgrade" style={{ transform: `translate(${off.x}px, ${off.y}px)` }} />
         {windyOn && <iframe key={`w|${windySrc(center, zoom)}|${nonce}`} title="Calque météo Windy" src={windySrc(center, zoom)} loading="lazy" className="hf-windy-layer" style={{ opacity: windy / 100, transform: `translate(${off.x}px, ${off.y}px)` }} />}
-        <div className={`gm-capmap-layer${capture ? " is-on" : ""}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setOff({ x: 0, y: 0 }); }} onWheel={onWheel}>
+        {windyBlocked && <div className="hf-windy-badge" role="status">{windyBlocked}</div>}
+        <div ref={layerRef} className={`gm-capmap-layer${capture ? " is-on" : ""}`} tabIndex={capture ? 0 : -1} role="application" aria-label="Carte GPSGM : flèches pour déplacer, plus et moins pour zoomer, Entrée pour placer un point au centre" onKeyDown={capture ? onKey : undefined} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={(e) => { pointers.current.delete(e.pointerId); pinch.current = null; drag.current = null; setOff({ x: 0, y: 0 }); }}>
           {capture && size.w > 0 && pins.map((p, i) => {
             const q = toPx(p);
             if (q.x < -20 || q.y < -20 || q.x > size.w + 20 || q.y > size.h + 20) return null;
@@ -110,13 +167,12 @@ export function GpsgmMap({ sites, selectedId, draft, onPick, onSelect }) {
           })}
         </div>
       </div>
-      <p className="pcms-hint">{capture ? "Cliquez (ou touchez) la carte pour placer un point GPSGM ; glisser déplace la carte ; molette ou − / + pour zoomer. Cliquez un point numéroté pour consulter ou modifier ses informations." : "Navigation libre : la carte réagit normalement (ses clics ne sont pas captés). Réactivez le captage pour placer un point."}{zoom > WINDY_MAX_Z && windy > 0 ? " Le calque météo Windy n'existe que jusqu'au zoom 11." : ""}{!capture && windy > 0 ? " Calque météo masqué en navigation libre (synchronisation impossible avec la carte Google)." : ""}</p>
     </div>
   );
 }
 
 // ── Fiche d'un point GPSGM : point exact (interne), point publié, relief, fiche rucher ──
-export function GpsgmPointForm({ value, onChange, onSave, onCancel, busy, ApiarySheet, Field }) {
+export function GpsgmPointForm({ value, onChange, ApiarySheet, Field }) {
   const v = value;
   const g = v.geo || {};
   const setG = (k, x) => onChange({ ...v, geo: { ...g, [k]: x } });
@@ -158,10 +214,7 @@ export function GpsgmPointForm({ value, onChange, onSave, onCancel, busy, Apiary
       </div>
       {g.publish === "exact" && <label className="pcms-checkbox-label" style={{ margin: "0 0 10px" }}><input type="checkbox" checked={Boolean(g.publishExactConfirmed)} onChange={(e) => setG("publishExactConfirmed", e.target.checked)} />Je valide la publication du point GPS exact de ce rucher aux clients détenteurs d&apos;un code.</label>}
       <p className="pcms-hint">Le filtrage est fait par le serveur : sans validation, seul le point approché est transmis au navigateur du client. L&apos;adresse, l&apos;accès motorisé et les notes internes ne sont jamais transmis.</p>
-      <div className="pcms-actions">
-        <button type="button" className="pcms-btn pcms-btn-primary" disabled={busy} onClick={onSave}>{busy ? "Enregistrement…" : "Enregistrer le point GPSGM"}</button>
-        <button type="button" className="pcms-btn" onClick={onCancel}>Fermer</button>
-      </div>
+      {/* V5 : « Enregistrer le point GPSGM » et « Fermer » sont rendus directement sous la carte (TerrainTab). */}
     </div>
   );
 }
@@ -392,6 +445,9 @@ function HarvestEditor({ harvest, snap, dataset, run, reload, setError, setNotic
 
   return (
     <>
+      <div className="pcms-actions" style={{ marginBottom: 16 }}>
+        <button type="button" className="pcms-btn" onClick={onClose}>← Retour au tableau des récoltes</button>
+      </div>
       <section className="pcms-panel">
         <p className="pcms-panel-title">1. Récolte</p>
         <div className="pcms-form-grid">
@@ -503,7 +559,7 @@ function HarvestEditor({ harvest, snap, dataset, run, reload, setError, setNotic
 
 // ── Tableau principal des récoltes ──
 export default function HarvestFlow({ snap, dataset, run, reload, setError, setNotice, ui, editing, setEditing }) {
-  // editing : null (tableau) | "new" | id de la récolte ouverte — tenu par GestionModule (bouton Retour fixe).
+  // editing : null (tableau) | "new" | id de la récolte ouverte — tenu par GestionModule.
   const rows = useMemo(() => [...snap.harvests].map((h) => {
     const y = snap.years.find((x) => x.id === h.yearId);
     const ls = snap.lines.filter((l) => l.harvestId === h.id);
@@ -566,6 +622,9 @@ export const harvestFlowCss = `
   .hf-map-box { position:relative; overflow:hidden; height:min(62vh, 520px); min-height:300px; border:1px solid rgba(217,163,95,.35); background:#0b0b0b; }
   .hf-map-box iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
   .hf-windy-layer { pointer-events:none; mix-blend-mode:screen; }
+  .hf-windy-badge { position:absolute; top:8px; left:50%; transform:translateX(-50%); z-index:3; background:rgba(0,0,0,.85); border:1px solid #d9a35f; color:#fff; font-size:13px; padding:5px 10px; pointer-events:none; max-width:92%; text-align:center; }
+  .gm-capmap-layer.is-on { touch-action:none; overscroll-behavior:contain; }
+  .gm-capmap-layer:focus-visible { outline:3px solid #d9a35f; outline-offset:-3px; }
   .hf-pin { position:absolute; transform:translate(-50%,-50%); width:28px; height:28px; border-radius:50%; background:rgba(0,0,0,.8); border:2px solid #d9a35f; color:#f4c77c; font-size:12px; line-height:22px; text-align:center; padding:0; cursor:pointer; }
   .hf-pin.is-active { background:#d9a35f; color:#000; box-shadow:0 0 0 5px rgba(217,163,95,.35); }
   .hf-balance { display:flex; flex-wrap:wrap; gap:10px 26px; align-items:center; padding:14px 16px; border:1px solid rgba(217,163,95,.3); margin:8px 0 12px; color:rgba(255,255,255,.8); }

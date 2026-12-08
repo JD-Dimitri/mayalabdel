@@ -79,7 +79,10 @@ select {
   outline: none;
 }
 
+/* Espace privé (sans en-tête du site) : le bouton défile avec la page au lieu
+   de rester fixe, pour ne jamais recouvrir un titre, un champ ou une carte (V5). */
 .maya-global-back--without-header {
+  position: absolute;
   top: 20px;
 }
 

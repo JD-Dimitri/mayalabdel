@@ -41,7 +41,6 @@ export const LEGACY_TABS = { recoltes: "descriptions", codes: "descriptions", es
 const SHOW_DEMO = false;
 
 const css = `
-  .gm-back { position:fixed; top:14px; left:14px; z-index:250; border:1px solid rgba(217,163,95,.6); background:rgba(0,0,0,.85); color:#f4c77c; font-size:14px; letter-spacing:.06em; padding:6px 12px; cursor:pointer; min-height:36px; }
   .gm-tabs { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin:0 auto 28px; max-width:1040px; }
   .gm-tab { border:1px solid rgba(217,163,95,.35); background:transparent; color:rgba(244,199,124,.75); padding:8px 14px; font-size:15px; cursor:pointer; }
   .gm-tab[aria-selected=true], .gm-tab[aria-current=page] { background:#d9a35f; color:#0a0a0a; }
@@ -1281,8 +1280,8 @@ export default function GestionModule() {
   return (
     <div className="pcms-container gm-root">
       <style>{pcmsStyleSheet + css + harvestFlowCss + deletionCss}</style>
-      {/* Bouton Retour fixe (captures de référence) : ferme la récolte ouverte, sinon retour à l'administration. */}
-      <button type="button" className="gm-back" style={serif} onClick={() => { if (tab === "descriptions" && editing !== null) { setEditing(null); window.scrollTo({ top: 0 }); } else window.location.assign("/admin"); }}>← Retour</button>
+      {/* V5 : un seul bouton Retour fixe, celui du layout /admin (BackButton). La récolte ouverte
+          se ferme par « ← Retour au tableau des récoltes », en haut et en bas de l'éditeur. */}
       {!(tab === "descriptions" && editing !== null) && (
       <div className="gm-tabs" role="tablist" style={serif}>
         {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className="gm-tab" onClick={() => { setTab(id); setEditing(null); }}>{label}</button>)}
