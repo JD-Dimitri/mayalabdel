@@ -12,7 +12,7 @@ import PointCapture, { reliefText, climateText } from "./PointCapture";
 import ClientSpaceAdmin from "./ClientSpaceAdmin";
 import HarvestFlow, { harvestFlowCss, ficheState, docsOfFiche } from "./HarvestFlow";
 import TerrainTab from "./TerrainTab";
-import { DeleteButton, DeleteAllButton, deletionCss } from "./Deletion";
+import { DeleteButton, DeleteAllButton, DeleteSelectionButton, SelectionBar, RowCheck, useSelection, deletionCss } from "./Deletion";
 import { editModeCss, ModeBar, ModeFieldset } from "./EditMode";
 import { suggestColor, autoVarietyCode, normalizeName } from "@/lib/gestion/varietyColors.mjs";
 import { CLIENT_LANGS, TRANSLATED_LANGS, emailText } from "@/lib/gestion/i18n.mjs";
@@ -589,13 +589,9 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
   const allChecked = selectable.length > 0 && selectable.every((i) => sel.has(i.id));
   const toggle = (id) => setSel((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const selected = live.filter((i) => sel.has(i.id));
-  const remove = async (ids) => {
-    const list = live.filter((i) => ids.includes(i.id)).map((i) => i.commercialReference);
-    if (!list.length) return;
-    if (!window.confirm(`Supprimer ${list.length > 3 ? `${list.length} codes` : list.join(", ")} ? Le produit passe à « supprimé » (historique conservé, numérotation inchangée) et son accès client est coupé.`)) return;
-    const r = await act("deleteInstances", { ids }, "Supprimé.");
-    if (r) setSel(new Set());
-  };
+  // V5 §13-14 : suppressions contrôlées par le serveur (codes remis, ouverts ou attribués protégés).
+  const delCtx = { dataset, done: async (m) => { setError(""); setNotice(m); setSel(new Set()); await load(); onChanged(); }, fail: (m) => { setNotice(""); setError(m); } };
+  const seriesCtx = { dataset, done: async (m) => { onChanged(); onClose(); window.alert(m); }, fail: (m) => setError(m) };
 
   return (
     <div className="pcms-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -613,7 +609,10 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
             <input className="pcms-input" style={{ maxWidth: 220 }} placeholder="Rechercher un code, un client…" value={query} onChange={(e) => setQuery(e.target.value)} />
             <span className="pcms-hint">{selected.length} sélectionné(s)</span>
             <button type="button" className="pcms-btn gm-mini" disabled={!selected.length} onClick={() => setMailFor(selected)}>Envoyer la sélection par e-mail</button>
-            <button type="button" className="pcms-btn gm-mini" disabled={!selected.length} onClick={() => remove(selected.map((i) => i.id))}>Supprimer la sélection</button>
+            <button type="button" className="pcms-btn gm-mini" disabled={!selected.length} onClick={() => setSel(new Set())}>Désélectionner</button>
+            <DeleteSelectionButton kind="instance" ids={selected.map((i) => i.id)} ctx={delCtx} />
+            <DeleteAllButton kind="instance" seriesId={s.id} ctx={delCtx} label="Tout supprimer (codes de ce miel)" />
+            <DeleteButton kind="series" id={s.id} ctx={seriesCtx} label="Supprimer la série" />
             <button type="button" className="pcms-btn gm-mini" disabled={!selected.length} onClick={async () => { const r = await act("grantClientAccess", { instanceIds: selected.map((i) => i.id) }); if (r) setAccess(r.codes); }}>Donner accès client à la sélection</button>
             <button type="button" className="pcms-btn gm-mini" disabled={!selected.some((i) => i.clientAccess)} onClick={() => act("grantClientAccess", { instanceIds: selected.filter((i) => i.clientAccess).map((i) => i.id), value: false }, "Accès client retiré.")}>Retirer l&apos;accès client</button>
             <button type="button" className="pcms-btn gm-mini" disabled={!selected.some((i) => i.usedAt)} onClick={() => act("reactivateCodes", { instanceIds: selected.filter((i) => i.usedAt).map((i) => i.id) }, "Codes réactivés.")}>Réactiver la sélection</button>
@@ -639,7 +638,7 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
                 </span>
                 {!off && (
                   <span className="gm-cl-actions">
-                    <button type="button" className="pcms-btn" onClick={() => remove([i.id])}>Supprimer</button>
+                    <DeleteButton kind="instance" id={i.id} ctx={delCtx} className="pcms-btn pcms-btn-danger" />
                     <button type="button" className="pcms-btn" onClick={() => setEdit(edit?.id === i.id ? null : { id: i.id, commercialReference: i.commercialReference, clientName: i.clientName || "", clientEmail: i.clientEmail || "", note: i.note || "" })}>Modifier</button>
                     <button type="button" className="pcms-btn" onClick={() => setMailFor([i])}>Envoyer par e-mail</button>
                     <button type="button" className="pcms-btn" onClick={async () => { const r = await act("grantClientAccess", { instanceIds: [i.id] }); if (r) setAccess(r.codes); }}>{i.clientAccess ? "Accès client ✓ (lien)" : "Donner accès client"}</button>
@@ -1253,6 +1252,9 @@ export default function GestionModule() {
     const lines = snap.lines.filter((l) => hIds.has(l.harvestId) && (!filter.variety || l.varietyId === filter.variety) && (!filter.type || l.productType === filter.type));
     return productionStats(lines, snap.varieties);
   }, [snap, filter]);
+  // V5 §14 : sélection multiple des tables variétés et analyses.
+  const varSel = useSelection((snap?.varieties || []).map((v) => v.id));
+  const docSel = useSelection((snap?.documents || []).map((d) => d.id));
 
   if (!snap) return <p style={{ ...serif, color: "rgba(255,255,255,.4)", textAlign: "center" }}>{error || "Chargement…"}</p>;
 
@@ -1474,15 +1476,16 @@ export default function GestionModule() {
       {tab === "varietes" && (
         <section className="pcms-panel" style={serif}>
           <p className="pcms-panel-title">3. Variétés de miels</p>
-          <div className="pcms-actions" style={{ marginBottom: 12 }}>
-            {snap.varieties.length > 0 && <DeleteAllButton kind="variety" ctx={del} label="Tout supprimer (variétés)" />}
-            {snap.varieties.some((v) => v.status === "archived") && <DeleteAllButton kind="variety" scope="archived" ctx={del} label="Tout supprimer (archivées)" />}
-            {snap.varieties.some((v) => (v.images || []).length) && <DeleteAllButton kind="image" ctx={del} label="Tout supprimer (images)" />}
-          </div>
+          {snap.varieties.length > 0 && (
+            <SelectionBar kind="variety" s={varSel} total={snap.varieties.length} ctx={del} allProps={{ label: "Tout supprimer (variétés)" }}>
+              {snap.varieties.some((v) => v.status === "archived") && <DeleteAllButton kind="variety" scope="archived" ctx={del} label="Tout supprimer (archivées)" />}
+              {snap.varieties.some((v) => (v.images || []).length) && <DeleteAllButton kind="image" ctx={del} label="Tout supprimer (images)" />}
+            </SelectionBar>
+          )}
           <p className="pcms-hint">Une variété utilisée par une récolte ou des codes ne peut pas être supprimée : archivez-la (elle reste consultable).</p>
-          <div className="gm-scroll"><table className="gm-table gm-cards"><thead><tr><th>Code</th><th>Nom</th><th>Nom scientifique</th><th>Images</th><th>Statut</th><th /></tr></thead><tbody>
+          <div className="gm-scroll"><table className="gm-table gm-cards"><thead><tr><th><span className="sr-only">Sélection</span></th><th>Code</th><th>Nom</th><th>Nom scientifique</th><th>Images</th><th>Statut</th><th /></tr></thead><tbody>
             {snap.varieties.map((v) => (
-              <tr key={v.id}><td data-label="Code"><span className="gm-sw" style={{ background: v.color }} />{v.code}{v.colorCode && <span className="gm-cc">{v.colorCode}</span>}{v.used && <span className="pcms-hint"> (figé)</span>}</td><td data-label="Nom">{v.name}{v.nameHistory?.length > 0 && <div className="pcms-hint">anciens noms : {v.nameHistory.map((n) => n.name).join(", ")}</div>}</td><td data-label="Nom scientifique"><i>{v.scientificName || "—"}</i></td><td data-label="Images" style={{ gridColumn: "1 / -1" }}><VarietyImages dataset={dataset} v={v} run={run} onChanged={reload} setError={setError} /></td><td data-label="Statut">{v.status === "active" ? "active" : "archivée"}</td>
+              <tr key={v.id}><td data-label="Sélection"><RowCheck s={varSel} id={v.id} label={v.name} /></td><td data-label="Code"><span className="gm-sw" style={{ background: v.color }} />{v.code}{v.colorCode && <span className="gm-cc">{v.colorCode}</span>}{v.used && <span className="pcms-hint"> (figé)</span>}</td><td data-label="Nom">{v.name}{v.nameHistory?.length > 0 && <div className="pcms-hint">anciens noms : {v.nameHistory.map((n) => n.name).join(", ")}</div>}</td><td data-label="Nom scientifique"><i>{v.scientificName || "—"}</i></td><td data-label="Images" style={{ gridColumn: "1 / -1" }}><VarietyImages dataset={dataset} v={v} run={run} onChanged={reload} setError={setError} /></td><td data-label="Statut">{v.status === "active" ? "active" : "archivée"}</td>
                 <td className="hf-row-actions"><button type="button" className="pcms-btn gm-mini" onClick={() => setVF({ id: v.id, code: v.code, name: v.name, scientificName: v.scientificName, colorKey: v.colorKey, description: v.description || "", terroir: v.terroir || "", translations: v.translations || {} })}>Modifier</button>
                   <button type="button" className="pcms-btn gm-mini" onClick={() => run("updateVariety", { id: v.id, status: v.status === "active" ? "archived" : "active" })}>{v.status === "active" ? "Archiver" : "Réactiver"}</button>
                   <DeleteButton kind="variety" id={v.id} ctx={del} /></td></tr>
@@ -1525,10 +1528,10 @@ export default function GestionModule() {
             const data = await res.json();
             if (!res.ok) setError(data.error); else { setNotice("Document ajouté."); reload(); }
           }}>Ajouter le PDF</button>
-          <div className="pcms-actions" style={{ marginTop: 20 }}>{snap.documents.length > 0 && <DeleteAllButton kind="document" ctx={del} label="Tout supprimer (analyses et PDF)" />}</div>
-          <div className="gm-scroll" style={{ marginTop: 12 }}><table className="gm-table gm-cards"><thead><tr><th>Document</th><th>Version</th><th>Associé à</th><th>Statut</th><th /></tr></thead><tbody>
+          {snap.documents.length > 0 && <div style={{ marginTop: 20 }}><SelectionBar kind="document" s={docSel} total={snap.documents.length} ctx={del} allProps={{ label: "Tout supprimer (analyses et PDF)" }} /></div>}
+          <div className="gm-scroll" style={{ marginTop: 12 }}><table className="gm-table gm-cards"><thead><tr><th><span className="sr-only">Sélection</span></th><th>Document</th><th>Version</th><th>Associé à</th><th>Statut</th><th /></tr></thead><tbody>
             {snap.documents.map((d) => (
-              <tr key={d.id}><td data-label="Document">{d.title}<div className="pcms-hint">{d.analysisRef} {d.analysisDate}</div></td><td data-label="Version">v{d.version}</td>
+              <tr key={d.id}><td data-label="Sélection"><RowCheck s={docSel} id={d.id} label={d.title} /></td><td data-label="Document">{d.title}<div className="pcms-hint">{d.analysisRef} {d.analysisDate}</div></td><td data-label="Version">v{d.version}</td>
                 <td data-label="Associé à">{d.links.length === 0 ? <span className="pcms-hint">aucun périmètre</span> : d.links.map((l) => <div key={l.id}>{scopeOptions.find((o) => o.v === `${l.scopeType}:${l.scopeId}:${l.varietyId || ""}`)?.l || l.scopeType} <button type="button" className="pcms-btn" style={{ fontSize: 12, padding: "2px 8px" }} onClick={() => run("unlinkDocument", { id: l.id })}>retirer</button></div>)}</td>
                 <td data-label="Statut">{d.status}</td>
                 <td className="hf-row-actions" style={{ whiteSpace: "normal" }}><DeleteButton kind="document" id={d.id} ctx={del} /> <a className="pcms-btn" href={`/api/admin/gestion/file?dataset=${dataset}&id=${d.id}`} target="_blank" rel="noreferrer">Consulter</a>

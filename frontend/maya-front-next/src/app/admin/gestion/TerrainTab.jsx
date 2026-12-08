@@ -10,7 +10,7 @@
 //      récolte en choisit une explicitement dans « 2. Descriptions des récoltes »).
 import { useState } from "react";
 import { GpsgmMap, GpsgmPointForm, CONDITIONS, SEASONS } from "./HarvestFlow";
-import { DeleteButton, DeleteAllButton } from "./Deletion";
+import { DeleteButton, DeleteAllButton, SelectionBar, RowCheck, useSelection } from "./Deletion";
 import { ModeBar, ModeFieldset, useEditMode } from "./EditMode";
 
 const blank = (v) => (v === null || v === undefined ? "" : String(v));
@@ -87,6 +87,8 @@ export default function TerrainTab({ snap, run, ui }) {
     if (r) setObs(null);
   };
   const siteObs = point?.id ? observations.filter((o) => o.siteId === point.id) : [];
+  const siteSel = useSelection(sites.map((x) => x.id));
+  const obsSel = useSelection(siteObs.map((x) => x.id));
 
   return (
     <section className="pcms-panel">
@@ -118,13 +120,14 @@ export default function TerrainTab({ snap, run, ui }) {
       <div className="pcms-actions" style={{ margin: "14px 0 8px", alignItems: "center" }}>
         <p className="pcms-section-title" style={{ margin: 0, flex: "1 1 auto" }}>Points GPSGM ({sites.length})</p>
         <button type="button" className="pcms-btn gm-mini" onClick={() => { if (pointDirty && !window.confirm("Des modifications du point ouvert ne sont pas enregistrées. Continuer ?")) return; setObs(null); openPoint({ name: "", lat: "", lon: "", altitudeM: "", note: "", geo: { publish: "approx" }, apiary: {} }); }}>+ Saisir un point par ses coordonnées</button>
-        {sites.length > 0 && <DeleteAllButton kind="site" ctx={del} />}
       </div>
+      {sites.length > 0 && <SelectionBar kind="site" s={siteSel} total={sites.length} ctx={del} />}
       {sites.length > 0 ? (
         <div className="gm-scroll"><table className="gm-table gm-cards">
-          <thead><tr><th>N°</th><th>Point</th><th>GPS (interne)</th><th>Altitude</th><th>Commune · lieu-dit</th><th>Observations</th><th>Récoltes</th><th /></tr></thead>
+          <thead><tr><th><span className="sr-only">Sélection</span></th><th>N°</th><th>Point</th><th>GPS (interne)</th><th>Altitude</th><th>Commune · lieu-dit</th><th>Observations</th><th>Récoltes</th><th /></tr></thead>
           <tbody>{sites.map((s, i) => (
             <tr key={s.id} aria-selected={point?.id === s.id}>
+              <td data-label="Sélection"><RowCheck s={siteSel} id={s.id} label={s.name} /></td>
               <td data-label="N°">{i + 1}</td>
               <td data-label="Point"><b>{s.name}</b>{s.apiary?.displayName ? <div className="pcms-hint">{s.apiary.displayName}</div> : null}</td>
               <td data-label="GPS" dir="ltr" style={{ fontFamily: "monospace" }}>{s.lat}, {s.lon}</td>
@@ -146,11 +149,13 @@ export default function TerrainTab({ snap, run, ui }) {
             <p className="pcms-section-title" style={{ margin: 0, flex: "1 1 auto" }}>Observations météo — {point.name} ({siteObs.length})</p>
             <button type="button" className="pcms-btn gm-mini" onClick={() => setObs(emptyObs(point.id))}>+ Ajouter une observation</button>
           </div>
+          {siteObs.length > 1 && <SelectionBar kind="observation" s={obsSel} total={siteObs.length} ctx={del} noAll />}
           {siteObs.length > 0 ? (
             <div className="gm-scroll"><table className="gm-table gm-cards">
-              <thead><tr><th>Date</th><th>Heure</th><th>Conditions</th><th>Temp.</th><th>Humidité</th><th>Pluie</th><th>Vent</th><th>Récoltes</th><th /></tr></thead>
+              <thead><tr><th><span className="sr-only">Sélection</span></th><th>Date</th><th>Heure</th><th>Conditions</th><th>Temp.</th><th>Humidité</th><th>Pluie</th><th>Vent</th><th>Récoltes</th><th /></tr></thead>
               <tbody>{siteObs.map((o) => (
                 <tr key={o.id}>
+                  <td data-label="Sélection"><RowCheck s={obsSel} id={o.id} label={`observation du ${fmtDate(o.date)}`} /></td>
                   <td data-label="Date">{fmtDate(o.date)}</td>
                   <td data-label="Heure">{o.time || o.period || "—"}</td>
                   <td data-label="Conditions">{o.conditions || "—"}</td>

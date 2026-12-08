@@ -46,7 +46,9 @@ export async function POST(request) {
     // Plan de suppression (lecture seule) : dépendances, éléments bloqués, conséquences.
     if (action === "planDeletion") return NextResponse.json(planDeletion(dataset, body.payload || {}));
     if (INTERNAL_ACTIONS.has(action)) return NextResponse.json({ error: "Action réservée à l'envoi par e-mail." }, { status: 403 });
-    if (PASSWORD_ACTIONS.has(action) && !verifyPassword(String(body.password || ""))) {
+    // V5 : « Supprimer la sélection » de plus d'un élément = opération massive → mot de passe exigé.
+    const massive = action === "deleteMany" && Array.isArray(body.payload?.ids) && new Set(body.payload.ids).size > 1;
+    if ((PASSWORD_ACTIONS.has(action) || massive) && !verifyPassword(String(body.password || ""))) {
       await new Promise((r) => setTimeout(r, 600));
       return NextResponse.json({ error: "Mot de passe administrateur incorrect." }, { status: 403 });
     }

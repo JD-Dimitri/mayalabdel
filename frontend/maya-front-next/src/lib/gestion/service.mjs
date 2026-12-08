@@ -872,6 +872,7 @@ function deleteInstances(store, actor, p) {
   for (const id of ids) {
     const i = find(store.instances, id);
     if (!i || i.status === "annule") continue;
+    if (instanceLive(i)) continue; // V5 : un code remis, ouvert ou attribué n'est jamais supprimé ici
     i.status = "annule";
     i.clientAccess = false;
     i.updatedAt = now();
@@ -2216,7 +2217,11 @@ function linkObservation(store, actor, p) {
 // Règles : jamais de donnée orpheline ; un code client remis, utilisé ou ouvert
 // à l'espace client protège sa récolte ; une fiche publiée doit d'abord être
 // retirée de l'espace client ; un fichier partagé n'est jamais retiré en douce.
-export const DELETE_KINDS = ["site", "observation", "reading", "harvest", "variety", "fiche", "document", "image"];
+export const DELETE_KINDS = ["site", "observation", "reading", "harvest", "variety", "fiche", "document", "image", "series", "instance"];
+// Code produit « vivant » : ouvert à l'espace client ou attribué à un client — jamais supprimé tant
+// que l'accès n'a pas été explicitement retiré / bloqué. Un code seulement envoyé est supprimable,
+// avec la conséquence affichée (son accès est coupé).
+const instanceLive = (i) => Boolean(i.clientAccess || (i.attribution && i.attribution.status !== "revoked"));
 const instancesOfHarvest = (store, hId) => { const sIds = new Set(store.series.filter((s) => s.harvestId === hId).map((s) => s.id)); return store.instances.filter((i) => sIds.has(i.seriesId)); };
 function planOne(store, kind, id) {
   const blockers = []; const effects = [];
@@ -2301,6 +2306,32 @@ function planOne(store, kind, id) {
     const img = need((v.images || []).find((x) => x.id === imageId), "Image");
     return { kind, id, label: `${v.name} — ${img.alt || "image"}`, blockers, effects: ["le fichier image"] };
   }
+  if (kind === "series") {
+    const se = need(find(store.series, id), "Série de codes");
+    const inst = store.instances.filter((i) => i.seriesId === se.id);
+    const iIds = new Set(inst.map((i) => i.id));
+    const live = inst.filter(instanceLive);
+    const codes = store.clientCodes.filter((c) => (c.scopeType === "series" && c.scopeId === se.id) || (c.scopeType === "instance" && iIds.has(c.scopeId)));
+    if (live.length) blockers.push(`${live.length} code(s) de cette série sont ouverts ou attribués à un client : retirez ou bloquez d'abord l'accès client, ou supprimez les autres codes un par un.`);
+    if (inst.some((i) => i.status === "distribue")) effects.push(`${inst.filter((i) => i.status === "distribue").length} code(s) déjà envoyé(s) à des clients ne fonctionneront plus`);
+    if (codes.some((c) => c.usageCount > 0)) blockers.push("Des codes d'accès de cette série ont déjà été utilisés par des clients.");
+    effects.push(`${inst.length} code(s) produit${se.status !== "provisoire" ? " (série définitive : ces codes gravés ne seront plus reconnus)" : " provisoires"}`);
+    if (codes.length) effects.push(`${codes.length} code(s) d'accès client`);
+    const links = store.documentLinks.filter((l) => (l.scopeType === "series" && l.scopeId === se.id) || (l.scopeType === "instance" && iIds.has(l.scopeId)));
+    if (links.length) effects.push(`${links.length} association(s) de documents (les PDF restent dans « Analyses »)`);
+    const sn = se.snapshot || {};
+    return { kind, id, label: `${sn.varietyCode || ""} ${sn.year || ""} R${sn.harvestNumber || ""}`.trim(), blockers, effects };
+  }
+  if (kind === "instance") {
+    const i = need(find(store.instances, id), "Code produit");
+    if (i.status === "annule") blockers.push("Ce code est déjà supprimé.");
+    if (instanceLive(i)) blockers.push("Code ouvert ou attribué à un client : retirez ou bloquez d'abord l'accès client.");
+    if (i.status === "distribue") effects.push("code déjà envoyé à un client : il ne fonctionnera plus");
+    effects.push("le code est retiré (sa référence gravée n'est jamais réattribuée ; les autres codes de la série ne changent pas)");
+    const codes = store.clientCodes.filter((c) => c.scopeType === "instance" && c.scopeId === i.id && c.status === "active");
+    if (codes.length) effects.push(`${codes.length} code(s) d'accès client révoqué(s)`);
+    return { kind, id, label: i.commercialReference || i.id, blockers, effects };
+  }
   throw new GestionError("Type de suppression inconnu.");
 }
 function idsOfKind(store, kind) {
@@ -2312,15 +2343,33 @@ function idsOfKind(store, kind) {
   if (kind === "fiche") return fichesOf(store).map((x) => x.id);
   if (kind === "document") return store.documents.map((x) => x.id);
   if (kind === "image") return store.varieties.flatMap((v) => (v.images || []).map((img) => `${v.id}:${img.id}`));
+  if (kind === "series") return store.series.filter((x) => !store._harvestId || x.harvestId === store._harvestId).map((x) => x.id);
+  if (kind === "instance") return store.instances.filter((i) => i.status !== "annule" && (!store._seriesId || i.seriesId === store._seriesId)).map((x) => x.id);
   throw new GestionError("Type de suppression inconnu.");
+}
+const MAX_SELECTION = 5000;
+function selectionIds(p) {
+  const ids = Array.isArray(p.ids) ? [...new Set(p.ids.map(String))] : [];
+  if (!ids.length) throw new GestionError("Aucun élément sélectionné.");
+  if (ids.length > MAX_SELECTION) throw new GestionError(`Sélection limitée à ${MAX_SELECTION} éléments.`);
+  return ids;
+}
+// Plan d'un élément sélectionné : un identifiant inconnu (déjà supprimé ailleurs) est signalé, jamais fatal.
+function planSafe(store, kind, id) {
+  try { return planOne(store, kind, id); } catch (e) { return { kind, id, label: id, blockers: [e.message || "Élément introuvable."], effects: [] }; }
 }
 /** Lecture seule : plan de suppression d'un élément ou de toute une table. */
 export function planDeletion(dataset, p = {}) {
   const store = readStore(dataset);
   const kind = String(p.kind || "");
   if (!DELETE_KINDS.includes(kind)) throw new GestionError("Type de suppression inconnu.");
+  if (Array.isArray(p.ids)) {
+    const items = selectionIds(p).map((id) => planSafe(store, kind, id));
+    return { kind, selection: true, total: items.length, deletable: items.filter((x) => !x.blockers.length).length, blocked: items.filter((x) => x.blockers.length), items };
+  }
   if (p.all) {
     store._onlyArchived = p.scope === "archived";
+    store._harvestId = p.harvestId || null; store._seriesId = p.seriesId || null;
     const items = idsOfKind(store, kind).map((id) => planOne(store, kind, id));
     return { kind, all: true, total: items.length, deletable: items.filter((x) => !x.blockers.length).length, blocked: items.filter((x) => x.blockers.length), items };
   }
@@ -2373,6 +2422,23 @@ function applyDelete(store, actor, kind, id) {
   } else if (kind === "image") {
     const [varietyId, imageId] = String(id).split(":");
     removeVarietyImage(store, actor, { varietyId, imageId });
+  } else if (kind === "series") {
+    const se = find(store.series, id);
+    const iIds = new Set(store.instances.filter((i) => i.seriesId === se.id).map((i) => i.id));
+    const inScope = (x) => (x.scopeType === "series" && x.scopeId === se.id) || (x.scopeType === "instance" && iIds.has(x.scopeId));
+    store.clientCodes = store.clientCodes.filter((c) => !inScope(c));
+    store.documentLinks = store.documentLinks.filter((l) => !inScope(l));
+    store.instances = store.instances.filter((i) => !iIds.has(i.id));
+    store.series = store.series.filter((x) => x.id !== se.id);
+    const sn = se.snapshot || {};
+    audit(store, actor, "serie.suppression", `${sn.varietyCode || ""} ${sn.year || ""} R${sn.harvestNumber || ""}`.trim(), `${iIds.size} code(s) produit, statut ${se.status}`);
+  } else if (kind === "instance") {
+    const i = find(store.instances, id);
+    i.status = "annule"; i.clientAccess = false; i.updatedAt = now();
+    for (const c of store.clientCodes.filter((x) => x.scopeType === "instance" && x.scopeId === i.id && x.status === "active")) {
+      c.status = "revoked"; c.revokedAt = now(); c.revokeReason = "code produit supprimé";
+    }
+    audit(store, actor, "code-produit.suppression", i.commercialReference || i.id);
   }
 }
 /** Supprime UN élément après contrôle des dépendances (refus motivé sinon). */
@@ -2384,6 +2450,25 @@ function deleteItem(store, actor, p) {
   applyDelete(store, actor, kind, plan.id);
   return { deleted: 1, label: plan.label, effects: plan.effects };
 }
+/**
+ * « Supprimer la sélection » : chaque élément est contrôlé ; les éléments protégés sont conservés
+ * et listés avec leur raison ; les autres sont supprimés dans la même écriture atomique.
+ * Au-delà d'un élément, la route exige le mot de passe administrateur.
+ */
+function deleteMany(store, actor, p) {
+  const kind = String(p.kind || "");
+  if (!DELETE_KINDS.includes(kind)) throw new GestionError("Type de suppression inconnu.");
+  const ids = selectionIds(p);
+  const deleted = []; const blocked = [];
+  for (const id of ids) {
+    const plan = planSafe(store, kind, id);
+    if (plan.blockers.length) { blocked.push({ label: plan.label, reasons: plan.blockers }); continue; }
+    applyDelete(store, actor, kind, id);
+    deleted.push(plan.label);
+  }
+  if (ids.length > 1) audit(store, actor, "suppression.selection", kind, `${deleted.length} supprimé(s), ${blocked.length} conservé(s) (protégés)`);
+  return { kind, deleted: deleted.length, labels: deleted, blocked };
+}
 export const DELETE_ALL_PHRASE = "je supprime tout";
 /** « Tout supprimer » : phrase exacte + mot de passe (route) ; les éléments protégés sont conservés et listés. */
 function deleteAll(store, actor, p) {
@@ -2391,8 +2476,9 @@ function deleteAll(store, actor, p) {
   if (!DELETE_KINDS.includes(kind)) throw new GestionError("Type de suppression inconnu.");
   if (String(p.phrase || "").trim().toLowerCase() !== DELETE_ALL_PHRASE) throw new GestionError(`Confirmation refusée : saisissez exactement « ${DELETE_ALL_PHRASE} ».`, 400);
   store._onlyArchived = p.scope === "archived";
+  store._harvestId = p.harvestId || null; store._seriesId = p.seriesId || null;
   const ids = idsOfKind(store, kind);
-  delete store._onlyArchived;
+  delete store._onlyArchived; delete store._harvestId; delete store._seriesId;
   const deleted = []; const blocked = [];
   for (const id of ids) {
     const plan = planOne(store, kind, id);
@@ -2415,7 +2501,7 @@ const ACTIONS = {
   deleteProvisionalSeries, closeSeries, reissueSeries, setInstanceStatus, linkSeriesProduct,
   generateHarvest, createHarvestWithCodes,
   saveHarvestDraft, generateFiches, generateFicheCodes, publishFiches, updateFiche, saveHarvestWeather,
-  saveObservation, linkObservation, deleteItem, deleteAll,
+  saveObservation, linkObservation, deleteItem, deleteMany, deleteAll,
   updateInstance, deleteInstances, mailPrepare, mailFinalize, removeVarietyImage, grantClientAccess, reactivateCodes, saveHarvestSite, deleteHarvestSite, attachWeather, deleteWeatherReading,
   saveClientSpace, removeSpaceImage, markClientSpaceSent,
   issueCodes, resetSeriesCodes, deleteSeriesCodes, revokeCode,

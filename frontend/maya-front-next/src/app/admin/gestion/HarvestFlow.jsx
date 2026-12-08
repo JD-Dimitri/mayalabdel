@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ordinalFr } from "@/lib/gestion/calc.mjs";
 import { TRANSLATED_LANGS } from "@/lib/gestion/i18n.mjs";
 import { SECTORS } from "@/lib/gestion/apiary.mjs";
-import { DeleteButton, DeleteAllButton } from "./Deletion";
+import { DeleteButton, DeleteAllButton, DeleteSelectionButton, SelectionBar, RowCheck, useSelection } from "./Deletion";
 import { ModeBar, ModeFieldset, useEditMode } from "./EditMode";
 
 const officialCode = (start, end, total) => { const w = Math.max(3, String(Math.max(total || 0, end || 0)).length); const pad = (n) => String(Math.max(0, n || 0)).padStart(w, "0"); return `${pad(start)}-${pad(end)}/${pad(total)}`; };
@@ -560,6 +560,9 @@ function HarvestEditor({ harvest, snap, dataset, run, reload, setError, setNotic
               <label className="pcms-checkbox-label"><input type="checkbox" checked={sel.length === fiches.length} onChange={(e) => setSel(e.target.checked ? fiches.map((f) => f.id) : [])} />Tout sélectionner ({fiches.length} fiche{fiches.length > 1 ? "s" : ""})</label>
               <button type="button" className="pcms-btn pcms-btn-primary gm-mini" disabled={!sel.length} onClick={() => publish(true)}>Envoyer vers l&apos;espace client</button>
               <button type="button" className="pcms-btn gm-mini" disabled={!sel.length} onClick={() => publish(false)}>Retirer de l&apos;espace client</button>
+              <button type="button" className="pcms-btn gm-mini" disabled={!sel.length} onClick={() => setSel([])}>Désélectionner</button>
+              <span className="gm-selcount" role="status">{sel.length} fiche{sel.length > 1 ? "s" : ""} sélectionnée{sel.length > 1 ? "s" : ""} sur {fiches.length}</span>
+              {ui.del && <DeleteSelectionButton kind="fiche" ids={sel} ctx={{ ...ui.del, done: (m) => { setSel([]); ui.del.done(m); } }} />}
               <a className="pcms-btn gm-mini" href="/client/informations-gestion?apercu=1" target="_blank" rel="noopener noreferrer">Prévisualiser l&apos;espace client</a>
             </div>
             <div className="hf-fiches">
@@ -598,6 +601,7 @@ export default function HarvestFlow({ snap, dataset, run, reload, setError, setN
     const stage = !fs.length ? (h.form || h.draftSavedAt ? "Brouillon" : ls.length ? "Ancienne saisie" : "Brouillon") : ss.length ? "Codes générés" : "Fiches générées";
     return { h, year: y?.year || 0, archived: y?.archived, total, varieties, fiches: fs.length, codes, pub, stage };
   }).sort((a, b) => b.year - a.year || b.h.number - a.h.number), [snap]);
+  const hSel = useSelection(rows.map((r) => r.h.id));
   if (editing !== null) {
     const h = editing === "new" ? null : snap.harvests.find((x) => x.id === editing);
     return <HarvestEditor key={editing} harvest={h} snap={snap} dataset={dataset} run={run} reload={reload} setError={setError} setNotice={setNotice} onClose={() => setEditing(null)} ui={ui} />;
@@ -608,16 +612,17 @@ export default function HarvestFlow({ snap, dataset, run, reload, setError, setN
       <div className="pcms-actions" style={{ marginBottom: 18 }}>
         <button type="button" className="pcms-btn pcms-btn-primary" onClick={() => setEditing("new")}>+ Créer une récolte</button>
         <a className="pcms-btn" href="/client/informations-gestion?apercu=1" target="_blank" rel="noopener noreferrer">Espace client (aperçu administrateur)</a>
-        {ui.del && rows.length > 0 && <DeleteAllButton kind="harvest" ctx={ui.del} />}
       </div>
+      {ui.del && rows.length > 0 && <SelectionBar kind="harvest" s={hSel} total={rows.length} ctx={ui.del} />}
       {!rows.length && <p className="pcms-analysis-empty">Aucune récolte. Commencez par « Créer une récolte ».</p>}
       {rows.length > 0 && (
         <div className="gm-scroll">
           <table className="gm-table hf-table">
-            <thead><tr><th>Année</th><th>Ordre</th><th>Bocaux</th><th>Variétés</th><th>Fiches</th><th>Codes</th><th>Espace client</th><th>État</th><th /></tr></thead>
+            <thead><tr><th><span className="sr-only">Sélection</span></th><th>Année</th><th>Ordre</th><th>Bocaux</th><th>Variétés</th><th>Fiches</th><th>Codes</th><th>Espace client</th><th>État</th><th /></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.h.id}>
+                  <td data-label="Sélection"><RowCheck s={hSel} id={r.h.id} label={`récolte ${r.year} ${ordinalFr(r.h.number)}`} /></td>
                   <td data-label="Année"><b>{r.year}</b>{r.archived ? <div className="pcms-hint">archivée</div> : null}</td>
                   <td data-label="Ordre">{ordinalFr(r.h.number)} récolte</td>
                   <td data-label="Bocaux">{r.total || "—"}</td>

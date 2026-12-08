@@ -8,19 +8,23 @@
 //    phrase exacte « je supprime tout » ET mot de passe administrateur, vérifiés
 //    par le serveur. Les éléments protégés sont conservés.
 // Toute suppression est journalisée dans l'historique (Administration → Historique).
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 const PHRASE = "je supprime tout";
 export const KIND_LABELS = {
   site: ["point GPSGM", "points GPSGM"],
-  observation: ["observation météo", "observations météo"],
+  observation: ["observation météo", "observations météo", "f"],
   reading: ["relevé automatique", "relevés automatiques"],
-  harvest: ["récolte", "récoltes"],
-  variety: ["variété", "variétés"],
-  fiche: ["fiche", "fiches"],
-  document: ["analyse (PDF)", "analyses (PDF)"],
-  image: ["image", "images"],
+  harvest: ["récolte", "récoltes", "f"],
+  variety: ["variété", "variétés", "f"],
+  fiche: ["fiche", "fiches", "f"],
+  document: ["analyse (PDF)", "analyses (PDF)", "f"],
+  image: ["image", "images", "f"],
+  series: ["série de codes", "séries de codes", "f"],
+  instance: ["code produit", "codes produit"],
 };
+// Accord du participe : « 1 récolte sélectionnée », « 3 points sélectionnés ».
+const agree = (kind, base, n) => `${base}${KIND_LABELS[kind]?.[2] === "f" ? "e" : ""}${n > 1 ? "s" : ""}`;
 
 async function post(dataset, action, payload, extra = {}) {
   const res = await fetch("/api/admin/gestion", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dataset, action, payload, ...extra }) });
@@ -88,7 +92,7 @@ export function DeleteButton({ kind, id, ctx, label = "Supprimer", className = "
 }
 
 /** Bouton « Tout supprimer » d'une table. scope = "archived" pour les variétés archivées seulement. */
-export function DeleteAllButton({ kind, ctx, scope, label = "Tout supprimer", disabled = false }) {
+export function DeleteAllButton({ kind, ctx, scope, harvestId, seriesId, label = "Tout supprimer", disabled = false }) {
   const [plan, setPlan] = useState(null);
   const [phrase, setPhrase] = useState("");
   const [password, setPassword] = useState("");
@@ -98,17 +102,17 @@ export function DeleteAllButton({ kind, ctx, scope, label = "Tout supprimer", di
   const close = () => { setPlan(null); setPhrase(""); setPassword(""); setErr(""); setResult(null); };
   const open = async () => {
     setBusy(true);
-    try { setPlan(await post(ctx.dataset, "planDeletion", { kind, all: true, scope })); } catch (e) { ctx.fail(e.message); }
+    try { setPlan(await post(ctx.dataset, "planDeletion", { kind, all: true, scope, harvestId, seriesId })); } catch (e) { ctx.fail(e.message); }
     setBusy(false);
   };
   const ok = phrase.trim().toLowerCase() === PHRASE && password.length > 0 && plan?.deletable > 0;
   const confirm = async () => {
     setBusy(true); setErr("");
     try {
-      const r = await post(ctx.dataset, "deleteAll", { kind, scope, phrase }, { password });
+      const r = await post(ctx.dataset, "deleteAll", { kind, scope, harvestId, seriesId, phrase }, { password });
       setPassword("");
       setResult(r);
-      ctx.done(`${r.deleted} ${KIND_LABELS[kind]?.[r.deleted > 1 ? 1 : 0]} supprimé(s)${r.blocked.length ? ` ; ${r.blocked.length} conservé(s) car protégé(s)` : ""}.`);
+      ctx.done(`${r.deleted} ${KIND_LABELS[kind]?.[r.deleted > 1 ? 1 : 0]} ${agree(kind, "supprimé", r.deleted)}${r.blocked.length ? ` ; ${r.blocked.length} conservé(s) car protégé(s)` : ""}.`);
     } catch (e) { setErr(e.message); }
     setBusy(false);
   };
@@ -152,7 +156,111 @@ export function DeleteAllButton({ kind, ctx, scope, label = "Tout supprimer", di
   );
 }
 
+/**
+ * V5 §14 — sélection multiple d'une table : identifiants visibles → cases à cocher, compteur,
+ * tout sélectionner / désélectionner. La sélection ignore les identifiants qui ont disparu.
+ */
+export function useSelection(ids) {
+  const [raw, setRaw] = useState(() => new Set());
+  const key = ids.join("|");
+  const sel = useMemo(() => { const live = new Set(ids); return new Set([...raw].filter((x) => live.has(x))); }, [raw, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const allOn = ids.length > 0 && ids.every((id) => sel.has(id));
+  return {
+    sel, count: sel.size, ids: [...sel], allOn,
+    has: (id) => sel.has(id),
+    toggle: (id) => setRaw((o) => { const n = new Set([...o].filter((x) => ids.includes(x))); if (n.has(id)) n.delete(id); else n.add(id); return n; }),
+    all: () => setRaw(new Set(ids)),
+    none: () => setRaw(new Set()),
+  };
+}
+
+/** Case « sélectionner cette ligne » (libellé accessible). */
+export function RowCheck({ s, id, label }) {
+  return <input type="checkbox" className="gm-rowcheck" aria-label={`Sélectionner ${label}`} checked={s.has(id)} onChange={() => s.toggle(id)} />;
+}
+
+/** Barre de sélection : tout sélectionner, désélectionner, compteur, « Supprimer la sélection », « Tout supprimer ». */
+export function SelectionBar({ kind, s, total, ctx, allProps, noAll = false, children }) {
+  const [one, many] = KIND_LABELS[kind] || ["élément", "éléments"];
+  return (
+    <div className="gm-selbar" role="group" aria-label={`Sélection — ${many}`}>
+      <label className="pcms-checkbox-label"><input type="checkbox" checked={s.allOn} disabled={!total} onChange={() => (s.allOn ? s.none() : s.all())} />Tout sélectionner</label>
+      <button type="button" className="pcms-btn gm-mini" disabled={!s.count} onClick={s.none}>Désélectionner</button>
+      <span className="gm-selcount" role="status">{s.count} {s.count > 1 ? many : one} {agree(kind, "sélectionné", s.count)} sur {total}</span>
+      <DeleteSelectionButton kind={kind} ids={s.ids} ctx={{ ...ctx, done: (m) => { s.none(); ctx.done(m); } }} />
+      {children}
+      {total > 0 && !noAll && <DeleteAllButton kind={kind} ctx={ctx} {...(allProps || {})} />}
+    </div>
+  );
+}
+
+/** « Supprimer la sélection » : plan serveur (supprimables, protégés et raisons, conséquences) ; mot de passe au-delà d'un élément. */
+export function DeleteSelectionButton({ kind, ids, ctx, label = "Supprimer la sélection" }) {
+  const [plan, setPlan] = useState(null);
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [result, setResult] = useState(null);
+  const close = () => { setPlan(null); setPassword(""); setErr(""); setResult(null); };
+  const open = async () => {
+    setBusy(true);
+    try { setPlan(await post(ctx.dataset, "planDeletion", { kind, ids })); } catch (e) { ctx.fail(e.message); }
+    setBusy(false);
+  };
+  const needPw = ids.length > 1;
+  const ok = plan?.deletable > 0 && (!needPw || password.length > 0);
+  const confirm = async () => {
+    setBusy(true); setErr("");
+    try {
+      const r = await post(ctx.dataset, "deleteMany", { kind, ids }, needPw ? { password } : {});
+      setPassword(""); setResult(r);
+      ctx.done(`${r.deleted} ${KIND_LABELS[kind]?.[r.deleted > 1 ? 1 : 0]} ${agree(kind, "supprimé", r.deleted)}${r.blocked.length ? ` ; ${r.blocked.length} conservé(s) car protégé(s)` : ""}.`);
+    } catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+  const [one, many] = KIND_LABELS[kind] || ["élément", "éléments"];
+  const ok_items = plan ? plan.items.filter((x) => !x.blockers.length) : [];
+  const effects = [...new Set(ok_items.flatMap((x) => x.effects))];
+  return (
+    <>
+      <button type="button" className="pcms-btn pcms-btn-danger gm-mini" disabled={busy || !ids.length} onClick={open}>{label}{ids.length ? ` (${ids.length})` : ""}</button>
+      {plan && (
+        <Modal title={`Supprimer la sélection — ${ids.length} ${ids.length > 1 ? many : one}`} onClose={close}>
+          {result ? (
+            <>
+              <p className="pcms-notice">{result.deleted} {result.deleted > 1 ? many : one} supprimé(s).</p>
+              {result.blocked.length > 0 && <><p>Conservés (protégés) :</p><ul className="gm-del-list">{result.blocked.map((b, i) => <li key={i}><b>{b.label}</b> — {b.reasons.join(" ")}</li>)}</ul></>}
+              <div className="pcms-actions"><button type="button" className="pcms-btn" onClick={close}>Fermer</button></div>
+            </>
+          ) : (
+            <>
+              <p><b>{plan.deletable}</b> supprimable(s) · <b>{plan.blocked.length}</b> protégé(s), conservé(s).</p>
+              {ok_items.length > 0 && <><p>Éléments supprimés :</p><ul className="gm-del-list">{ok_items.slice(0, 40).map((x) => <li key={x.id}>{x.label}</li>)}{ok_items.length > 40 && <li>… et {ok_items.length - 40} autre(s)</li>}</ul></>}
+              {effects.length > 0 && <><p>Conséquences :</p><ul className="gm-del-list">{effects.slice(0, 12).map((e) => <li key={e}>{e}</li>)}</ul></>}
+              {plan.blocked.length > 0 && <><p>Dépendances bloquantes (à traiter d&apos;abord, élément par élément) :</p><ul className="gm-del-list">{plan.blocked.slice(0, 30).map((b) => <li key={b.id}><b>{b.label}</b> — {b.blockers.join(" ")}</li>)}</ul></>}
+              {plan.deletable > 0 ? (
+                <>
+                  <p className="pcms-error" style={{ margin: "12px 0 8px" }}>Action définitive{needPw ? " : saisissez votre mot de passe administrateur pour confirmer." : "."}</p>
+                  {needPw && <label className="pcms-field"><span className="pcms-label">Mot de passe administrateur</span><input className="pcms-input" type="password" value={password} autoComplete="current-password" onChange={(e) => setPassword(e.target.value)} /></label>}
+                  {err && <p className="pcms-error">{err}</p>}
+                  <div className="pcms-actions">
+                    <button type="button" className="pcms-btn pcms-btn-danger" disabled={!ok || busy} onClick={confirm}>{busy ? "Suppression…" : `Supprimer ${plan.deletable} ${plan.deletable > 1 ? many : one}`}</button>
+                    <button type="button" className="pcms-btn" onClick={close}>Annuler</button>
+                  </div>
+                </>
+              ) : <div className="pcms-actions"><button type="button" className="pcms-btn" onClick={close}>Fermer</button></div>}
+            </>
+          )}
+        </Modal>
+      )}
+    </>
+  );
+}
+
 export const deletionCss = `
+  .gm-selbar { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin:8px 0 10px; padding:8px 10px; border:1px solid rgba(217,163,95,.35); background:#000; }
+  .gm-selcount { color:#fff; font-size:14px; }
+  .gm-rowcheck { width:18px; height:18px; accent-color:#d9a35f; }
   .gm-del-modal { width:min(720px,100%); }
   .gm-del-modal p { color:rgba(255,255,255,.85); }
   .gm-del-list { margin:6px 0 12px 20px; color:rgba(255,255,255,.8); display:grid; gap:4px; }

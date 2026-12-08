@@ -217,6 +217,10 @@ test("modale Voir : modifier, supprimer, envoi par e-mail sans perte d'accès", 
   assert.equal(after.status, "distribue");
   assert.equal((await svc.verifyClientCode("demo", first.items[0].code)).ok, true);
   // Supprimer : statut annulé, accès coupé, numérotation des autres inchangée.
+  // V5 : l'envoi a ouvert l'accès client de « a » → protégé tant que l'accès n'est pas retiré explicitement.
+  await svc.runAction("demo", "test", "deleteInstances", { ids: [a.id, c.id] });
+  assert.notEqual(svc.seriesDetail("demo", res.series[0].id).instances.find((x) => x.id === a.id).status, "annule");
+  await svc.runAction("demo", "test", "grantClientAccess", { instanceIds: [a.id], value: false });
   await svc.runAction("demo", "test", "deleteInstances", { ids: [a.id, c.id] });
   const fin = svc.seriesDetail("demo", res.series[0].id).instances;
   assert.equal(fin.filter((x) => x.status === "annule").length, 2);
@@ -281,6 +285,10 @@ test("V2 : accès client dédié et images des miels", async () => {
   // Supprimer le code : refermé (non trouvé, pas « déjà utilisé »).
   await svc.runAction("real", "test", "reactivateCodes", { instanceIds: [d.instances[0].id, d2.instances[0].id] });
   await svc.runAction("real", "test", "grantClientAccess", { instanceIds: [d2.instances[0].id], value: false });
+  // V5 : un code ouvert au client est protégé ; l'accès se retire d'abord explicitement.
+  await svc.runAction("real", "test", "deleteInstances", { ids: [d.instances[0].id] });
+  assert.equal((await svc.verifyProductCode("real", ref)).ok, true, "code ouvert : non supprimé");
+  await svc.runAction("real", "test", "grantClientAccess", { instanceIds: [d.instances[0].id], value: false });
   await svc.runAction("real", "test", "deleteInstances", { ids: [d.instances[0].id] });
   const gone = await svc.verifyProductCode("real", ref);
   assert.equal(gone.ok, false);
@@ -815,4 +823,50 @@ test("V4 observations météo explicites, copie figée dans la récolte, suppres
   assert.equal(all.blocked.length, 0); assert.ok(all.deleted >= 1);
   assert.ok(svc.PASSWORD_ACTIONS.has("deleteAll"), "mot de passe administrateur exigé par la route");
   assert.ok(store.readStore(D).audit.some((a) => a.action === "suppression.totale"), "journalisé");
+});
+
+test("V5 sélection multiple : plan, protégés conservés, séries et codes produit", async () => {
+  const D = "demo";
+  const r5 = (a, p) => svc.runAction(D, "test", a, p);
+  const a = await r5("saveHarvestSite", { name: "Sel A", lat: -21.1, lon: 55.4 });
+  const b = await r5("saveHarvestSite", { name: "Sel B", lat: -21.15, lon: 55.45 });
+  const g = await r5("generateFiches", { year: "2027", number: "3", total: "4", siteId: b.id, varieties: [{ name: "Miel V5", quantity: "4" }] });
+  // Plan d'une sélection : A supprimable, B utilisé par une récolte (bloquant), identifiant inconnu signalé.
+  const plan = svc.planDeletion(D, { kind: "site", ids: [a.id, b.id, "inconnu"] });
+  assert.equal(plan.selection, true);
+  assert.equal(plan.deletable, 1);
+  assert.equal(plan.blocked.length, 2);
+  await assert.rejects(r5("deleteMany", { kind: "site", ids: [] }), /Aucun élément/);
+  const res = await r5("deleteMany", { kind: "site", ids: [a.id, b.id] });
+  assert.equal(res.deleted, 1); assert.equal(res.blocked.length, 1);
+  const st = store.readStore(D);
+  assert.ok(!st.harvestSites.some((x) => x.id === a.id) && st.harvestSites.some((x) => x.id === b.id), "B conservé (protégé)");
+  assert.ok(st.audit.some((x) => x.action === "suppression.selection"), "journalisé");
+  // Codes produit : un code ouvert au client est protégé ; les autres sont retirés sans renumérotation.
+  const c = await r5("generateFicheCodes", { harvestId: g.harvestId });
+  const det = svc.seriesDetail(D, c.series[0].id);
+  const [i1, i2, i3] = det.instances;
+  await r5("grantClientAccess", { instanceIds: [i1.id] });
+  const p2 = svc.planDeletion(D, { kind: "instance", ids: [i1.id, i2.id] });
+  assert.equal(p2.deletable, 1); assert.match(p2.blocked[0].blockers.join(), /bloquez/);
+  await r5("deleteMany", { kind: "instance", ids: [i1.id, i2.id] });
+  let d2 = svc.seriesDetail(D, c.series[0].id);
+  assert.equal(d2.instances.find((x) => x.id === i2.id).status, "annule");
+  assert.notEqual(d2.instances.find((x) => x.id === i1.id).status, "annule");
+  assert.equal(d2.instances.find((x) => x.id === i3.id).commercialReference, i3.commercialReference, "références inchangées");
+  // Ancienne action deleteInstances : ne supprime plus un code ouvert au client.
+  await r5("deleteInstances", { ids: [i1.id] });
+  assert.notEqual(svc.seriesDetail(D, c.series[0].id).instances.find((x) => x.id === i1.id).status, "annule");
+  // Série : protégée tant qu'un code est ouvert ; supprimable ensuite (cascade sans orphelins).
+  await assert.rejects(r5("deleteItem", { kind: "series", id: c.series[0].id }), /refusée/);
+  await r5("grantClientAccess", { instanceIds: [i1.id], value: false });
+  await r5("deleteItem", { kind: "series", id: c.series[0].id });
+  const s2 = store.readStore(D);
+  assert.ok(!s2.series.some((x) => x.id === c.series[0].id) && !s2.instances.some((x) => x.seriesId === c.series[0].id));
+  // « Tout supprimer » limité aux codes d'une série.
+  const c2 = await r5("generateFicheCodes", { harvestId: g.harvestId });
+  const pAll = svc.planDeletion(D, { kind: "instance", all: true, seriesId: c2.series[0].id });
+  assert.equal(pAll.total, 4);
+  const done = await r5("deleteAll", { kind: "instance", seriesId: c2.series[0].id, phrase: "je supprime tout" });
+  assert.equal(done.deleted, 4);
 });
