@@ -16,6 +16,7 @@
 //  - aucun document n'est associé automatiquement à un périmètre.
 
 import { randomUUID } from "node:crypto";
+import { resetInformation } from "./reset.mjs";
 import { writeFileSync, mkdirSync, existsSync, readFileSync, unlinkSync } from "node:fs";
 import { join, basename } from "node:path";
 import { withStore, readStore, dataDir } from "./store.mjs";
@@ -26,6 +27,10 @@ import { analysePoint, checkPoint } from "./terrain.mjs";
 import { cleanApiary, publicApiary, RELIEFS } from "./apiary.mjs";
 import { cleanResults } from "./eurofinsExtract.mjs";
 import { generateClientCode, hashClientCode, codeHint, sameHash, sanitizeFormat, normalizeClientCode } from "./clientCodes.mjs";
+import { generateOtp, generateSmsOtp, normalizeOtp, OTP_PATTERN, SMS_OTP_PATTERN, hashOtp, sameOtp, normalizeEmail, emailKey, phoneKey, maskEmail, OTP_TTL_MS, OTP_MAX_ATTEMPTS, OTP_RESEND_MS, OTP_MAX_SENDS_PER_HOUR } from "./otp.mjs";
+import { normalizePhone, maskPhone } from "./phone.mjs";
+import { smsReady } from "../sms/index.mjs";
+import { isValidEmail } from "../recipients.js";
 
 export class GestionError extends Error {
   constructor(message, status = 422) {
@@ -251,6 +256,8 @@ export function snapshot(dataset) {
     observations: store.observations || [],
     clientSpace: spaceOf(store),
     harvestStats,
+    // V5.1 : fournisseur de SMS opérationnel ? (jamais de clé ni de configuration exposée)
+    smsReady: smsReady(),
   };
 }
 
@@ -268,10 +275,19 @@ export function seriesDetail(dataset, seriesId) {
     variety: v ? { name: v.name, code: v.code, scientificName: v.scientificName || "", color: v.color, colorCode: v.colorCode || "" } : null,
     harvest: h ? { number: h.number, year: y?.year } : null,
     seriesCodes: seriesCodes.map(({ codeHash, ...rest }) => rest),
+    otpEnabled: Boolean(store.settings.clientOtp),
+    smsReady: smsReady(),
+    preassociation: store.settings.clientPreassociation !== false,
     instances: inst.map((i) => {
       const codes = store.clientCodes.filter((c) => c.scopeType === "instance" && c.scopeId === i.id);
+      const a = i.attribution;
       return {
         ...i,
+        // V5 §22/§27/§30 : état calculé et attribution (jamais l'empreinte de l'adresse).
+        state: instanceState(i, Date.now(), store),
+        // V5.1 §04 : contacts partiellement masqués, dates des deux vérifications.
+        attribution: a ? { status: a.status, clientId: a.clientId || null, email: maskEmail(a.email), phone: a.phone ? maskPhone(a.phone) : "", emailVerifiedAt: a.emailVerifiedAt || null, phoneVerifiedAt: a.phoneVerifiedAt || null, activatedAt: a.activatedAt, expiresAt: a.expiresAt, validityMonths: a.validityMonths, consultations: a.consultations || 0, lastConsultAt: a.lastConsultAt || null, migratedFromLegacy: Boolean(a.migratedFromLegacy) } : null,
+        attributionHistory: (i.attributionHistory || []).map(({ emailKey: _k, phoneKey: _p, email, phone, ...rest }) => ({ ...rest, email: maskEmail(email), phone: phone ? maskPhone(phone) : "" })),
         codes: codes.map(({ codeHash, ...rest }) => rest),
         documentCount: documentsForScope(store, "instance", i.id).length,
       };
@@ -856,6 +872,16 @@ function updateInstance(store, actor, p) {
     if (e && !EMAIL_RE.test(e)) throw new GestionError("Adresse e-mail du client invalide.");
     i.clientEmail = e;
   }
+  if (p.clientPhone !== undefined) {
+    // V5.1 §10 : numéro associé au coffret par l'administration (E.164).
+    const raw = str(p.clientPhone, 40);
+    if (!raw) i.clientPhone = "";
+    else {
+      const ph = normalizePhone(p.clientDial || "+33", raw);
+      if (!ph.ok) throw new GestionError(`Numéro de téléphone du client invalide (${ph.reason}).`);
+      i.clientPhone = ph.e164;
+    }
+  }
   if (p.note !== undefined) i.note = str(p.note, 500);
   i.updatedAt = now();
   return i;
@@ -1149,7 +1175,7 @@ export function resumeClientAccess(dataset, kind, id) {
   const store = readStore(dataset);
   if (kind === "instance") {
     const i = find(store.instances, id);
-    if (!i || i.status === "annule" || !i.clientAccess) return { ok: false };
+    if (!i || i.status === "annule" || !i.clientAccess || i.blocked) return { ok: false };
     if (!stillValid(i.usedAt, Date.now(), monthsOf(i))) return { ok: false, reason: "expired" };
     return { ...clientPayload(store, "instance", i.id), access: accessInfo("instance", i.id, i.usedAt, monthsOf(i)) };
   }
@@ -1161,6 +1187,359 @@ export function resumeClientAccess(dataset, kind, id) {
     return { ...clientPayload(store, c.scopeType, c.scopeId), access: accessInfo("code", c.id, c.firstUsedAt, monthsOf(c)) };
   }
   return { ok: false };
+}
+
+// ── V5.1 : accès client à double vérification (e-mail + SMS) ─────────────────────────────────
+//
+// Activé par le paramètre settings.clientOtp (désactivé par défaut). Tant qu'il est désactivé,
+// l'ancien parcours (accès donné par l'administration, code produit seul) reste inchangé :
+// aucun client existant n'est bloqué. Activation réservée à un environnement où l'envoi ET la
+// réception des e-mails et des SMS ont été validés (phrase de confirmation + fournisseur SMS prêt).
+//
+// Première activation : code gravé → e-mail → téléphone → code e-mail (XXX-123-E1) → code SMS
+// (6 chiffres) → « ACTIVER MON ESPACE CLIENT ». Les deux vérifications appartiennent au même
+// parcours (identifiant aléatoire, 30 minutes) et sont contrôlées par le serveur au moment de
+// l'activation, qui est atomique (file d'écriture du store) et exclusive.
+//
+// Le code gravé est prévisible : la double vérification prouve seulement la maîtrise d'une adresse
+// et d'un numéro, pas la possession du coffret. D'où l'association préalable (V5.1 §10) : par
+// défaut, un coffret ne s'active que si l'administration a enregistré l'adresse ou le numéro du
+// client, et un contact enregistré ne peut pas être remplacé par le parcours public.
+//
+// Connexions suivantes : code gravé + adresse e-mail déjà vérifiée → code e-mail seul. Le code
+// gravé seul n'ouvre jamais de session. Réponses publiques identiques quel que soit l'état réel du
+// coffret (aucune énumération des codes, des adresses ni des numéros).
+const JOURNEY_TTL_MS = 30 * 60 * 1000;
+const MAX_SENDS_PER_CHANNEL = 5; // par parcours et par canal
+const SMS_MAX_PER_PHONE_HOUR = 3; // protection contre les dépenses massives de SMS
+const JOURNEY_LANGS = ["fr", "en", "ar", "zh", "ja", "ko"];
+
+const openActivation = (store, instanceId, at = Date.now()) =>
+  (store.journeys || []).some((j) => j.instanceId === instanceId && j.kind === "activation" && j.status === "open" && Date.parse(j.expiresAt) > at);
+
+/** État d'un code produit (V5 §22, V5.1 §04). Avec le store : « verification » si un parcours est en cours. */
+export function instanceState(i, at = Date.now(), store = null) {
+  if (!i || i.status === "annule") return "supprime";
+  if (i.blocked) return "bloque";
+  const a = i.attribution;
+  if (a && a.status === "active") return a.expiresAt && Date.parse(a.expiresAt) <= at ? "expire" : "active";
+  if (i.clientAccess) return i.usedAt && !stillValid(i.usedAt, at, monthsOf(i)) ? "expire" : "herite";
+  if (store && openActivation(store, i.id, at)) return "verification";
+  return "disponible";
+}
+const productMatches = (store, code, choice) => {
+  const n = normalizeProductCode(code);
+  if (n.length < 5) return [];
+  let list = store.instances.filter((i) => i.status !== "annule" && normalizeProductCode(i.commercialReference) === n);
+  if (choice) list = list.filter((i) => i.id === choice);
+  return list;
+};
+const choiceInfo = (store) => (i) => {
+  const s = find(store.series, i.seriesId);
+  const h = s && find(store.harvests, s.harvestId);
+  const y = h && find(store.years, h.yearId);
+  return { choice: i.id, year: y?.year || null, harvestNumber: h?.number || null, variety: find(store.varieties, s?.varietyId)?.name || "" };
+};
+
+/** Motif de refus d'une première activation (null = autorisée). Relu à l'activation. */
+function activationBlocker(store, i, email, e164) {
+  const st = instanceState(i);
+  if (st === "bloque" || st === "supprime" || st === "expire") return st;
+  if (i.attribution?.status === "active") return "coffret attribué à un autre client";
+  const recE = normalizeEmail(i.clientEmail || "");
+  const recP = i.clientPhone || "";
+  if (recE && recE !== email) return "adresse différente de celle enregistrée pour le coffret";
+  if (recP && recP !== e164) return "numéro différent de celui enregistré pour le coffret";
+  if (store.settings.clientPreassociation !== false && !recE && !recP) return "aucun contact associé au coffret";
+  return null;
+}
+
+const sendsWithin = (store, field, key, ms, channel) => {
+  const at = Date.now();
+  return (store.otpSends || []).filter((s) => s[field] === key && (!channel || s.channel === channel) && at - Date.parse(s.at) < ms).length;
+};
+
+/** Émet un nouveau code pour un canal ; renvoie l'ordre d'envoi destiné à la route (jamais au navigateur). */
+function issueCode(store, j, ch) {
+  const c = j.channels[ch];
+  const otp = ch === "sms" ? generateSmsOtp() : generateOtp();
+  c.sends = (c.sends || 0) + 1;
+  c.salt = `${j.id}:${ch}:${c.sends}`;
+  c.hash = hashOtp(c.salt, otp);
+  c.sentAt = now();
+  c.expiresAt = new Date(Date.now() + OTP_TTL_MS).toISOString();
+  c.attempts = 0;
+  store.otpSends = [...(store.otpSends || []).filter((s) => Date.now() - Date.parse(s.at) < 86400000), { at: c.sentAt, channel: ch, emailKey: j.emailKey, phoneKey: j.phoneKey || null }];
+  const i = find(store.instances, j.instanceId);
+  return { channel: ch, to: ch === "sms" ? j.phone : j.email, otp, lang: j.lang, reference: i?.commercialReference || "" };
+}
+
+const publicJourney = (j) => ({
+  journey: j.id,
+  kind: j.kind,
+  channels: Object.keys(j.channels),
+  verified: Object.entries(j.channels).filter(([, c]) => c.verifiedAt).map(([k]) => k),
+  masked: { email: maskEmail(j.email), phone: j.phone ? maskPhone(j.phone) : "" },
+  expiresAt: j.expiresAt,
+});
+
+/**
+ * Étape 1 : code gravé + adresse (+ téléphone pour une première activation).
+ * Réponse publique : { ok, journey, channels, masked } — identique pour un coffret inconnu, bloqué ou
+ * attribué à un autre client (identifiant aléatoire jamais enregistré). Le champ `send` est réservé à la route.
+ */
+export async function startClientJourney(dataset, p = {}) {
+  const email = normalizeEmail(p.email);
+  if (normalizeProductCode(p.code).length < 5 || !isValidEmail(email)) return { ok: false, reason: "invalid" };
+  let e164 = null;
+  if (p.phone) {
+    const ph = normalizePhone(p.dial, p.phone);
+    if (!ph.ok) return { ok: false, reason: "invalid_phone" };
+    e164 = ph.e164;
+  }
+  const lang = JOURNEY_LANGS.includes(p.lang) ? p.lang : "fr";
+  return withStore(dataset, (store) => {
+    if (!store.settings.clientOtp) return { ok: false, reason: "disabled" };
+    const list = productMatches(store, p.code, p.choice ? String(p.choice) : null);
+    if (list.length > 1) return { ok: true, ambiguous: true, choices: list.map(choiceInfo(store)) };
+    const i = list[0];
+    const ek = emailKey(email);
+    const reconnect = Boolean(i && i.attribution?.status === "active" && i.attribution.emailKey === ek && instanceState(i) === "active");
+    if (!reconnect && !e164) return { ok: true, needPhone: true };
+    const channels = reconnect ? ["email"] : ["email", "sms"];
+    if (channels.includes("sms") && !smsReady()) return { ok: false, reason: "sms_unavailable" };
+    const fake = { ok: true, journey: randomUUID(), kind: reconnect ? "reconnect" : "activation", channels, verified: [], masked: { email: maskEmail(email), phone: e164 ? maskPhone(e164) : "" } };
+    if (!i) return fake;
+    const refuse = (why) => { audit(store, "public", "acces.refus", i.commercialReference, why); return fake; };
+    if (!reconnect) {
+      if (instanceState(i) === "expire" && i.attribution?.emailKey === ek) {
+        audit(store, "public", "acces.expire", i.commercialReference, maskEmail(email));
+        return { ...fake, notify: { kind: "expired", to: email, reference: i.commercialReference, lang } };
+      }
+      const why = activationBlocker(store, i, email, e164);
+      if (why) return refuse(why);
+    }
+    const at = Date.now();
+    store.journeys = (store.journeys || []).filter((j) => Date.parse(j.expiresAt) > at - 7 * 86400000);
+    const pk = e164 ? phoneKey(e164) : null;
+    // Double clic / rechargement : le parcours ouvert identique est réutilisé sans nouvel envoi.
+    const same = store.journeys.find((j) => j.status === "open" && j.instanceId === i.id && j.emailKey === ek && (j.phoneKey || null) === (reconnect ? null : pk) && Date.parse(j.expiresAt) > at);
+    if (same && Object.values(same.channels).every((c) => c.sentAt && at - Date.parse(c.sentAt) < OTP_RESEND_MS)) return { ok: true, ...publicJourney(same) };
+    if (sendsWithin(store, "emailKey", ek, 3600000, "email") >= OTP_MAX_SENDS_PER_HOUR) return refuse("trop d'envois d'e-mails en une heure");
+    if (pk && sendsWithin(store, "phoneKey", pk, 3600000, "sms") >= SMS_MAX_PER_PHONE_HOUR) return refuse("trop d'envois de SMS en une heure");
+    // Changer d'adresse ou de numéro invalide le parcours précédent du coffret.
+    for (const j of store.journeys) if (j.instanceId === i.id && j.status === "open") { j.status = "remplace"; for (const c of Object.values(j.channels)) c.hash = null; }
+    const j = {
+      id: randomUUID(), kind: reconnect ? "reconnect" : "activation", instanceId: i.id,
+      email, emailKey: ek, phone: reconnect ? null : e164, phoneKey: reconnect ? null : pk, lang,
+      createdAt: now(), expiresAt: new Date(at + JOURNEY_TTL_MS).toISOString(), status: "open",
+      channels: Object.fromEntries(channels.map((ch) => [ch, { hash: null, salt: null, sentAt: null, expiresAt: null, attempts: 0, verifiedAt: null, sends: 0 }])),
+    };
+    store.journeys.push(j);
+    const send = channels.map((ch) => issueCode(store, j, ch));
+    audit(store, "public", reconnect ? "acces.reconnexion-envoi" : "acces.activation-envoi", i.commercialReference, [maskEmail(email), j.phone ? maskPhone(j.phone) : ""].filter(Boolean).join(" · "));
+    return { ok: true, ...publicJourney(j), send };
+  });
+}
+
+const liveJourney = (store, id) => {
+  const j = (store.journeys || []).find((x) => x.id === String(id || "") && x.status === "open");
+  if (!j) return { error: "invalid_otp" };
+  if (Date.parse(j.expiresAt) <= Date.now()) { j.status = "expire"; return { error: "expired_journey" }; }
+  return { j };
+};
+
+/** Langue d'envoi des prochains messages (le changement de langue ne relance jamais le parcours). */
+export async function setJourneyLang(dataset, id, lang) {
+  if (!JOURNEY_LANGS.includes(lang)) return { ok: false };
+  return withStore(dataset, (store) => { const { j } = liveJourney(store, id); if (j) j.lang = lang; return { ok: Boolean(j) }; });
+}
+
+/** État public d'un parcours (après changement de langue ou rechargement de la page). */
+export function journeyStatus(dataset, id) {
+  const store = readStore(dataset);
+  const j = (store.journeys || []).find((x) => x.id === String(id || "") && x.status === "open" && Date.parse(x.expiresAt) > Date.now());
+  return j ? { ok: true, ...publicJourney(j) } : { ok: false, reason: "invalid_journey" };
+}
+
+/** Étape 2 : vérification d'un canal (e-mail ou SMS). Une reconnexion ouvre la session dès l'e-mail vérifié. */
+export async function verifyClientChannel(dataset, p = {}) {
+  const ch = p.channel === "sms" ? "sms" : "email";
+  const v = normalizeOtp(p.otp);
+  if (!(ch === "sms" ? SMS_OTP_PATTERN : OTP_PATTERN).test(v)) return { ok: false, reason: "invalid_otp" };
+  return withStore(dataset, (store) => {
+    if (!store.settings.clientOtp) return { ok: false, reason: "disabled" };
+    const { j, error } = liveJourney(store, p.journey);
+    if (!j) return { ok: false, reason: error };
+    const c = j.channels[ch];
+    if (!c) return { ok: false, reason: "invalid_otp" };
+    if (c.verifiedAt) return { ok: true, ...publicJourney(j), complete: Object.values(j.channels).every((x) => x.verifiedAt) };
+    if (!c.hash) return { ok: false, reason: "expired_otp" };
+    if (Date.parse(c.expiresAt) <= Date.now()) { c.hash = null; return { ok: false, reason: "expired_otp" }; }
+    if (!sameOtp(c.salt, v, c.hash)) {
+      c.attempts += 1;
+      if (c.attempts >= OTP_MAX_ATTEMPTS) { c.hash = null; return { ok: false, reason: "locked", attemptsLeft: 0 }; }
+      return { ok: false, reason: "invalid_otp", attemptsLeft: OTP_MAX_ATTEMPTS - c.attempts };
+    }
+    c.verifiedAt = now();
+    c.hash = null; // usage unique
+    const i = find(store.instances, j.instanceId);
+    audit(store, "public", ch === "sms" ? "acces.sms-verifie" : "acces.email-verifie", i?.commercialReference || "", ch === "sms" ? maskPhone(j.phone) : maskEmail(j.email));
+    if (j.kind === "reconnect") {
+      if (!i || instanceState(i) !== "active" || i.attribution.emailKey !== j.emailKey) { j.status = "refuse"; return { ok: false, reason: "refused" }; }
+      j.status = "termine";
+      i.attribution.consultations = (i.attribution.consultations || 0) + 1;
+      i.attribution.lastConsultAt = now();
+      return { ok: true, complete: true, session: j.emailKey };
+    }
+    return { ok: true, ...publicJourney(j), complete: Object.values(j.channels).every((x) => x.verifiedAt) };
+  });
+}
+
+/** Renvoi d'un code pour un canal (60 s minimum, 5 envois par parcours, plafonds horaires). */
+export async function resendClientChannel(dataset, p = {}) {
+  const ch = p.channel === "sms" ? "sms" : "email";
+  return withStore(dataset, (store) => {
+    if (!store.settings.clientOtp) return { ok: false, reason: "disabled" };
+    const { j, error } = liveJourney(store, p.journey);
+    if (!j) return { ok: false, reason: error };
+    const c = j.channels[ch];
+    if (!c || c.verifiedAt) return { ok: false, reason: "invalid" };
+    if (ch === "sms" && !smsReady()) return { ok: false, reason: "sms_unavailable" };
+    const wait = c.sentAt ? OTP_RESEND_MS - (Date.now() - Date.parse(c.sentAt)) : 0;
+    if (wait > 0) return { ok: false, reason: "wait", retryIn: Math.ceil(wait / 1000) };
+    if (c.sends >= MAX_SENDS_PER_CHANNEL) return { ok: false, reason: "too_many" };
+    if (ch === "email" && sendsWithin(store, "emailKey", j.emailKey, 3600000, "email") >= OTP_MAX_SENDS_PER_HOUR) return { ok: false, reason: "too_many" };
+    if (ch === "sms" && sendsWithin(store, "phoneKey", j.phoneKey, 3600000, "sms") >= SMS_MAX_PER_PHONE_HOUR) return { ok: false, reason: "too_many" };
+    const send = issueCode(store, j, ch);
+    return { ok: true, ...publicJourney(j), send };
+  });
+}
+
+/** Envoi échoué : le code émis est invalidé (il ne pourra jamais servir) ; le parcours reste ouvert. */
+export async function failClientChannel(dataset, p = {}) {
+  return withStore(dataset, (store) => {
+    const j = (store.journeys || []).find((x) => x.id === String(p.journey || ""));
+    const c = j?.channels?.[p.channel === "sms" ? "sms" : "email"];
+    if (c && !c.verifiedAt) { c.hash = null; c.sentAt = null; }
+    if (j) audit(store, "public", "acces.envoi-echec", find(store.instances, j.instanceId)?.commercialReference || "", `${p.channel === "sms" ? "sms" : "email"} ${String(p.reason || "").slice(0, 40)}`);
+    return { ok: true };
+  });
+}
+
+/** Étape finale : « ACTIVER MON ESPACE CLIENT » — les deux canaux vérifiés, attribution atomique. */
+export async function activateClientJourney(dataset, p = {}) {
+  return withStore(dataset, (store) => {
+    if (!store.settings.clientOtp) return { ok: false, reason: "disabled" };
+    const { j, error } = liveJourney(store, p.journey);
+    if (!j) return { ok: false, reason: error === "invalid_otp" ? "invalid_journey" : error };
+    if (j.kind !== "activation" || !j.channels.email?.verifiedAt || !j.channels.sms?.verifiedAt) return { ok: false, reason: "not_verified" };
+    const i = find(store.instances, j.instanceId);
+    const why = i ? activationBlocker(store, i, j.email, j.phone) : "coffret introuvable";
+    if (why) { j.status = "refuse"; audit(store, "public", "acces.refus", i?.commercialReference || "", why); return { ok: false, reason: "refused" }; }
+    // Migration sans perte (V5 §54) : un code déjà consulté par l'ancien parcours garde sa date de
+    // première connexion et sa durée ; ses six mois ne redémarrent jamais.
+    const t = now();
+    const legacy = i.clientAccess && i.usedAt;
+    const months = legacy ? monthsOf(i) : settingMonths(store);
+    const start = legacy ? i.usedAt : t;
+    i.attribution = {
+      status: "active", clientId: `cli-${j.emailKey.slice(0, 12)}`,
+      email: j.email, emailKey: j.emailKey, phone: j.phone, phoneKey: j.phoneKey,
+      emailVerifiedAt: j.channels.email.verifiedAt, phoneVerifiedAt: j.channels.sms.verifiedAt,
+      attributedAt: t, activatedAt: start, validityMonths: months, expiresAt: validUntil(start, months),
+      consultations: 1, lastConsultAt: t, migratedFromLegacy: Boolean(legacy),
+    };
+    if (!i.clientEmail) i.clientEmail = j.email;
+    if (!i.clientPhone) i.clientPhone = j.phone;
+    i.updatedAt = t;
+    j.status = "active";
+    for (const o of store.journeys) if (o !== j && o.instanceId === i.id && o.status === "open") o.status = "remplace";
+    audit(store, "public", "code.attribution", i.commercialReference, `${maskEmail(j.email)} · ${maskPhone(j.phone)}`);
+    return { ok: true, session: j.emailKey, expiresAt: i.attribution.expiresAt };
+  });
+}
+
+/** Parcours à double vérification actif ? (sinon l'ancien parcours reste en service) */
+export function clientOtpEnabled(dataset) {
+  return Boolean(readStore(dataset).settings.clientOtp);
+}
+
+/** Espace d'un client identifié par son adresse vérifiée : tous ses coffrets actifs (filtrés serveur). */
+export async function resumeClientEmail(dataset, ek, { count = false } = {}) {
+  const work = (store) => {
+    const mine = store.instances.filter((i) => i.attribution?.status === "active" && i.attribution.emailKey === ek && i.status !== "annule");
+    const live = mine.filter((i) => instanceState(i) === "active");
+    if (!live.length) return { ok: false, reason: mine.some((i) => instanceState(i) === "expire") ? "expired" : "no_session" };
+    if (count) {
+      for (const i of live) {
+        const last = Date.parse(i.attribution.lastConsultAt || "");
+        if (!Number.isFinite(last) || Date.now() - last > 30 * 60 * 1000) { i.attribution.consultations = (i.attribution.consultations || 0) + 1; i.attribution.lastConsultAt = now(); }
+      }
+    }
+    return mergedClientPayload(store, live);
+  };
+  return count ? withStore(dataset, work) : work(readStore(dataset));
+}
+
+/** Plusieurs coffrets d'un même client : fiches et documents dédoublonnés, une seule « space ». */
+function mergedClientPayload(store, instances) {
+  const parts = instances.map((i) => clientPayload(store, "instance", i.id));
+  const harvestIds = new Set();
+  const own = new Set();
+  for (const i of instances) for (const path of pathsForScope(store, "instance", i.id)) { if (path.harvestId) harvestIds.add(path.harvestId); own.add(`${path.harvestId}|${path.varietyId}`); }
+  const docs = new Map();
+  for (const part of parts) for (const d of part.documents) docs.set(d.id, d);
+  const first = [...instances].sort((a, b) => a.attribution.activatedAt.localeCompare(b.attribution.activatedAt))[0];
+  return {
+    ok: true,
+    space: publicSpace(store, harvestIds),
+    fiches: publicFiches(store, harvestIds, own),
+    products: parts.flatMap((part) => part.products),
+    documents: [...docs.values()],
+    access: { kind: "email", id: first.attribution.emailKey, firstAccessAt: first.attribution.activatedAt, expiresAt: first.attribution.expiresAt, validityMonths: first.attribution.validityMonths },
+    honeys: instances.map((i) => {
+      const s = find(store.series, i.seriesId);
+      return { reference: i.commercialReference, variety: find(store.varieties, s?.varietyId)?.name || "", activatedAt: i.attribution.activatedAt, expiresAt: i.attribution.expiresAt };
+    }),
+  };
+}
+
+// Actions d'administration sur l'accès client (V5 §28-29).
+const pickInstances = (store, p) => {
+  const ids = Array.isArray(p.instanceIds) ? p.instanceIds.slice(0, 5000).map(String) : [];
+  if (!ids.length) throw new GestionError("Aucun code sélectionné.");
+  return ids.map((id) => find(store.instances, id)).filter((i) => i && i.status !== "annule");
+};
+function blockClientAccess(store, actor, p) {
+  const list = pickInstances(store, p);
+  for (const i of list) { i.blocked = true; i.blockedAt = now(); i.updatedAt = now(); }
+  // V5.1 §14 : les parcours en cours sont révoqués ; la session client relit l'état à chaque requête.
+  const ids = new Set(list.map((i) => i.id));
+  for (const j of store.journeys || []) if (ids.has(j.instanceId) && j.status === "open") { j.status = "revoque"; for (const c of Object.values(j.channels)) c.hash = null; }
+  audit(store, actor, "code.blocage", `${list.length} code(s)`, list.slice(0, 20).map((i) => i.commercialReference).join(", "));
+  return { blocked: list.length };
+}
+function unblockClientAccess(store, actor, p) {
+  const list = pickInstances(store, p).filter((i) => i.blocked);
+  for (const i of list) { i.blocked = false; i.unblockedAt = now(); i.updatedAt = now(); }
+  audit(store, actor, "code.deblocage", `${list.length} code(s)`);
+  return { unblocked: list.length };
+}
+/** « DONNER ACCÈS » : seulement après expiration ; le coffret redevient disponible pour une nouvelle période. */
+function renewClientAccess(store, actor, p) {
+  const list = pickInstances(store, p);
+  const done = [];
+  for (const i of list) {
+    if (instanceState(i) !== "expire") continue;
+    if (i.attribution) { i.attributionHistory = [...(i.attributionHistory || []), { ...i.attribution, status: "expired", closedAt: now() }].slice(-10); i.attribution = null; }
+    if (i.usedAt) { i.previousUses = [...(i.previousUses || []), i.usedAt].slice(-20); i.usedAt = null; }
+    i.updatedAt = now();
+    done.push(i.commercialReference);
+  }
+  if (!done.length) throw new GestionError("« Donner accès » n'est possible qu'après l'expiration de la période de six mois.", 409);
+  audit(store, actor, "code.donner-acces", `${done.length} code(s)`, done.slice(0, 20).join(", "));
+  return { renewed: done.length };
 }
 
 /** Traductions client d'un miel : { en: { description, terroir }, ar: … } (GO I18N). */
@@ -1401,7 +1780,7 @@ export async function verifyProductCode(dataset, input, choice = null) {
   const n = normalizeProductCode(input);
   if (n.length < 5) return { ok: false };
   return withStore(dataset, (store) => {
-    const known = store.instances.filter((i) => i.status !== "annule" && i.clientAccess && normalizeProductCode(i.commercialReference) === n);
+    const known = store.instances.filter((i) => i.status !== "annule" && i.clientAccess && !i.blocked && normalizeProductCode(i.commercialReference) === n);
     if (!known.length) return { ok: false };
     // 6 mois (06/12, révisé) : un code consulté est marqué « Utilisé » et reste
     // utilisable 6 mois à compter de la première consultation.
@@ -1597,6 +1976,8 @@ export function readDocumentFile(dataset, id, version) {
 }
 
 // ── Paramètres ────────────────────────────────────────────────────────────
+export const CLIENT_OTP_PHRASE = "réception des e-mails et des sms validée";
+export const CLIENT_PREASSOC_PHRASE = "attribution sans contact préalable acceptée";
 function updateSettings(store, actor, p) {
   const st = store.settings;
   if (p.referenceTemplate !== undefined && p.referenceTemplate !== st.referenceTemplate) {
@@ -1614,12 +1995,23 @@ function updateSettings(store, actor, p) {
   }
   if (p.clientCodeFormat !== undefined) st.clientCodeFormat = sanitizeFormat(p.clientCodeFormat);
   if (p.allowDownload !== undefined) st.allowDownload = Boolean(p.allowDownload);
+  // V5 §20 : parcours d'accès par e-mail vérifié ; activation seulement après validation de l'envoi
+  // et de la réception des e-mails (phrase de confirmation exigée).
+  if (p.clientOtp !== undefined) {
+    if (p.clientOtp && !st.clientOtp && p.confirmation !== CLIENT_OTP_PHRASE) throw new GestionError(`Saisissez « ${CLIENT_OTP_PHRASE} » pour activer la double vérification e-mail + SMS.`);
+    if (p.clientOtp && !st.clientOtp && !smsReady()) throw new GestionError("Aucun fournisseur de SMS n'est opérationnel : la double vérification ne peut pas être activée.", 409);
+    st.clientOtp = Boolean(p.clientOtp);
+  }
+  if (p.clientPreassociation !== undefined) {
+    if (!p.clientPreassociation && st.clientPreassociation !== false && p.confirmation !== CLIENT_PREASSOC_PHRASE) throw new GestionError(`Saisissez « ${CLIENT_PREASSOC_PHRASE} » pour autoriser l'activation d'un coffret sans contact enregistré.`);
+    st.clientPreassociation = Boolean(p.clientPreassociation);
+  }
   // MAY-04 : durée de validité des PROCHAINES premières connexions (les accès déjà ouverts gardent la leur).
   if (p.codeValidityMonths !== undefined) st.codeValidityMonths = intOrNull(p.codeValidityMonths, { min: 1, max: 60 }) ?? CODE_VALIDITY_MONTHS;
   if (p.weatherPlace !== undefined) st.weatherPlace = str(p.weatherPlace, 160);
   if (p.weatherLat !== undefined) st.weatherLat = p.weatherLat === "" || p.weatherLat === null ? null : numOrNull(p.weatherLat, { min: -90, max: 90 });
   if (p.weatherLon !== undefined) st.weatherLon = p.weatherLon === "" || p.weatherLon === null ? null : numOrNull(p.weatherLon, { min: -180, max: 180 });
-  audit(store, actor, "parametres.modification", "paramètres", JSON.stringify({ template: st.referenceTemplate, valide: st.referenceFormatValidated, format: st.clientCodeFormat, telechargement: st.allowDownload }));
+  audit(store, actor, "parametres.modification", "paramètres", JSON.stringify({ template: st.referenceTemplate, valide: st.referenceFormatValidated, format: st.clientCodeFormat, telechargement: st.allowDownload, doubleVerification: Boolean(st.clientOtp), associationPrealable: st.clientPreassociation !== false }));
   return st;
 }
 
@@ -2218,14 +2610,18 @@ function linkObservation(store, actor, p) {
 // Règles : jamais de donnée orpheline ; un code client remis, utilisé ou ouvert
 // à l'espace client protège sa récolte ; une fiche publiée doit d'abord être
 // retirée de l'espace client ; un fichier partagé n'est jamais retiré en douce.
-export const DELETE_KINDS = ["site", "observation", "reading", "harvest", "variety", "fiche", "document", "image", "series", "instance"];
+export const DELETE_KINDS = ["site", "observation", "reading", "harvest", "variety", "fiche", "document", "image", "series", "instance", "spaceBlock", "spaceImage"];
 // Code produit « vivant » : ouvert à l'espace client ou attribué à un client — jamais supprimé tant
 // que l'accès n'a pas été explicitement retiré / bloqué. Un code seulement envoyé est supprimable,
 // avec la conséquence affichée (son accès est coupé).
-const instanceLive = (i) => Boolean(i.clientAccess || (i.attribution && i.attribution.status !== "revoked"));
+const instanceLive = (i) => Boolean(i.clientAccess && instanceState(i) !== "expire") || instanceState(i) === "active";
 const instancesOfHarvest = (store, hId) => { const sIds = new Set(store.series.filter((s) => s.harvestId === hId).map((s) => s.id)); return store.instances.filter((i) => sIds.has(i.seriesId)); };
 function planOne(store, kind, id) {
   const blockers = []; const effects = [];
+  if (kind === "spaceBlock" || kind === "spaceImage") {
+    const item=need((spaceOf(store)[kind === "spaceBlock" ? "blocks" : "images"] || []).find(x=>x.id===id),"Contenu de l’espace client");
+    return {kind,id,label:item.title?.fr || item.alt || "Contenu client",blockers,effects:["Retiré de l’espace client publié ; le fichier image d’origine est conservé."]};
+  }
   const fiches = fichesOf(store);
   if (kind === "site") {
     const s = need((store.harvestSites || []).find((x) => x.id === id), "Point GPSGM");
@@ -2336,6 +2732,7 @@ function planOne(store, kind, id) {
   throw new GestionError("Type de suppression inconnu.");
 }
 function idsOfKind(store, kind) {
+  if (kind === "spaceBlock" || kind === "spaceImage") return (spaceOf(store)[kind === "spaceBlock" ? "blocks" : "images"] || []).map(x=>x.id);
   if (kind === "site") return (store.harvestSites || []).map((x) => x.id);
   if (kind === "observation") return observationsOf(store).map((x) => x.id);
   if (kind === "reading") return (store.weatherReadings || []).map((x) => x.id);
@@ -2378,6 +2775,10 @@ export function planDeletion(dataset, p = {}) {
 }
 function removeFile(dir, name) { if (name && name === basename(name)) { try { unlinkSync(join(dir, name)); } catch { /* déjà absent */ } } }
 function applyDelete(store, actor, kind, id) {
+  if (kind === "spaceBlock" || kind === "spaceImage") {
+    const sp=spaceOf(store,true);const key=kind === "spaceBlock" ? "blocks" : "images";
+    sp[key]=sp[key].filter(x=>x.id!==id);markSpaceToSend(sp);audit(store,actor,"espace-client.suppression",kind);return;
+  }
   if (kind === "site") {
     const s = find(store.harvestSites, id);
     store.observations = observationsOf(store).filter((o) => o.siteId !== s.id);
@@ -2502,7 +2903,8 @@ const ACTIONS = {
   deleteProvisionalSeries, closeSeries, reissueSeries, setInstanceStatus, linkSeriesProduct,
   generateHarvest, createHarvestWithCodes,
   saveHarvestDraft, generateFiches, generateFicheCodes, publishFiches, updateFiche, saveHarvestWeather,
-  saveObservation, linkObservation, deleteItem, deleteMany, deleteAll,
+  saveObservation, linkObservation, deleteItem, deleteMany, deleteAll, resetInformation,
+  blockClientAccess, unblockClientAccess, renewClientAccess,
   updateInstance, deleteInstances, mailPrepare, mailFinalize, removeVarietyImage, grantClientAccess, reactivateCodes, saveHarvestSite, deleteHarvestSite, attachWeather, deleteWeatherReading,
   saveClientSpace, removeSpaceImage, markClientSpaceSent,
   issueCodes, resetSeriesCodes, deleteSeriesCodes, revokeCode,
@@ -2512,7 +2914,7 @@ const ACTIONS = {
 };
 export const ACTION_NAMES = Object.keys(ACTIONS);
 /** Actions qui exigent en plus la vérification du mot de passe administrateur. */
-export const PASSWORD_ACTIONS = new Set(["deleteSeriesCodes", "resetDemo", "deleteAll"]);
+export const PASSWORD_ACTIONS = new Set(["deleteSeriesCodes", "resetDemo", "deleteAll", "resetInformation"]);
 /** Actions réservées à la route d'envoi d'e-mails (refusées par la route générique). */
 export const INTERNAL_ACTIONS = new Set(["mailPrepare", "mailFinalize", "markClientSpaceSent"]);
 

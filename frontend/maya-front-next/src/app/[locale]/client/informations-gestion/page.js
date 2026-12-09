@@ -10,7 +10,8 @@ import { useCallback, useEffect, useState } from "react";
 import NextLink from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
 import UsedCodeNotice from "@/components/UsedCodeNotice";
-import LanguageSwitcher from "@/components/layout/LanguageSwitcher";
+import ClientCodeHelp from "@/components/ClientCodeHelp";
+import ClientVerify from "./ClientVerify";
 import { translateWeather, localizedVarietyText } from "@/lib/gestion/i18n.mjs";
 import { APIARY_TEXT, SECTORS, RELIEFS, ENVIRONMENTS, ACCESS_MODES, DIFFICULTIES, labelOf } from "@/lib/gestion/apiary.mjs";
 
@@ -31,7 +32,8 @@ function harvestLabel(t, lang, n) {
   return `${t.harvest} ${t.harvestNo} ${n}`;
 }
 
-// Ancienne clé (code gardé dans l'onglet) : effacée, la session est désormais serveur.
+// Code transmis par /acces-analyses-eurofins (stockage de l'onglet, jamais l'adresse) : lu une fois
+// puis effacé ; la session est serveur.
 const KEEP = "maya-client-code";
 
 // Section II — chiffres de la récolte (saisis ou calculés ; masqués s'ils sont vides).
@@ -311,6 +313,9 @@ export default function ClientInformationsPage() {
   const [data, setData] = useState(null);
 
   const [choices, setChoices] = useState(null); // { code, list } si le code existe dans plusieurs récoltes
+  // V5.1 : double vérification e-mail + SMS (quand l'administration l'a activée).
+  const [verifyMode, setVerifyMode] = useState(false);
+  const [verifyCode, setVerifyCode] = useState("");
   // Administrateur connecté : bouton « Modifier l'espace » vers /admin/gestion (onglet Espace client).
   const [admin, setAdmin] = useState(false);
   useEffect(() => {
@@ -349,6 +354,7 @@ export default function ClientInformationsPage() {
       const res = await fetch("/api/client/informations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: value, choice }) });
       const d = await res.json().catch(() => ({}));
       if (d.ok && d.ambiguous) { setChoices({ code: value, list: d.choices || [] }); setStatus("idle"); return; }
+      if (d.reason === "verification_required") { setVerifyCode(value); setVerifyMode(true); setStatus("idle"); return; }
       if (d.ok) {
         // MAY-01 : le serveur a ouvert une session signée (cookie HttpOnly,
         // commun à toutes les langues) ; le code n'est gardé nulle part côté navigateur.
@@ -381,10 +387,13 @@ export default function ClientInformationsPage() {
     if (!window.location.hash.includes("code=")) {
       // Changement de langue / retour sur la page : reprise par la session
       // serveur, sans ressaisie ni nouvelle utilisation du code.
-      try { sessionStorage.removeItem(KEEP); } catch {}
+      let kept = "";
+      try { kept = sessionStorage.getItem(KEEP) || ""; sessionStorage.removeItem(KEEP); } catch {}
+      try { if (sessionStorage.getItem("maya-client-journey")) id = setTimeout(() => setVerifyMode(true), 0); } catch {}
       fetch("/api/client/informations", { cache: "no-store" }).then((r) => r.json()).then((d) => {
         if (d?.ok) { setData(d); setStatus("ok"); }
         else if (d?.reason === "expired") { setStatus("refused"); setMessage("expired"); }
+        else if (kept) check(kept);
       }).catch(() => {});
     }
     window.addEventListener("hashchange", fromHash);
@@ -415,6 +424,8 @@ export default function ClientInformationsPage() {
         .ci-input:focus { border-color:rgba(217,163,95,.85); }
         .ci-btn { border:1.5px solid rgba(217,163,95,.7); border-radius:9999px; padding:6px 20px; font-style:italic; color:#d9a35f; background:transparent; cursor:pointer; font-family:inherit; font-size:15px; }
         .ci-btn:disabled { opacity:.5; cursor:default; }
+        .ci-submit-row { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; width:100%; }
+        .ci-submit-row .cch-panel { flex:0 0 100%; }
         .ci-msg { text-align:center; margin-top:18px; color:rgba(217,130,95,.9); }
         .ci-honey { border:1px solid rgba(217,163,95,.25); padding:22px; margin:0 0 26px; }
         .ci-welcome { text-align:center; font-style:italic; }
@@ -463,16 +474,25 @@ export default function ClientInformationsPage() {
         .ci-note { text-align:center; font-size:13px; color:rgba(245,240,232,.45); margin-top:18px; }
       `}</style>
       <div className="ci-wrap">
-        {/* Même rond drapeau que le site : le client choisit sa langue ici. */}
-        <div className="ci-lang"><LanguageSwitcher size={30} /></div>
+        {/* V5.3 §01-02 : le sélecteur de langues est celui de l'en-tête du site (même composant, mêmes
+            drapeaux), présent en haut de page à chaque étape ; aucun second sélecteur dans la page. */}
         <h1 className="ci-title">{t.title}</h1>
-        {status !== "ok" && (
+        {status !== "ok" && verifyMode && (
+          <ClientVerify key={verifyCode} lang={lang} initialCode={verifyCode} onSession={() => {
+            fetch("/api/client/informations", { cache: "no-store" }).then((r) => r.json()).then((d) => { if (d?.ok) { setData(d); setStatus("ok"); setVerifyMode(false); } }).catch(() => {});
+          }} />
+        )}
+        {status !== "ok" && !verifyMode && (
           <>
             <p className="ci-intro">{t.intro}</p>
             <form className="ci-form" onSubmit={(e) => { e.preventDefault(); check(code); }}>
               <label className="ci-label" htmlFor="ci-code">{t.code}</label>
               <input id="ci-code" className="ci-input" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} dir="ltr" placeholder="001-049/312" />
-              <button type="submit" className="ci-btn" disabled={status === "loading" || !code.trim()}>{status === "loading" ? t.loading : t.submit}</button>
+              <div className="ci-submit-row">
+                <span style={{ width: 44, flex: "0 0 44px" }} aria-hidden="true" />
+                <button type="submit" className="ci-btn" disabled={status === "loading" || !code.trim()}>{status === "loading" ? t.loading : t.submit}</button>
+                <ClientCodeHelp lang={lang} />
+              </div>
             </form>
             <p className="ci-validity" style={{ textAlign: "center", fontStyle: "italic", fontSize: 14, color: "rgba(245,240,232,.6)", margin: "14px 0 0" }}>{t.validity}</p>
             {status === "refused" && (message === "alreadyUsed" || message === "expired") && <UsedCodeNotice code={lastCode} lang={lang} expired={message === "expired"} />}

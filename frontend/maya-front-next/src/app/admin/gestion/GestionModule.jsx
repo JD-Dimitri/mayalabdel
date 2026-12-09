@@ -12,7 +12,7 @@ import PointCapture, { reliefText, climateText } from "./PointCapture";
 import ClientSpaceAdmin from "./ClientSpaceAdmin";
 import HarvestFlow, { harvestFlowCss, ficheState, docsOfFiche } from "./HarvestFlow";
 import TerrainTab from "./TerrainTab";
-import { DeleteButton, DeleteAllButton, DeleteSelectionButton, SelectionBar, RowCheck, useSelection, deletionCss } from "./Deletion";
+import { DeleteButton, DeleteAllButton, DeleteSelectionButton, ResetInformationButton, InformationCollections, SelectionBar, RowCheck, useSelection, deletionCss } from "./Deletion";
 import { editModeCss, ModeBar, ModeFieldset } from "./EditMode";
 import { FilePicker, uploadsCss, fmtSize } from "./Uploads";
 import { parseRecipients } from "@/lib/recipients";
@@ -22,6 +22,7 @@ import FlagLanguagePicker from "@/components/ui/FlagLanguagePicker";
 import { productionStats, formatPercent, formatKg, formatDuration, ordinalFr, durationMinutes } from "@/lib/gestion/calc.mjs";
 import { SECTORS as APIARY_SECTORS, RELIEFS as APIARY_RELIEFS, ENVIRONMENTS as APIARY_ENVIRONMENTS, ACCESS_MODES as APIARY_ACCESS, DIFFICULTIES as APIARY_DIFFICULTIES } from "@/lib/gestion/apiary.mjs";
 import { parseReportText } from "@/lib/gestion/eurofinsExtract.mjs";
+import { DIAL_CODES } from "@/lib/gestion/phone.mjs";
 
 // Format officiel des codes gravés (validé le 06/12/2026) : 001-049/312.
 const officialCode = (start, end, total) => { const w = Math.max(3, String(Math.max(total || 0, end || 0)).length); const pad = (n) => String(Math.max(0, n || 0)).padStart(w, "0"); return `${pad(start)}-${pad(end)}/${pad(total)}`; };
@@ -33,10 +34,10 @@ const officialCode = (start, end, total) => { const w = Math.max(3, String(Math.
 // détaillée par année reste disponible en bas de l'onglet 2.
 const TABS = [
   ["dashboard", "Tableau de bord"],
-  ["terrestres", "1. Données terrestres"],
+  ["terrestres", "1. Données GPS géo météorologiques des récoltes"],
   ["descriptions", "2. Descriptions des récoltes"],
-  ["varietes", "3. Variétés de miels"],
-  ["analyses", "4. Analyses Eurofins"],
+  ["varietes", "3. Description des miels"],
+  ["analyses", "4. Documents des analyses Eurofins"],
 ];
 // Anciens liens « ?onglet=… » : redirigés vers l'onglet ou la page qui reprend la fonction.
 export const LEGACY_TABS = { recoltes: "descriptions", codes: "descriptions", espace: "/admin/espace-client", historique: "/admin/historique", parametres: "/admin/parametres" };
@@ -54,7 +55,7 @@ const css = `
   .gm-kpi span { color:rgba(255,255,255,.5); font-size:12px; letter-spacing:.12em; text-transform:uppercase; }
   .gm-kpi-link { background:transparent; text-align:left; cursor:pointer; font-family:inherit; } .gm-kpi-link:hover { border-color:#d9a35f; }
   .gm-table { width:100%; border-collapse:collapse; font-size:15px; color:rgba(255,255,255,.85); }
-  .gm-table th { text-align:left; color:rgba(217,163,95,.8); font-weight:400; font-size:12px; letter-spacing:.1em; text-transform:uppercase; padding:8px; border-bottom:1px solid rgba(217,163,95,.3); }
+  .gm-table th { text-align:left; color:rgba(217,163,95,.8); font-weight:400; font-size:12px; letter-spacing:.08em; text-transform:uppercase; padding:8px; border-bottom:1px solid rgba(217,163,95,.3); white-space:normal !important; overflow-wrap:break-word !important; word-break:normal !important; max-width:none !important; }
   .gm-table td { padding:8px; border-bottom:1px solid rgba(217,163,95,.1); vertical-align:top; }
   .gm-year { background:rgba(217,163,95,.12); color:#f4c77c; font-size:20px; letter-spacing:.12em; }
   .gm-harvest { background:rgba(255,255,255,.03); }
@@ -131,11 +132,15 @@ const css = `
   .gm-cl-row.is-off { opacity:.45; } .gm-cl-row.is-off .gm-cl-ref { text-decoration:line-through; }
   .gm-cl-ref { font-family:monospace; color:#f4c77c; font-size:16px; min-width:150px; }
   .gm-cl-meta { flex:1 1 160px; font-size:13px; color:rgba(255,255,255,.55); }
+  .gm-cl-state { display:inline-flex; flex-direction:column; gap:2px; }
+  .gm-cl-state b { display:inline-block; width:max-content; max-width:100%; border:1px solid; padding:1px 8px; font-size:11px; letter-spacing:.1em; font-weight:700; }
+  .gm-cl-state small { color:rgba(255,255,255,.65); font-size:12px; line-height:1.4; }
   .gm-cl-actions { display:flex; gap:6px; flex-wrap:wrap; }
   .gm-cl-actions .pcms-btn { font-size:12px; padding:3px 9px; }
   .gm-cl-edit { flex-basis:100%; display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:8px; padding:6px 0 4px 30px; }
   .gm-yearsum tr[aria-selected=true] td { background:rgba(217,163,95,.14); }
   @media (max-width:640px){ .gm-table { font-size:13px; }
+    .gm-table th { white-space:normal !important; overflow-wrap:break-word !important; word-break:normal !important; font-size:11px; letter-spacing:0.05em; }
     .gm-weather-table thead { display:none; } .gm-weather-table, .gm-weather-table tbody { display:block; }
     .gm-weather-table tr { display:grid; grid-template-columns:1fr 1fr; gap:4px 10px; padding:10px 0; border-bottom:1px solid rgba(217,163,95,.2); }
     .gm-weather-table td { display:block; border:0; padding:0 !important; } .gm-weather-table td[data-label]::before { content:attr(data-label); display:block; font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:rgba(217,163,95,.8); }
@@ -595,6 +600,16 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
   // V5 §13-14 : suppressions contrôlées par le serveur (codes remis, ouverts ou attribués protégés).
   const delCtx = { dataset, done: async (m) => { setError(""); setNotice(m); setSel(new Set()); await load(); onChanged(); }, fail: (m) => { setNotice(""); setError(m); } };
   const seriesCtx = { dataset, done: async (m) => { onChanged(); onClose(); window.alert(m); }, fail: (m) => setError(m) };
+  const otp = Boolean(detail.otpEnabled);
+  // V5.1 §14 : « SUPPRIMER L'ACCÈS CLIENT » ferme aussitôt l'espace, révoque sessions et parcours en cours.
+  const block = (list) => {
+    if (!list.length || !window.confirm(`Supprimer l'accès client de ${list.map((i) => i.commercialReference).join(", ")} ?\n\nL'espace client se ferme immédiatement, les vérifications en cours sont annulées. L'historique est conservé ; « Débloquer » rétablit l'accès.`)) return;
+    act("blockClientAccess", { instanceIds: list.map((i) => i.id) }, "Accès client supprimé : l'espace est fermé.");
+  };
+  const renew = (list) => {
+    if (!list.length || !window.confirm(`Donner accès : ${list.map((i) => i.commercialReference).join(", ")} redevient disponible pour une nouvelle attribution (double vérification). L'historique est conservé. Continuer ?`)) return;
+    act("renewClientAccess", { instanceIds: list.map((i) => i.id) }, "Code(s) de nouveau disponible(s).");
+  };
 
   return (
     <div className="pcms-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -616,8 +631,11 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
             <DeleteSelectionButton kind="instance" ids={selected.map((i) => i.id)} ctx={delCtx} />
             <DeleteAllButton kind="instance" seriesId={s.id} ctx={delCtx} label="Tout supprimer (codes de ce miel)" />
             <DeleteButton kind="series" id={s.id} ctx={seriesCtx} label="Supprimer la série" />
-            <button type="button" className="pcms-btn gm-mini" disabled={!selected.length} onClick={async () => { const r = await act("grantClientAccess", { instanceIds: selected.map((i) => i.id) }); if (r) setAccess(r.codes); }}>Donner accès client à la sélection</button>
-            <button type="button" className="pcms-btn gm-mini" disabled={!selected.some((i) => i.clientAccess)} onClick={() => act("grantClientAccess", { instanceIds: selected.filter((i) => i.clientAccess).map((i) => i.id), value: false }, "Accès client retiré.")}>Retirer l&apos;accès client</button>
+            {!otp && <button type="button" className="pcms-btn gm-mini" disabled={!selected.length} onClick={async () => { const r = await act("grantClientAccess", { instanceIds: selected.map((i) => i.id) }); if (r) setAccess(r.codes); }}>Donner accès client à la sélection</button>}
+            {!otp && <button type="button" className="pcms-btn gm-mini" disabled={!selected.some((i) => i.clientAccess)} onClick={() => act("grantClientAccess", { instanceIds: selected.filter((i) => i.clientAccess).map((i) => i.id), value: false }, "Accès client retiré.")}>Retirer l&apos;accès client</button>}
+            <button type="button" className="pcms-btn gm-mini pcms-btn-danger" disabled={!selected.some((i) => ["active", "verification", "herite"].includes(i.state))} onClick={() => block(selected.filter((i) => ["active", "verification", "herite"].includes(i.state)))}>Supprimer l&apos;accès client (sélection)</button>
+            <button type="button" className="pcms-btn gm-mini" disabled={!selected.some((i) => i.state === "bloque")} onClick={() => act("unblockClientAccess", { instanceIds: selected.filter((i) => i.state === "bloque").map((i) => i.id) }, "Accès client rétabli.")}>Débloquer la sélection</button>
+            <button type="button" className="pcms-btn gm-mini" disabled={!selected.some((i) => i.state === "expire")} onClick={() => renew(selected.filter((i) => i.state === "expire"))}>Donner accès (codes expirés)</button>
             <button type="button" className="pcms-btn gm-mini" disabled={!selected.some((i) => i.usedAt)} onClick={() => act("reactivateCodes", { instanceIds: selected.filter((i) => i.usedAt).map((i) => i.id) }, "Codes réactivés.")}>Réactiver la sélection</button>
             <label className="pcms-hint" style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={showDeleted} onChange={(e) => setShowDeleted(e.target.checked)} /> afficher les supprimés</label>
           </div>
@@ -632,8 +650,9 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
                 <input type="checkbox" aria-label={`Sélectionner ${i.commercialReference}`} disabled={off} checked={sel.has(i.id)} onChange={() => toggle(i.id)} />
                 <span className="gm-cl-ref">{i.commercialReference}</span>
                 <span className="gm-cl-meta">
-                  {off ? "supprimé" : i.status === "distribue" ? "distribué" : "disponible"}
-                  {i.clientName || i.clientEmail ? ` · ${[i.clientName, i.clientEmail].filter(Boolean).join(" — ")}` : ""}
+                  <CodeState i={i} />
+                  {i.status === "distribue" ? " · distribué" : ""}
+                  {i.clientName || i.clientEmail || i.clientPhone ? ` · ${[i.clientName, i.clientEmail, i.clientPhone].filter(Boolean).join(" — ")}` : ""}
                   {i.lastSentAt ? ` · envoyé le ${new Date(i.lastSentAt).toLocaleDateString("fr-FR")}` : ""}
                   {i.originalReference ? ` · à l'origine ${i.originalReference}` : ""}
                   {!off && i.clientAccess ? " · accès client ✓" : ""}
@@ -642,10 +661,15 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
                 {!off && (
                   <span className="gm-cl-actions">
                     <DeleteButton kind="instance" id={i.id} ctx={delCtx} className="pcms-btn pcms-btn-danger" />
-                    <button type="button" className="pcms-btn" onClick={() => setEdit(edit?.id === i.id ? null : { id: i.id, commercialReference: i.commercialReference, clientName: i.clientName || "", clientEmail: i.clientEmail || "", note: i.note || "" })}>Modifier</button>
+                    <button type="button" className="pcms-btn" onClick={() => setEdit(edit?.id === i.id ? null : { id: i.id, commercialReference: i.commercialReference, clientName: i.clientName || "", clientEmail: i.clientEmail || "", clientDial: "+33", clientPhone: i.clientPhone || "", note: i.note || "" })}>Modifier</button>
                     <button type="button" className="pcms-btn" onClick={() => setMailFor([i])}>Envoyer par e-mail</button>
-                    <button type="button" className="pcms-btn" onClick={async () => { const r = await act("grantClientAccess", { instanceIds: [i.id] }); if (r) setAccess(r.codes); }}>{i.clientAccess ? "Accès client ✓ (lien)" : "Donner accès client"}</button>
-                    {i.clientAccess && <button type="button" className="pcms-btn" onClick={() => act("grantClientAccess", { instanceIds: [i.id], value: false }, "Accès client retiré.")}>Retirer l&apos;accès</button>}
+                    {/* V5.1 : avec la double vérification, un code DISPONIBLE n'a pas besoin d'accès donné. */}
+                    {!otp && <button type="button" className="pcms-btn" onClick={async () => { const r = await act("grantClientAccess", { instanceIds: [i.id] }); if (r) setAccess(r.codes); }}>{i.clientAccess ? "Accès client ✓ (lien)" : "Donner accès client"}</button>}
+                    {!otp && i.clientAccess && <button type="button" className="pcms-btn" onClick={() => act("grantClientAccess", { instanceIds: [i.id], value: false }, "Accès client retiré.")}>Retirer l&apos;accès</button>}
+                    {["active", "verification", "herite"].includes(i.state) && <button type="button" className="pcms-btn pcms-btn-danger" onClick={() => block([i])}>Supprimer l&apos;accès client</button>}
+                    {i.state === "bloque" && <button type="button" className="pcms-btn" onClick={() => act("unblockClientAccess", { instanceIds: [i.id] }, "Accès client rétabli.")}>Débloquer</button>}
+                    {i.state === "expire" && <button type="button" className="pcms-btn" onClick={() => renew([i])}>Donner accès</button>}
+                    {i.state === "active" && <small className="pcms-hint" style={{ flexBasis: "100%" }}>Le bouton « Donner accès » sera disponible à l&apos;expiration de la période de six mois.</small>}
                     {i.usedAt && <button type="button" className="pcms-btn" onClick={() => act("reactivateCodes", { instanceIds: [i.id] }, `${i.commercialReference} réactivé : une nouvelle période de 6 mois commence à sa prochaine utilisation.`)}>Réactiver</button>}
                   </span>
                 )}
@@ -654,6 +678,15 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
                     <Field label="Code"><input className="pcms-input" value={edit.commercialReference} onChange={(e) => setEdit({ ...edit, commercialReference: e.target.value })} /></Field>
                     <Field label="Client"><input className="pcms-input" value={edit.clientName} onChange={(e) => setEdit({ ...edit, clientName: e.target.value })} /></Field>
                     <Field label="E-mail du client"><input className="pcms-input" type="email" value={edit.clientEmail} onChange={(e) => setEdit({ ...edit, clientEmail: e.target.value })} /></Field>
+                    {/* V5.1 §10 : contact associé au coffret (association préalable) ; un numéro saisi avec « + » garde son indicatif. */}
+                    <Field label="Téléphone mobile du client">
+                      <span style={{ display: "flex", gap: 6 }}>
+                        <select className="pcms-input" style={{ maxWidth: 120 }} value={edit.clientDial} onChange={(e) => setEdit({ ...edit, clientDial: e.target.value })} aria-label="Indicatif">
+                          {DIAL_CODES.map((d) => <option key={d.code} value={d.code}>{d.code} {d.label}</option>)}
+                        </select>
+                        <input className="pcms-input" type="tel" value={edit.clientPhone} onChange={(e) => setEdit({ ...edit, clientPhone: e.target.value })} placeholder="06 12 34 56 78 ou +262 692…" />
+                      </span>
+                    </Field>
                     <Field label="Note"><input className="pcms-input" value={edit.note} onChange={(e) => setEdit({ ...edit, note: e.target.value })} /></Field>
                     <div><button type="button" className="pcms-btn pcms-btn-primary gm-mini" onClick={async () => { const r = await act("updateInstance", edit, "Code modifié."); if (r) setEdit(null); }}>Enregistrer</button>
                       <button type="button" className="pcms-btn gm-mini" onClick={() => setEdit(null)}>Annuler</button></div>
@@ -667,6 +700,37 @@ function CodeListModal({ dataset, seriesId, documents, onClose, onChanged }) {
       </section>
       {mailFor && <MailModal dataset={dataset} items={mailFor} variety={v} harvest={detail.harvest} documents={documents} onClose={() => setMailFor(null)} onSent={async (msg) => { setMailFor(null); setSel(new Set()); setNotice(msg); await load(); onChanged(); }} />}
     </div>
+  );
+}
+
+// V5 §22 / V5.1 §04 : états des codes produit (calculés par le serveur).
+const CODE_STATES = {
+  disponible: { label: "DISPONIBLE", color: "#5fd38a" },
+  verification: { label: "VÉRIFICATION EN COURS", color: "#f0a64a" },
+  active: { label: "ACTIVÉ POUR VOTRE CLIENT", color: "#f4c77c" },
+  herite: { label: "ACCÈS DONNÉ (ancien parcours)", color: "#7fb3e0" },
+  expire: { label: "EXPIRÉ", color: "#b0a090" },
+  bloque: { label: "ACCÈS CLIENT SUPPRIMÉ", color: "#e57373" },
+  supprime: { label: "SUPPRIMÉ", color: "#777" },
+};
+const daysLeft = (iso) => Math.max(0, Math.ceil((Date.parse(iso) - Date.now()) / 86400000));
+function CodeState({ i }) {
+  const st = CODE_STATES[i.state] || CODE_STATES.disponible;
+  const a = i.attribution;
+  const d = (x) => new Date(x).toLocaleDateString("fr-FR");
+  return (
+    <span className="gm-cl-state">
+      <b style={{ color: st.color, borderColor: st.color }}>{st.label}</b>
+      {a && (i.state === "active" || i.state === "expire" || i.state === "bloque") && (
+        <small>
+          activé le {d(a.activatedAt)} · fin le {d(a.expiresAt)}{i.state === "active" ? ` · ${daysLeft(a.expiresAt)} jour(s) restant(s)` : ""}
+          {a.email ? ` · e-mail ${a.email} ${a.emailVerifiedAt ? "✓ vérifié" : ""}` : ""}
+          {a.phone ? ` · tél. ${a.phone} ${a.phoneVerifiedAt ? "✓ vérifié" : ""}` : ""}
+          {a.migratedFromLegacy ? " · repris de l'ancien parcours (six mois conservés)" : ""}
+          {` · ${a.consultations || 0} consultation(s)`}
+        </small>
+      )}
+    </span>
   );
 }
 
@@ -687,7 +751,6 @@ function AccessBox({ codes, onClose }) {
           <span className="gm-cl-actions">
             <button type="button" className="pcms-btn" onClick={() => copy(c.reference, `c${c.instanceId}`)}>{copied === `c${c.instanceId}` ? "Copié ✓" : "Copier le code"}</button>
             <button type="button" className="pcms-btn" onClick={() => copy(link(c), `l${c.instanceId}`)}>{copied === `l${c.instanceId}` ? "Copié ✓" : "Copier le lien"}</button>
-            <a className="pcms-btn" href={link(c)} target="_blank" rel="noopener noreferrer">Ouvrir l&apos;espace client ↗</a>
           </span>
         </div>
       ))}
@@ -941,7 +1004,7 @@ function WeatherCapture({ snap, dataset, run, onChanged }) {
   };
   return (
     <section className="pcms-panel gm-weather" style={serif}>
-      <p className="pcms-panel-title">1. Données terrestres du jour de la récolte</p>
+      <p className="pcms-panel-title">1. Données GPS géo météorologiques des récoltes du jour de la récolte</p>
       <p className="pcms-section-title">A. Données météo</p>
       <p className="gm-weather-help">Le jour de la récolte, <b>sur place et au moment même de la récolte</b>, cliquez (ou touchez sur le téléphone) le bouton <b>« Enregistrer les informations météo »</b>. La météo est relevée en direct (service Open-Meteo) au point GPS du lieu de récolte, puis <b>consignée avec la date et l&apos;heure</b>. Si la récolte a eu lieu plus tôt, indiquez son <b>moment (date et heure, heure de La Réunion)</b> : la météo enregistrée est alors celle de <b>ce moment même</b> (valeurs horaires interpolées à la minute), pas celle du moment du clic. Choisissez la récolte concernée pour y rattacher directement le relevé.</p>
       <div className="gm-weather-row">
@@ -1334,6 +1397,8 @@ export default function GestionModule() {
       {tab === "dashboard" && (
         <section className="pcms-panel" style={serif}>
           <p className="pcms-panel-title">Tableau de bord</p>
+          <div className="pcms-actions" style={{marginBottom:20}}><ResetInformationButton ctx={del} /></div>
+          <InformationCollections snap={snap} ctx={del} />
           <div className="gm-kpis">
             {kpis.map(([l, n, t]) => <button key={l} type="button" className="gm-kpi gm-kpi-link" onClick={() => setTab(t)} title={`Ouvrir l'onglet correspondant`}><b>{n}</b><span>{l}</span></button>)}
           </div>
@@ -1496,7 +1561,7 @@ export default function GestionModule() {
 
       {tab === "varietes" && (
         <section className="pcms-panel" style={serif}>
-          <p className="pcms-panel-title">3. Variétés de miels</p>
+          <p className="pcms-panel-title">3. Description des miels</p>
           {snap.varieties.length > 0 && (
             <SelectionBar kind="variety" s={varSel} total={snap.varieties.length} ctx={del} allProps={{ label: "Tout supprimer (variétés)" }}>
               {snap.varieties.some((v) => v.status === "archived") && <DeleteAllButton kind="variety" scope="archived" ctx={del} label="Tout supprimer (archivées)" />}
@@ -1533,7 +1598,7 @@ export default function GestionModule() {
 
       {tab === "analyses" && (
         <section className="pcms-panel" style={serif}>
-          <p className="pcms-panel-title">4. Analyses Eurofins (PDF, stockage privé)</p>
+          <p className="pcms-panel-title">4. Documents des analyses Eurofins (PDF, stockage privé)</p>
           <div className="pcms-form-grid">
             <Field label="Nom du document"><input {...bindD("title")} /></Field>
             <Field label="Référence d'analyse"><input {...bindD("analysisRef")} /></Field>
@@ -1644,7 +1709,7 @@ export function GestionAdminSection({ section }) {
       {section === "parametres" && <div style={serif}><Settings snap={snap} run={run} dataset={dataset} /></div>}
       {section === "espace" && (
         <div style={serif}>
-          <ClientSpaceAdmin snap={snap} dataset={dataset} run={run} openMail={(items, detail) => setSpaceMail({ items, detail })} />
+          <ClientSpaceAdmin snap={snap} dataset={dataset} run={run} del={del} openMail={(items, detail) => setSpaceMail({ items, detail })} />
           <p className="pcms-hint" style={{ textAlign: "center" }}>La publication des fiches se fait dans Gestion → 2. Descriptions des récoltes → 4. Fiches de miel.</p>
         </div>
       )}
@@ -1858,6 +1923,37 @@ function ValiditySetting({ months, run }) {
   );
 }
 
+// V5.1 §28 : double vérification e-mail + SMS — désactivée par défaut ; activable seulement avec un
+// fournisseur de SMS opérationnel et la phrase confirmant que la réception réelle a été validée.
+function DoubleVerifySetting({ st, smsOk, run }) {
+  const [phrase, setPhrase] = useState("");
+  const [pre, setPre] = useState("");
+  return (
+    <div style={{ marginBottom: 18 }}>
+      <p>Statut : <b>{st.clientOtp ? "ACTIVE — le code gravé seul n'ouvre plus l'espace client" : "désactivée — ancien parcours (accès donné par l'administration)"}</b></p>
+      <p className="pcms-hint">Fournisseur de SMS : {smsOk ? "opérationnel" : "aucun fournisseur opérationnel (choix et autorisation du propriétaire requis)"}. Première activation : code gravé, e-mail, téléphone, code e-mail (XXX-123-E1) et code SMS (6 chiffres), puis « Activer mon espace client ». Connexions suivantes : code e-mail seul.</p>
+      {!st.clientOtp ? (
+        <>
+          <Field label="Saisissez « réception des e-mails et des sms validée »"><input className="pcms-input" value={phrase} onChange={(e) => setPhrase(e.target.value)} /></Field>
+          <button type="button" className="pcms-btn pcms-btn-primary" disabled={!smsOk} onClick={() => run("updateSettings", { clientOtp: true, confirmation: phrase }, "Double vérification activée.")}>Activer la double vérification</button>
+        </>
+      ) : (
+        <button type="button" className="pcms-btn" onClick={() => window.confirm("Désactiver la double vérification ? L'ancien parcours reprend.") && run("updateSettings", { clientOtp: false }, "Double vérification désactivée.")}>Désactiver</button>
+      )}
+      <p style={{ marginTop: 14 }}>Association préalable : <b>{st.clientPreassociation !== false ? "exigée" : "non exigée"}</b></p>
+      <p className="pcms-hint">Le code gravé est prévisible : la double vérification prouve la maîtrise d&apos;une adresse et d&apos;un numéro, pas la possession du coffret. Exigée, l&apos;association préalable n&apos;autorise l&apos;activation que si l&apos;e-mail ou le téléphone du client a été enregistré sur le code (bouton « Modifier » de la liste des codes) ; un contact enregistré ne peut pas être remplacé par le client.</p>
+      {st.clientPreassociation !== false ? (
+        <>
+          <Field label="Saisissez « attribution sans contact préalable acceptée »"><input className="pcms-input" value={pre} onChange={(e) => setPre(e.target.value)} /></Field>
+          <button type="button" className="pcms-btn" onClick={() => run("updateSettings", { clientPreassociation: false, confirmation: pre }, "Association préalable non exigée.")}>Ne plus exiger l&apos;association préalable</button>
+        </>
+      ) : (
+        <button type="button" className="pcms-btn pcms-btn-primary" onClick={() => run("updateSettings", { clientPreassociation: true }, "Association préalable exigée.")}>Exiger l&apos;association préalable</button>
+      )}
+    </div>
+  );
+}
+
 function Settings({ snap, run, dataset }) {
   const st = snap.settings;
   const [tpl, setTpl] = useState(st.referenceTemplate);
@@ -1868,6 +1964,8 @@ function Settings({ snap, run, dataset }) {
       <p className="pcms-panel-title">Paramètres</p>
       <p className="pcms-section-title">Validité des codes clients</p>
       <ValiditySetting months={st.codeValidityMonths || 6} run={run} />
+      <p className="pcms-section-title">Accès client : double vérification e-mail + SMS</p>
+      <DoubleVerifySetting st={st} smsOk={Boolean(snap.smsReady)} run={run} />
       <p className="pcms-section-title">Format de la référence commerciale</p>
       <Field label="Gabarit"><input className="pcms-input" value={tpl} onChange={(e) => setTpl(e.target.value)} disabled={st.referenceFormatValidated} /></Field>
       <p className="pcms-hint">Format officiel validé par Dimitri (06/12/2026) : <b>001-049/312</b> = gabarit {"{NUM_RECOLTE:3}-{FIN_SERIE:3}/{TOTAL_RECOLTE:3}"} (n° de la pièce dans la récolte – dernier n° de la plage de la variété / total de la récolte). Autres jetons : {"{ANNEE} {RECOLTE:2} {VARIETE} {NUM:3} {TOTAL_VARIETE:3} {DEBUT_SERIE:3}"}. Les codes déjà générés ne changent jamais.</p>

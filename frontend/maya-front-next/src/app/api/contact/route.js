@@ -137,7 +137,10 @@ export async function POST(request) {
   const lang     = get("lang") || "fr";
   // Objet facultatif, liste fermée (cadre « Code déjà utilisé ! » de
   // /acces-analyses-eurofins et de l'espace client).
-  const objet    = get("objet") === "Contacter La Maison" ? "Contacter La Maison" : "";
+  // V5.1 §22 : demande issue de l'assistance « Code client : problème ? » (indicateur seulement :
+  // aucun code n'est transmis, aucun nouveau code n'est jamais émis automatiquement).
+  const demande  = get("demande") === "acces-code-client" ? "acces-code-client" : "";
+  const objet    = demande ? "Problème d'accès code client" : get("objet") === "Contacter La Maison" ? "Contacter La Maison" : "";
 
   if (!nom || !prenom || !email || !message) {
     return NextResponse.json({ error: "Veuillez remplir tous les champs obligatoires." }, { status: 422 });
@@ -148,9 +151,9 @@ export async function POST(request) {
 
   const id        = generateId();
   const baseUrl   = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
-  const fields    = { id, lang, profil, nom, prenom, email, contexte, message };
+  const fields    = { id, lang, profil, nom, prenom, email, contexte, message, ...(demande ? { demande } : {}) };
   // Adresse publique : contact@mayalabdel.com — livraison réelle dans la boîte Gmail
-  const recipient = process.env.CONTACT_EMAIL || "mayalabdel@gmail.com";
+  const recipient = "mayalabdel@gmail.com";
   // Sujet ASCII-safe : pas de ® pour éviter les caractères bizarres dans Outlook
   const subject   = objet
     ? `[Maya l'abdel] ${objet} - ${prenom} ${nom}`
@@ -162,23 +165,27 @@ export async function POST(request) {
   logEmailLocally({ to: recipient, subject, ...fields });
 
   if (!transporter) {
+    if (process.env.NODE_ENV === "production") return NextResponse.json({ error: "Envoi momentanément indisponible. Veuillez réessayer ultérieurement." }, { status: 503 });
     console.log(`\n[DEV] Email capturé → data/sent-emails.log (id: ${id}, lang: ${lang})\n`);
     return NextResponse.json({ ok: true });
   }
 
-  // 2 — Répondre immédiatement au navigateur
-  // 3 — SMTP part en arrière-plan (fire-and-forget) : le visiteur n'attend plus
-  transporter.sendMail({
+  // Le succès affiché au visiteur exige l'acceptation effective par SMTP.
+  try {
+  const delivery = await transporter.sendMail({
     from: `"Maya l'abdel Contact" <${process.env.SMTP_USER}>`,
     replyTo: `"${prenom} ${nom}" <${email}>`,
     to: recipient,
     subject,
     html: buildHtmlBody({ ...fields, baseUrl }),
     text: `[${lang.toUpperCase()}] Profil: ${profil}\nPrenom: ${prenom}\nNom: ${nom}\nEmail: ${email}\nContexte: ${contexte}\n\n${message}`,
-  }).catch((err) => {
-    console.error("[contact] Erreur SMTP :", err.message);
-    logEmailError({ id, email, subject, error: err.message });
   });
+  if (!delivery.accepted?.length || delivery.rejected?.length) throw new Error("Destinataire refusé par SMTP");
+  } catch (err) {
+    console.error("[contact] Envoi refusé :", err.code || "SMTP_ERROR");
+    logEmailError({ id, email, subject, error: err.code || "SMTP_ERROR" });
+    return NextResponse.json({ error: "Votre message n’a pas pu être envoyé. Veuillez réessayer ultérieurement." }, { status: 502 });
+  }
 
   return NextResponse.json({ ok: true });
 }

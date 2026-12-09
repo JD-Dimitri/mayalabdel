@@ -5,6 +5,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { translations } from "@/data/translations";
 import withBrand from "@/components/ui/withBrand";
 import UsedCodeNotice from "@/components/UsedCodeNotice";
+import ClientCodeHelp from "@/components/ClientCodeHelp";
 
 // Choix de la récolte quand un même code produit existe dans plusieurs récoltes.
 const CHOICE_TEXT = {
@@ -26,7 +27,7 @@ const REASON_KEY = {
 };
 
 // Parcours en 2 étapes (voir src/cms/services/accessCodeService.ts) :
-//  1) code fiche (ex. "22-037/500") -> affiche la fiche descriptive du
+//  1) code fiche (ancien format CMS) -> affiche la fiche descriptive du
 //     produit (provenance, présentation) via /api/eurofins/verify ;
 //  2) depuis cette fiche, bouton "Accéder au document Eurofins" -> demande
 //     le code document (alphanumérique) -> débloque les documents via
@@ -86,6 +87,13 @@ export default function AccesAnalysesEurofinsPage() {
         return;
       }
       setChoices(null);
+      if (data.kind === "verify") {
+        // V5.1 : double vérification e-mail + SMS dans l'espace client. Le code saisi est transmis par
+        // le stockage de session de l'onglet (jamais dans l'adresse) pour éviter une nouvelle saisie.
+        try { sessionStorage.setItem("maya-client-code", code.trim()); } catch {}
+        window.location.assign(`${currentLang && currentLang !== "fr" ? `/${currentLang}` : ""}${data.redirect}`);
+        return;
+      }
       if (data.kind === "client") {
         // Accès Eurofins = espace client complet (même session, sans ressaisie du code).
         if (data.redirect) {
@@ -213,6 +221,16 @@ export default function AccesAnalysesEurofinsPage() {
           transition: border-color 0.4s, color 0.4s;
           margin: 4px auto 0;
         }
+        .ae-submit-row {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: center;
+          margin-top: 4px;
+        }
+        .ae-submit-row .ae-btn { margin: 0; }
+        .ae-submit-spacer { width: 44px; flex: 0 0 44px; }
+        .ae-submit-row .cch-panel { flex: 0 0 100%; }
         .ae-btn:hover:not(:disabled) {
           border-color: #d9a35f;
           color: #fff;
@@ -428,9 +446,14 @@ export default function AccesAnalysesEurofinsPage() {
               placeholder={t.codePlaceholder}
               autoComplete="off"
             />
-            <button type="submit" className="ae-btn" disabled={status === "loading"}>
-              {status === "loading" ? t.loading : t.submitBtn}
-            </button>
+            {/* V5.2 : « ? » d'assistance très discret, aligné à droite du bouton (le bouton reste centré). */}
+            <div className="ae-submit-row">
+              <span className="ae-submit-spacer" aria-hidden="true" />
+              <button type="submit" className="ae-btn" disabled={status === "loading"}>
+                {status === "loading" ? t.loading : t.submitBtn}
+              </button>
+              <ClientCodeHelp lang={currentLang} />
+            </div>
           </form>
         )}
 

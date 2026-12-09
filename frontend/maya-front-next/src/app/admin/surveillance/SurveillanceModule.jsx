@@ -87,10 +87,10 @@ export default function SurveillanceModule() {
     return () => clearInterval(t);
   }, [tab, reload]);
 
-  const run = async (action, payload, ok) => {
+  const run = async (action, payload, ok, password) => {
     setError(""); setNotice("");
     try {
-      const res = await fetch("/api/admin/surveillance", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, payload }) });
+      const res = await fetch("/api/admin/surveillance", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, payload, password }) });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) { setError(d.error || "Action impossible."); return null; }
       if (ok) setNotice(ok);
@@ -186,7 +186,17 @@ export default function SurveillanceModule() {
   );
 }
 
+function BulkRemoval({kind,items,selected,setSelected,run}) {
+  const [ids,setIds]=useState(null);const [password,setPassword]=useState("");const [phrase,setPhrase]=useState("");const [busy,setBusy]=useState(false);
+  const remove=async()=>{setBusy(true);try{const r=await run("deleteSelection",{kind,ids,phrase},"Sélection supprimée.",password);if(r){setIds(null);setSelected([]);setPassword("");setPhrase("");}}finally{setBusy(false);}};
+  return <>
+    <div className="pcms-actions"><label className="pcms-checkbox-label"><input type="checkbox" checked={items.length>0&&items.every(i=>selected.includes(i.id))} onChange={e=>setSelected(e.target.checked?items.map(i=>i.id):[])}/>Tout sélectionner</label><button type="button" className="pcms-btn pcms-btn-danger" disabled={!selected.length} onClick={()=>setIds(items.filter(i=>selected.includes(i.id)).map(i=>i.id))}>Supprimer la sélection</button><button type="button" className="pcms-btn pcms-btn-danger" disabled={!items.length} onClick={()=>setIds(items.map(i=>i.id))}>Supprimer tout</button></div>
+    {ids && <div className="pcms-panel" role="dialog" aria-label="Confirmer la suppression"><p>{ids.length} {kind==='cameras'?'caméra(s) et toutes leurs images':'image(s)'} seront définitivement supprimées.</p><div className="pcms-form-grid"><Field label="Saisissez je supprime tout"><input className="pcms-input" value={phrase} onChange={e=>setPhrase(e.target.value)}/></Field><Field label="Mot de passe administrateur"><input type="password" autoComplete="current-password" className="pcms-input" value={password} onChange={e=>setPassword(e.target.value)}/></Field></div><div className="pcms-actions"><button type="button" className="pcms-btn pcms-btn-danger" disabled={busy||!ids.length||phrase!=="je supprime tout"||!password} onClick={remove}>Confirmer la suppression</button><button type="button" className="pcms-btn" disabled={busy} onClick={()=>{setIds(null);setPassword("");setPhrase("");}}>Annuler</button></div></div>}
+  </>;
+}
+
 function Cameras({ snap, run, onKey }) {
+  const [selected,setSelected]=useState([]);
   const empty = { id: "", name: "", location: "", brand: "", mode: "envoi", streamUrl: "", expectedEveryMinutes: "60", note: "", active: true };
   const [f, setF] = useState(empty);
   const bind = (k) => ({ className: "pcms-input", value: f[k] ?? "", onChange: (e) => setF({ ...f, [k]: e.target.value }) });
@@ -198,11 +208,12 @@ function Cameras({ snap, run, onKey }) {
   return (
     <section className="pcms-panel" style={serif}>
       <p className="pcms-panel-title">Caméras</p>
+      <BulkRemoval kind="cameras" items={snap.cameras} selected={selected} setSelected={setSelected} run={run}/>
       {snap.cameras.length > 0 && (
         <div className="sv-scroll"><table className="sv-table"><thead><tr><th>Caméra</th><th>Emplacement</th><th>Connexion</th><th>Statut</th><th>Images</th><th /></tr></thead><tbody>
           {snap.cameras.map((c) => (
             <tr key={c.id}>
-              <td>{c.name}<div className="pcms-hint">{c.brand}</div></td>
+              <td><label className="pcms-checkbox-label"><input type="checkbox" checked={selected.includes(c.id)} onChange={e=>setSelected(s=>e.target.checked?[...s,c.id]:s.filter(id=>id!==c.id))}/>{c.name}</label><div className="pcms-hint">{c.brand}</div></td>
               <td>{c.location}</td>
               <td>{c.mode === "envoi" ? `envoi d'images (attendu toutes les ${c.expectedEveryMinutes} min)` : "flux en direct"}{c.streamUrl && <div className="pcms-hint">flux : {c.streamUrl.replace(/\/\/[^@/]*@/, "//•••@").slice(0, 60)}</div>}</td>
               <td>{badge(c.status)}</td>
@@ -242,6 +253,7 @@ function Images({ snap, run, onZoom, camName }) {
   return (
     <section className="pcms-panel" style={serif}>
       <p className="pcms-panel-title">Images</p>
+      <BulkRemoval kind="images" items={list} selected={[...sel]} setSelected={ids=>setSel(new Set(ids))} run={run}/>
       <div className="pcms-actions" style={{ marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
         <select className="pcms-select" style={{ maxWidth: 280 }} value={cam} onChange={(e) => setCam(e.target.value)}><option value="">Toutes les caméras</option>{snap.cameras.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <span className="pcms-hint">{list.length} image(s) · {sel.size} sélectionnée(s)</span>

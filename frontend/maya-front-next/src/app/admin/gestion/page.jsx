@@ -23,6 +23,11 @@ export default async function GestionPage() {
           <span style={{ color: "#f4c77c", fontSize: "16px" }}>✦</span>
           <span style={{ display: "block", width: "60px", height: "1px", background: "linear-gradient(to left, transparent, rgba(244,199,124,0.5))" }} />
         </div>
+        <form action="/api/admin/logout" method="POST" style={{ display: "inline" }}>
+          <button type="submit" style={{ ...serif, color: "rgba(244,199,124,0.7)", fontSize: "14px", letterSpacing: ".2em", textTransform: "uppercase", background: "none", border: "1px solid rgba(244,199,124,0.3)", padding: "8px 16px", borderRadius: "4px", cursor: "pointer" }}>
+            DECONNECTER
+          </button>
+        </form>
       </div>
 
       <GestionModule />

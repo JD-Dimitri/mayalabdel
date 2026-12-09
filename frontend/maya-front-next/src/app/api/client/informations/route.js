@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { verifyClientCode, verifyProductCode, resumeClientAccess, clientSpacePreview, previewCodeSpace } from "@/lib/gestion/service.mjs";
+import { verifyClientCode, verifyProductCode, resumeClientAccess, resumeClientEmail, clientOtpEnabled, clientSpacePreview, previewCodeSpace } from "@/lib/gestion/service.mjs";
 import { isAdmin } from "@/lib/gestion/http";
 import { CLIENT_COOKIE, makeClientSession, readClientSession } from "@/lib/gestion/clientSession.mjs";
 import { makeDocToken } from "@/lib/eurofinsDocs";
@@ -70,6 +70,8 @@ function publicPayload(r) {
       referenceCount: p.referenceCount,
     })),
     documents: r.documents.map(docOut),
+    // V5.1 : sommaire « VOS MIELS » d'un client identifié par son adresse vérifiée.
+    honeys: Array.isArray(r.honeys) ? r.honeys : null,
   };
 }
 
@@ -86,7 +88,9 @@ export async function GET(request) {
   const jar = await cookies();
   const session = readClientSession(jar.get(CLIENT_COOKIE)?.value);
   if (!session) return NextResponse.json({ ok: false, reason: "no_session" }, { headers: NO_STORE });
-  const r = resumeClientAccess("real", session.kind, session.id);
+  // V5.1 : session « email » = tous les coffrets actifs de l'adresse vérifiée (état relu à chaque requête :
+  // un accès bloqué ou expiré referme aussitôt l'espace).
+  const r = session.kind === "email" ? await resumeClientEmail("real", session.id, { count: true }) : resumeClientAccess("real", session.kind, session.id);
   if (!r.ok) {
     const res = NextResponse.json({ ok: false, reason: r.reason === "expired" ? "expired" : "no_session" }, { headers: NO_STORE });
     res.cookies.set(CLIENT_COOKIE, "", cookieOptions(0));
@@ -125,6 +129,9 @@ export async function POST(request) {
     if (!pv.ok) return NextResponse.json({ ok: false, reason: "not_found" }, { headers: NO_STORE });
     return NextResponse.json({ ...publicPayload(pv), clientAccess: pv.clientAccess }, { headers: NO_STORE });
   }
+  // V5.1 §12 : avec la double vérification active, le code gravé seul n'ouvre jamais de session ;
+  // le client est dirigé vers le parcours e-mail + SMS (/api/client/acces).
+  if (clientOtpEnabled("real") && !/^MLC[-\s]?/i.test(code)) return NextResponse.json({ ok: false, reason: "verification_required" }, { headers: NO_STORE });
   // Compatibilité : les anciens codes d'accès MLC-XXXX-XXXX-XXXX restent lus.
   const choice = typeof body?.choice === "string" ? body.choice.slice(0, 64) : null;
   const r = /^MLC[-\s]?[A-Z0-9]{4}[-\s]?[A-Z0-9]{4}/i.test(code) ? await verifyClientCode("real", code) : await verifyProductCode("real", code, choice);

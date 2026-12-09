@@ -5,7 +5,20 @@ import { verifySession } from "@/lib/admin-auth";
 import { getMessageById, getAllMessages } from "@/lib/messages";
 import { translate } from "@/lib/translate";
 import ReplyForm from "./ReplyForm";
+import MessageSelection from "./MessageSelection";
 import LogoText from "@/components/ui/LogoText";
+import { MESSAGE_STATES, readMessageStates, messageState } from "@/lib/messageStates";
+
+// V5.1 §22 : demandes issues de l'assistance « Code client : problème ? », signalées et suivies.
+function AccessBadge({ state }) {
+  const st = MESSAGE_STATES.find((x) => x.id === state) || MESSAGE_STATES[0];
+  return (
+    <span style={{ display: "inline-flex", flexWrap: "wrap", gap: 6, margin: "8px 0 0" }}>
+      <span style={{ ...serif, fontSize: 11, letterSpacing: ".14em", color: "#000", background: "#f4c77c", padding: "2px 8px" }}>PROBLÈME D&apos;ACCÈS CODE CLIENT</span>
+      <span style={{ ...serif, fontSize: 12, color: st.color, border: `1px solid ${st.color}`, padding: "1px 8px" }}>{st.label}</span>
+    </span>
+  );
+}
 
 const serif = { fontFamily: "var(--font-cormorant), Georgia, serif" };
 
@@ -101,6 +114,7 @@ export default async function ReceptionMailsPage({ searchParams }) {
 
   if (!id) {
     const messages = getAllMessages();
+    const states = readMessageStates();
 
     return (
       <div className="rmc-page">
@@ -121,7 +135,9 @@ export default async function ReceptionMailsPage({ searchParams }) {
               Aucun message reçu pour l&apos;instant.
             </p>
           ) : (
-            messages.map((m) => (
+            <MessageSelection>{messages.map((m) => (
+              <div key={m.id}>
+              <label className="rmc-select"><input type="checkbox" name="messageId" value={m.id} /> Sélectionner le message de {m.prenom} {m.nom}</label>
               <a
                 key={m.id}
                 className="rmc-card rmc-card--link"
@@ -135,11 +151,13 @@ export default async function ReceptionMailsPage({ searchParams }) {
                     {new Date(m.date).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
                   </p>
                 </div>
+                {m.demande === "acces-code-client" && <AccessBadge state={messageState(states, m.id)} />}
                 <p style={{ ...serif, color: "rgba(255,255,255,0.55)", fontSize: "14px", margin: "8px 0 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {m.message}
                 </p>
               </a>
-            ))
+              </div>
+            ))}</MessageSelection>
           )}
 
           <div className="rmc-nav">
@@ -200,6 +218,36 @@ export default async function ReceptionMailsPage({ searchParams }) {
             </p>
           </div>
         )}
+
+        {msg.demande === "acces-code-client" && (() => {
+          const st = readMessageStates()[msg.id];
+          const cur = st?.state || "nouvelle";
+          return (
+            <div className="rmc-card">
+              <p style={sectionLabelStyle}>Demande d&apos;accès code client</p>
+              <AccessBadge state={cur} />
+              <p style={{ ...serif, color: "rgba(255,255,255,0.6)", fontSize: 14, lineHeight: 1.6, margin: "12px 0" }}>
+                Aucun nouveau code n&apos;est émis automatiquement. Vérifiez l&apos;identité du client, puis, si nécessaire,
+                retirez l&apos;ancien moyen d&apos;accès et procédez à une nouvelle attribution sécurisée depuis Gestion
+                (la période de six mois n&apos;est jamais réinitialisée automatiquement).
+              </p>
+              <form method="POST" action="/api/admin/correspondance-etat" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+                <input type="hidden" name="id" value={msg.id} />
+                <label style={{ ...serif, color: "rgba(217,163,95,0.8)", fontSize: 13 }} htmlFor="etat">État</label>
+                <select id="etat" name="state" defaultValue={cur} style={{ minHeight: 40, background: "#000", color: "#fff", border: "1px solid rgba(217,163,95,.5)", padding: "0 8px" }}>
+                  {MESSAGE_STATES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+                </select>
+                <input name="note" maxLength={300} placeholder="Note interne (facultative)" style={{ flex: "1 1 180px", minHeight: 40, background: "#000", color: "#fff", border: "1px solid rgba(217,163,95,.3)", padding: "0 8px" }} />
+                <button type="submit" style={{ ...serif, minHeight: 40, padding: "0 14px", background: "transparent", color: "#f4c77c", border: "1px solid #d9a35f", cursor: "pointer" }}>Enregistrer l&apos;état</button>
+              </form>
+              {st?.history?.length > 0 && (
+                <ul style={{ ...serif, color: "rgba(255,255,255,0.45)", fontSize: 13, margin: "12px 0 0", paddingInlineStart: 18 }}>
+                  {st.history.slice().reverse().map((h, k) => <li key={k}>{new Date(h.at).toLocaleString("fr-FR")} — {MESSAGE_STATES.find((x) => x.id === h.state)?.label}{h.note ? ` · ${h.note}` : ""}</li>)}
+                </ul>
+              )}
+            </div>
+          );
+        })()}
 
         {/* ── Expéditeur ── */}
         <div className="rmc-card">

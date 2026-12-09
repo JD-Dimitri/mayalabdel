@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAdmin, sameOrigin, datasetOf } from "@/lib/gestion/http";
 import { verifyPassword } from "@/lib/admin-auth";
+import { planReset } from "@/lib/gestion/reset.mjs";
 import { snapshot, seriesDetail, previewSeries, planDeletion, runAction, PASSWORD_ACTIONS, INTERNAL_ACTIONS, GestionError } from "@/lib/gestion/service.mjs";
 import { listAccessGrants } from "@/cms/services/accessCodeService";
 
@@ -45,6 +46,7 @@ export async function POST(request) {
     if (action === "previewSeries") return NextResponse.json(previewSeries(dataset, body.payload || {}));
     // Plan de suppression (lecture seule) : dépendances, éléments bloqués, conséquences.
     if (action === "planDeletion") return NextResponse.json(planDeletion(dataset, body.payload || {}));
+    if (action === "planReset") return NextResponse.json(planReset(dataset));
     if (INTERNAL_ACTIONS.has(action)) return NextResponse.json({ error: "Action réservée à l'envoi par e-mail." }, { status: 403 });
     // V5 : « Supprimer la sélection » de plus d'un élément = opération massive → mot de passe exigé.
     const massive = action === "deleteMany" && Array.isArray(body.payload?.ids) && new Set(body.payload.ids).size > 1;

@@ -262,7 +262,8 @@ export default function AdminDashboard({ initialMaintenance, initialPaths }) {
         {/* Administration (V4) : sections sorties de la navigation Gestion */}
         <div className="border-t border-[#d9a35f]/10 pt-3.5 pb-1.5 text-center" style={{ display: "flex", gap: 18, justifyContent: "center", flexWrap: "wrap" }}>
           {[["/admin/historique", "Historique"], ["/admin/parametres", "Paramètres"], ["/admin/espace-client", "Espace client"]].map(([href, label]) => (
-            <Link key={href} href={href} className="italic text-[13px] tracking-[0.1em] text-[#f4c77c]/70 hover:text-[#f4c77c] transition-colors" style={serif}>{label} →</Link>
+            // Navigation complète (comme « Gestion → ») : la session administrateur est revérifiée par le proxy.
+            <a key={href} href={href} className="italic text-[13px] tracking-[0.1em] text-[#f4c77c]/70 hover:text-[#f4c77c] transition-colors" style={{ ...serif, display: "inline-flex", alignItems: "center", minHeight: 44, padding: "0 6px" }}>{label} →</a>
           ))}
         </div>
 

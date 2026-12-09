@@ -1,4 +1,6 @@
 // Espace client privé (accès par code) : jamais indexé.
+import "@/styles/private-spaces.css";
+
 export const metadata = {
   title: "Espace client — Maya l’abdel®",
   robots: { index: false, follow: false },

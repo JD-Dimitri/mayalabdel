@@ -64,6 +64,9 @@ frontend/maya-front-next/data/gestion-*.json
 frontend/maya-front-next/data/gestion-*.json.bak
 frontend/maya-front-next/data/gestion-images/
 frontend/maya-front-next/data/sauvegardes-gestion/
+frontend/maya-front-next/data/archives-remise-a-zero/
+frontend/maya-front-next/data/archives-correspondance/
+frontend/maya-front-next/data/sent-emails.log.*.tmp
 
 # Module /admin/surveillance : configuration et images des cameras (jamais publiees)
 frontend/maya-front-next/data/surveillance.json

@@ -13,6 +13,68 @@ import { GpsgmMap, GpsgmPointForm, CONDITIONS, SEASONS } from "./HarvestFlow";
 import { DeleteButton, DeleteAllButton, SelectionBar, RowCheck, useSelection } from "./Deletion";
 import { ModeBar, ModeFieldset, useEditMode } from "./EditMode";
 
+// ── Static Google Maps image with point overlay ──
+function StaticMapImage({ lat, lon, altitude, zoom = 14, width = 400, height = 280 }) {
+  const key = encodeURIComponent(`${lat},${lon}`);
+  const mapUrl = `https://maps.google.com/maps?q=${key}&z=${zoom}&t=k&output=embed`;
+  return (
+    <div className="gm-box" style={{ marginTop: 20, borderRadius: 8, overflow: 'hidden', border: '1px solid rgba(217,163,95,.35)' }}>
+      <div className="pcms-section-title" style={{ margin: 0, background: '#000', color: '#fff', padding: '8px 12px', fontSize: '14px', letterSpacing: '.1em', textTransform: 'uppercase' }}>Point GPSGM — Carte</div>
+      <iframe src={mapUrl} width={width} height={height} style={{ border: 0, width: '100%', height: height }} loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
+      <div style={{ padding: 10, background: '#0b0b0b', fontFamily: 'monospace', color: '#f4c77c', fontSize: '13px', borderBottomLeftRadius: 6, borderBottomRightRadius: 6 }}>
+        <div>Lat: {lat}</div>
+        <div>Lon: {lon}</div>
+        {altitude && <div>Alt: {altitude} m</div>}
+      </div>
+    </div>
+  );
+}
+
+// ── Formulaire de saisie manuelle des coordonnées GPS ──
+function ManualGpsForm({ point, setPoint, onSave, onCancel, sites, busy }) {
+  const v = point || { name: "", lat: "", lon: "", altitudeM: "", note: "", geo: { publish: "approx" }, apiary: {} };
+  const bind = (k, patch = {}) => ({
+    className: "pcms-input",
+    value: v[k] ?? "",
+    onChange: (e) => setPoint({ ...v, [k]: e.target.value }),
+    ...patch,
+  });
+  const setGeo = (k, x) => setPoint({ ...v, geo: { ...v.geo, [k]: x } });
+  const setApiary = (k, x) => setPoint({ ...v, apiary: { ...v.apiary, [k]: x } });
+
+  return (
+    <div className="gm-box" style={{ marginTop: 20 }}>
+      <div className="pcms-actions" style={{ alignItems: "center", gap: 10, marginBottom: 12 }}>
+        <p className="pcms-section-title" style={{ margin: 0, flex: 1 }}>Saisie manuelle des coordonnées GPS</p>
+        <button type="button" className="pcms-btn" onClick={onCancel}>← Retour</button>
+        <button type="button" className="pcms-btn pcms-btn-danger" onClick={() => { if (window.confirm("Supprimer ce point GPSGM ?")) onCancel(); }}>✕ Supprimer</button>
+      </div>
+      <div className="pcms-form-grid">
+        <Field label="Nom du point (interne)" required><input {...bind("name")} placeholder="ex. Rucher des Hauts" /></Field>
+        <Field label="Latitude (exacte, interne)" required><input {...bind("lat")} inputMode="decimal" placeholder="ex. -21.1234" /></Field>
+        <Field label="Longitude (exacte, interne)" required><input {...bind("lon")} inputMode="decimal" placeholder="ex. 55.5678" /></Field>
+        <Field label="Altitude (m)"><input {...bind("altitudeM")} inputMode="numeric" placeholder="ex. 150" /></Field>
+        <Field label="Nom du rucher (affiché au client)"><input {...bind("apiary.displayName")} placeholder="ex. Rucher des Hauts" /></Field>
+        <Field label="Commune"><input {...bind("apiary.commune")} placeholder="ex. Saint-André" /></Field>
+        <Field label="Lieu-dit"><input {...bind("apiary.place")} placeholder="ex. Les Bruyères" /></Field>
+      </div>
+      <div className="pcms-form-grid" style={{ marginTop: 8 }}>
+        <Field label="Précision de publication"><select className="pcms-select" value={v.geo?.publish || "approx"} onChange={(e) => setGeo("publish", e.target.value)}>
+          <option value="approx">Approximatif (∼1 km) — recommandé</option>
+          <option value="exact">Exact (GPS validé)</option>
+          <option value="none">Aucun point montré au client</option>
+        </select></Field>
+      </div>
+      <p className="pcms-hint">Les coordonnées seront enregistrées et affichées sur la carte ci-dessus.</p>
+      <p className="pcms-actions" style={{ marginTop: 14, gap: 8 }}>
+        <button type="button" className="pcms-btn pcms-btn-primary" disabled={busy || !v.lat || !v.lon} onClick={onSave}>{v.id ? "Mettre à jour le point" : "Enregistrer le point GPSGM"}</button>
+        <button type="button" className="pcms-btn" onClick={onCancel}>Annuler</button>
+      </p>
+      {v.lat && v.lon && <StaticMapImage lat={v.lat} lon={v.lon} altitude={v.altitudeM} />}
+    </div>
+  );
+}
+
 const blank = (v) => (v === null || v === undefined ? "" : String(v));
 const DIRECTIONS = ["N", "NE", "E", "SE", "S", "SO", "O", "NO", "Variable"];
 const INTENSITIES = ["Calme", "Faible", "Modéré", "Fort", "Très fort", "Rafales"];
@@ -112,8 +174,11 @@ export default function TerrainTab({ snap, run, ui }) {
               setPointState(JSON.parse(pointBase)); pointMode.view();
             }}
             onReset={() => { if (pointDirty && !window.confirm("Réinitialiser la saisie du nouveau point (coordonnées conservées) ?")) return; setPointState({ name: "", lat: point.lat, lon: point.lon, altitudeM: "", note: "", geo: { publish: "approx" }, apiary: {} }); }}
-            deleteSlot={point.id ? <DeleteButton kind="site" id={point.id} ctx={{ ...del, done: (m) => { openPoint(null); del.done(m); } }} /> : null}
-            extra={<button type="button" className="pcms-btn" onClick={closePoint}>Fermer</button>} />
+            deleteSlot={point.id ? <DeleteButton kind="site" id={point.id} ctx={{ ...del, done: (m) => { openPoint(null); del.done(m); } }} /> : <button type="button" className="pcms-btn pcms-btn-danger" onClick={() => { if (window.confirm("Supprimer ce point GPSGM ?")) closePoint(); }}>✕ Supprimer</button>}
+            extra={<button type="button" className="pcms-btn" onClick={closePoint}>← Retour</button>} />
+          {pointMode.mode !== "view" && (
+            <ManualGpsForm point={point} setPoint={setPointState} onSave={savePoint} onCancel={() => { if (pointMode.mode === "create") { closePoint(); return; } setPointState(JSON.parse(pointBase)); pointMode.view(); }} sites={sites} busy={busy} />
+          )}
         </div>
       )}
 
@@ -142,6 +207,7 @@ export default function TerrainTab({ snap, run, ui }) {
       ) : <p className="pcms-analysis-empty">Aucun point : cliquez sur la carte ou saisissez des coordonnées.</p>}
 
       {point && <ModeFieldset mode={pointMode.mode}><GpsgmPointForm value={point} onChange={setPoint} ApiarySheet={ApiarySheet} Field={Field} /></ModeFieldset>}
+      {pointMode.mode === "view" && point.lat && point.lon && <StaticMapImage lat={point.lat} lon={point.lon} altitude={point.altitudeM} />}
 
       {point?.id && (
         <div className="gm-box">

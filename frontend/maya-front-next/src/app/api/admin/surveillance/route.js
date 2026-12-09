@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdmin, sameOrigin } from "@/lib/gestion/http";
+import { verifyPassword } from "@/lib/admin-auth";
 import { snapshot, runAction, SurveillanceError } from "@/lib/surveillance/service.mjs";
 
 // Module Surveillance : vue d'ensemble (GET) et actions (POST), admin seulement.
@@ -14,6 +15,7 @@ export async function POST(request) {
   const body = await request.json().catch(() => null);
   if (!body || typeof body.action !== "string") return NextResponse.json({ error: "Requête invalide" }, { status: 400 });
   try {
+    if(body.action === "deleteSelection" && !verifyPassword(String(body.password || ""))) return NextResponse.json({error:"Mot de passe administrateur incorrect."},{status:403});
     const result = await runAction("maya-admin", body.action, body.payload);
     return NextResponse.json({ ok: true, result }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {

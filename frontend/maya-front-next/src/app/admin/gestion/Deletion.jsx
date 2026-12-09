@@ -12,6 +12,8 @@ import { useMemo, useState } from "react";
 
 const PHRASE = "je supprime tout";
 export const KIND_LABELS = {
+  spaceBlock: ["bloc client", "blocs client"],
+  spaceImage: ["image client", "images client", "f"],
   site: ["point GPSGM", "points GPSGM"],
   observation: ["observation météo", "observations météo", "f"],
   reading: ["relevé automatique", "relevés automatiques"],
@@ -42,6 +44,36 @@ function Modal({ title, onClose, children }) {
       </div>
     </div>
   );
+}
+
+/** Remise à zéro volontaire de Gestion, distincte des suppressions protégées par rubrique. */
+export function ResetInformationButton({ctx}) {
+  const [plan,setPlan]=useState(null);
+  const [phrase,setPhrase]=useState("");
+  const [password,setPassword]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const close=()=>{if(!busy){setPlan(null);setPhrase("");setPassword("");setError("");}};
+  const open=async()=>{setBusy(true);try{setPlan(await post(ctx.dataset,"planReset",{}));}catch(e){ctx.fail(e.message);}finally{setBusy(false);}};
+  const confirm=async()=>{
+    setBusy(true);setError("");
+    try {const r=await post(ctx.dataset,"resetInformation",{phrase,revision:plan.revision},{password});setPlan(null);setPhrase("");setPassword("");ctx.done(`${r.deleted} informations supprimées. Gestion est vide. Une archive de restauration a été conservée.`);}
+    catch(e){setError(e.message);}finally{setBusy(false);}
+  };
+  return <>
+    <button type="button" className="pcms-btn gm-reset-information" disabled={busy} onClick={open}>Supprimer les informations</button>
+    {plan && <Modal title="Remettre Gestion à zéro" onClose={close}>
+      <p>Cette action retire toutes les informations de Gestion, y compris les codes déjà utilisés. Les accès clients associés seront fermés immédiatement.</p>
+      <ul className="gm-del-list">{plan.items.filter(i=>i.count).map(i=><li key={i.key}>{i.label} : {i.count}</li>)}</ul>
+      <p>Une archive de restauration est créée avant la suppression. Les paramètres, l’historique, les fichiers PDF et les images d’origine sont conservés. Les autres espaces d’administration ne sont pas effacés.</p>
+      <div className="pcms-form-grid">
+        <label className="pcms-field"><span className="pcms-label">Saisissez « supprimer les informations »</span><input className="pcms-input" autoComplete="off" value={phrase} onChange={e=>setPhrase(e.target.value)} /></label>
+        <label className="pcms-field"><span className="pcms-label">Mot de passe administrateur</span><input type="password" className="pcms-input" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} /></label>
+      </div>
+      {error && <p className="pcms-error" role="alert">{error}</p>}
+      <div className="pcms-actions"><button type="button" className="pcms-btn gm-reset-information" disabled={busy || phrase!=="supprimer les informations" || !password || !plan.total} onClick={confirm}>{busy?"Suppression…":"Confirmer la remise à zéro"}</button><button type="button" className="pcms-btn" disabled={busy} onClick={close}>Annuler</button></div>
+    </Modal>}
+  </>;
 }
 
 /** Bouton « Supprimer » d'une ligne. ctx = { dataset, done(msg), fail(msg) }. */
@@ -177,6 +209,16 @@ export function useSelection(ids) {
 /** Case « sélectionner cette ligne » (libellé accessible). */
 export function RowCheck({ s, id, label }) {
   return <input type="checkbox" className="gm-rowcheck" aria-label={`Sélectionner ${label}`} checked={s.has(id)} onChange={() => s.toggle(id)} />;
+}
+
+/** Même sélection et mêmes contrôles pour chaque collection du tableau de bord. */
+export function InformationCollections({snap,ctx}) {
+  const collections=[['site',snap.harvestSites],['observation',snap.observations],['reading',snap.weatherReadings],['harvest',snap.harvests],['variety',snap.varieties],['fiche',snap.fiches],['document',snap.documents],['series',snap.series]];
+  return <details className="gm-box"><summary className="pcms-section-title">Supprimer des informations par rubrique</summary>{collections.map(([kind,items])=><Collection key={kind} kind={kind} items={items || []} ctx={ctx} />)}</details>;
+}
+export function Collection({kind,items,ctx}) {
+  const selection=useSelection(items.map(i=>i.id));
+  return <details className="pcms-item"><summary>{KIND_LABELS[kind]?.[1]} ({items.length})</summary><SelectionBar kind={kind} s={selection} total={items.length} ctx={ctx} /><div className="gm-collection-list">{items.map(i=>{const label=i.name || (typeof i.title==='string'?i.title:i.title?.fr) || i.alt || i.commercialReference || i.date || (i.number?`Récolte ${i.number}`:i.id);return <div key={i.id} className="pcms-item-line"><label className="pcms-checkbox-label"><RowCheck s={selection} id={i.id} label={label}/><span>{label}</span></label><DeleteButton kind={kind} id={i.id} ctx={ctx}/></div>;})}</div></details>;
 }
 
 /** Barre de sélection : tout sélectionner, désélectionner, compteur, « Supprimer la sélection », « Tout supprimer ». */

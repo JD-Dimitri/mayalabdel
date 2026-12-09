@@ -1,4 +1,5 @@
 "use client";
+import { Collection } from "./Deletion";
 // Onglet « Espace client » de /admin/gestion (06/12).
 // - « Voir l'espace client » : la page publique /client/informations-gestion.
 // - « Modifier l'espace » : message d'accueil (6 langues, traduction automatique
@@ -118,7 +119,7 @@ function CodePicker({ snap, dataset, onPick, onCancel }) {
   );
 }
 
-export default function ClientSpaceAdmin({ snap, dataset, run, openMail }) {
+export default function ClientSpaceAdmin({ snap, dataset, run, openMail, del }) {
   const sp = snap.clientSpace || { status: "brouillon", welcome: {}, images: [], blocks: [] };
   const [editing, setEditing] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -152,6 +153,7 @@ export default function ClientSpaceAdmin({ snap, dataset, run, openMail }) {
   return (
     <section className="pcms-panel" style={{ fontFamily: "var(--font-cormorant), Georgia, serif" }}>
       <p className="pcms-panel-title">Espace client</p>
+      {del && !editing && <><Collection kind="spaceBlock" items={sp.blocks} ctx={del}/><Collection kind="spaceImage" items={sp.images} ctx={del}/></>}
       <p className="gm-weather-help">L&apos;espace client <b>/client/informations-gestion</b> est la page où le client saisit son code et voit les informations de ses miels. Ici, vous pouvez <b>le modifier</b> (accueil, images, informations supplémentaires) puis <b>l&apos;envoyer à un ou plusieurs clients</b> : chacun reçoit son code et le lien.</p>
       <div className="gm-weather-row">
         <span className="gm-pill" style={{ color: st.color, borderColor: st.color }}>{st.label}{sp.status === "envoye" && sp.sentAt ? ` le ${new Date(sp.sentAt).toLocaleString("fr-FR")}` : ""}{sp.status === "a-envoyer" && sp.updatedAt ? ` (modifié le ${new Date(sp.updatedAt).toLocaleString("fr-FR")})` : ""}</span>

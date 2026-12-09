@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "./correspondance-v0.css";
 import { useLanguage } from "@/context/LanguageContext";
 import { translations } from "@/data/translations";
 import withBrand from "@/components/ui/withBrand";
+import { CLIENT_HELP, HELP_DEMANDE } from "@/lib/clientHelp";
 
 const CONTACT_ENDPOINT = "/api/contact";
 
@@ -21,6 +22,18 @@ export default function CorrespondancePriveePage() {
   const [status, setStatus] = useState("");
   const [isSuccess, setIsSuccess] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  // V5.1 §19-21 : arrivée depuis l'assistance « Code client : problème ? » — objet et message
+  // préremplis dans la langue courante, modifiables, jamais envoyés automatiquement.
+  const [demande, setDemande] = useState("");
+  // Dès la première saisie, la clé est figée : un changement de langue ne remplace plus le texte modifié.
+  const [frozen, setFrozen] = useState(null);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("demande") !== HELP_DEMANDE) return undefined;
+    const id = setTimeout(() => setDemande(HELP_DEMANDE), 0);
+    return () => clearTimeout(id);
+  }, []);
+  const help = demande ? CLIENT_HELP[currentLang] || CLIENT_HELP.fr : null;
+  const prefillKey = demande ? frozen || `help-${currentLang}` : "plain";
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -161,6 +174,7 @@ export default function CorrespondancePriveePage() {
               />
             </div>
             <input type="hidden" name="lang" value={currentLang} />
+            {demande && <input type="hidden" name="demande" value={demande} />}
 
             <div className="cpv-profile">
               <span className="cpv-profile-legend">{t.profileLegend} :</span>
@@ -180,8 +194,8 @@ export default function CorrespondancePriveePage() {
                 <PlainField id="prenom" name="prenom" label={t.fieldPrenom} required />
               </div>
               <PlainField id="email" type="email" name="email" label={t.fieldEmail} required />
-              <PlainField id="contexte" name="contexte" label={t.fieldContexte} />
-              <PlainTextarea id="message" name="message" label={t.fieldMessage} required />
+              <PlainField key={`c-${prefillKey}`} id="contexte" name="contexte" label={t.fieldContexte} defaultValue={help?.subject} onInput={() => setFrozen((f) => f || `help-${currentLang}`)} />
+              <PlainTextarea key={`m-${prefillKey}`} id="message" name="message" label={t.fieldMessage} required defaultValue={help?.message} rows={help ? 10 : 3} onInput={() => setFrozen((f) => f || `help-${currentLang}`)} />
 
               <div className="cpv-submit-wrap">
                 <button id="submitBtn" type="submit" className="cpv-submit" disabled={isSending}>
@@ -212,20 +226,20 @@ export default function CorrespondancePriveePage() {
   );
 }
 
-function PlainField({ id, type = "text", name, label, required = false }) {
+function PlainField({ id, type = "text", name, label, required = false, defaultValue, onInput }) {
   return (
     <div className="cpv-field">
       <label className="cpv-field-hidden-label" htmlFor={id}>{label}</label>
-      <input id={id} type={type} name={name} required={required} placeholder={label} />
+      <input id={id} type={type} name={name} required={required} placeholder={label} defaultValue={defaultValue} onInput={onInput} />
     </div>
   );
 }
 
-function PlainTextarea({ id, name, label, required = false }) {
+function PlainTextarea({ id, name, label, required = false, defaultValue, rows = 3, onInput }) {
   return (
     <div className="cpv-field">
       <label className="cpv-field-hidden-label" htmlFor={id}>{label}</label>
-      <textarea id={id} name={name} required={required} rows="3" placeholder={label} />
+      <textarea id={id} name={name} required={required} rows={rows} placeholder={label} defaultValue={defaultValue} onInput={onInput} />
     </div>
   );
 }

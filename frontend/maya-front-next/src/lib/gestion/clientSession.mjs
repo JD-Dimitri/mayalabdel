@@ -18,7 +18,7 @@ export const SESSION_MAX_MS = 12 * 3600 * 1000; // 12 h, plafonnées à l'expira
 
 const sign = (payload) => createHmac("sha256", `client-session|${codeSecret()}`).update(payload).digest("hex");
 
-/** @param {{kind:"instance"|"code", id:string}} access  @param {string|null} expiresAt */
+/** @param {{kind:"instance"|"code"|"email", id:string}} access (« email » : empreinte de l'adresse vérifiée, V5.1)  @param {string|null} expiresAt */
 export function makeClientSession(access, expiresAt = null, at = Date.now()) {
   let exp = at + SESSION_MAX_MS;
   const codeEnd = Date.parse(expiresAt || "");
@@ -38,7 +38,7 @@ export function readClientSession(value, at = Date.now()) {
     if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
     const [kind, id, expStr] = payload.split("|");
     const exp = Number(expStr);
-    if (!["instance", "code"].includes(kind) || !id || !Number.isFinite(exp) || at > exp) return null;
+    if (!["instance", "code", "email"].includes(kind) || !id || !Number.isFinite(exp) || at > exp) return null;
     return { kind, id };
   } catch {
     return null;

@@ -892,3 +892,161 @@ test("V5 envois : signatures de fichiers, noms sûrs, destinataires multiples", 
   assert.deepEqual(r.duplicates, ["b@exemple.fr"]);
   assert.equal(parseRecipients("x@exemple.fr;").valid.length, 1, "point-virgule final accepté");
 });
+
+test("V5.1 double vérification e-mail + SMS : parcours, activation atomique, reconnexion, blocage, migration", async () => {
+  const D = "demo";
+  const r = (a, p) => svc.runAction(D, "test", a, p);
+  const otpMod = await import("../../src/lib/gestion/otp.mjs");
+  const phone = await import("../../src/lib/gestion/phone.mjs");
+  const sms = await import("../../src/lib/sms/index.mjs");
+  // T151-T153 — formats des codes (tirage cryptographique).
+  for (let k = 0; k < 200; k++) {
+    assert.match(otpMod.generateOtp(), /^[A-HJ-NP-Z]{3}-\d{3}-[A-HJ-NP-Z]\d$/);
+    assert.match(otpMod.generateSmsOtp(), /^\d{6}$/);
+  }
+  // T154-T157 — numéros internationaux E.164.
+  assert.equal(phone.normalizePhone("+33", "06 12 34 56 78").e164, "+33612345678");
+  assert.equal(phone.normalizePhone("+262", "0692 12 34 56").e164, "+262692123456");
+  assert.equal(phone.normalizePhone("", "+44 7911 123456").e164, "+447911123456");
+  assert.equal(phone.normalizePhone("+1", "(415) 555-2671").e164, "+14155552671");
+  assert.equal(phone.normalizePhone("+81", "090-1234-5678").e164, "+819012345678");
+  assert.equal(phone.normalizePhone("+82", "010-1234-5678").e164, "+821012345678");
+  assert.equal(phone.normalizePhone("+86", "138 0013 8000").e164, "+8613800138000");
+  assert.equal(phone.normalizePhone("+33", "06 12").ok, false);
+  assert.equal(phone.maskPhone("+33612345678"), "+336•••78");
+  // T158 — fournisseur SMS : désactivé par défaut ; le mode test est refusé en production.
+  const env = { p: process.env.SMS_PROVIDER, n: process.env.NODE_ENV, o: process.env.SMS_TEST_OUTBOX };
+  delete process.env.SMS_PROVIDER;
+  assert.equal(sms.smsReady(), false);
+  await assert.rejects(sms.sendSms("+33612345678", "x"), (e) => e.code === "not_configured");
+  process.env.SMS_PROVIDER = "test";
+  process.env.NODE_ENV = "production";
+  assert.equal(sms.smsReady(), false, "simulateur interdit en production");
+  process.env.NODE_ENV = env.n || "test";
+  process.env.SMS_TEST_OUTBOX = join(tmp, "sms-outbox.json");
+  assert.equal(sms.smsReady(), true);
+
+  const g = await r("generateFiches", { year: "2031", number: "1", total: "4", varieties: [{ name: "Miel DV", quantity: "4" }] });
+  const c = await r("generateFicheCodes", { harvestId: g.harvestId });
+  const [i1, i2, i3, i4] = svc.seriesDetail(D, c.series[0].id).instances;
+  const ref = (i) => i.commercialReference;
+  const state = (i) => svc.seriesDetail(D, c.series[0].id).instances.find((x) => x.id === i.id);
+  // T159 — désactivé par défaut ; activation protégée par phrase.
+  assert.equal((await svc.startClientJourney(D, { code: ref(i1), email: "a@exemple.fr", dial: "+33", phone: "0612345678" })).reason, "disabled");
+  await assert.rejects(r("updateSettings", { clientOtp: true }), /sms validée/);
+  await r("updateSettings", { clientOtp: true, confirmation: svc.CLIENT_OTP_PHRASE });
+  assert.equal(state(i1).state, "disponible", "T160 actif dès la génération");
+  // T161 — association préalable : sans contact enregistré, aucun envoi (réponse identique).
+  const noPre = await svc.startClientJourney(D, { code: ref(i1), email: "a@exemple.fr", dial: "+33", phone: "0612345678" });
+  assert.equal(noPre.ok, true); assert.equal(noPre.send, undefined); assert.deepEqual(noPre.channels, ["email", "sms"]);
+  const unknown = await svc.startClientJourney(D, { code: "999-999/999", email: "a@exemple.fr", dial: "+33", phone: "0612345678" });
+  assert.deepEqual(Object.keys(unknown).sort(), Object.keys(noPre).sort(), "T162 aucune énumération");
+  await r("updateInstance", { id: i1.id, clientEmail: "a@exemple.fr" });
+  await r("updateInstance", { id: i3.id, clientPhone: "0612345678", clientDial: "+33" });
+  // T163 — téléphone exigé pour une première activation, numéro invalide refusé.
+  assert.equal((await svc.startClientJourney(D, { code: ref(i1), email: "a@exemple.fr" })).needPhone, true);
+  assert.equal((await svc.startClientJourney(D, { code: ref(i1), email: "a@exemple.fr", dial: "+33", phone: "12" })).reason, "invalid_phone");
+  // T164 — envoi des deux codes, empreintes seules, jamais en clair.
+  const j1 = await svc.startClientJourney(D, { code: ref(i1), email: "A@Exemple.fr", dial: "+33", phone: "06 12 34 56 78", lang: "en" });
+  assert.equal(j1.send.length, 2);
+  const eCode = j1.send.find((x) => x.channel === "email").otp;
+  const sCode = j1.send.find((x) => x.channel === "sms").otp;
+  assert.equal(j1.send.find((x) => x.channel === "sms").to, "+33612345678");
+  const raw = JSON.stringify(store.readStore(D));
+  assert.ok(!raw.includes(eCode) && !raw.includes(eCode.replace(/-/g, "")) && !raw.includes(`"${sCode}"`), "jamais en clair");
+  assert.equal(state(i1).state, "verification", "T165 VÉRIFICATION EN COURS");
+  // T166 — double clic : même parcours, aucun nouvel envoi.
+  const again = await svc.startClientJourney(D, { code: ref(i1), email: "a@exemple.fr", dial: "+33", phone: "0612345678" });
+  assert.equal(again.journey, j1.journey); assert.equal(again.send, undefined);
+  // T167 — activation refusée tant que les deux canaux ne sont pas vérifiés.
+  assert.equal((await svc.activateClientJourney(D, { journey: j1.journey })).reason, "not_verified");
+  // T168 — 5 essais au plus par canal.
+  for (let k = 0; k < 4; k++) assert.equal((await svc.verifyClientChannel(D, { journey: j1.journey, channel: "sms", otp: "000000" === sCode ? "111111" : "000000" })).reason, "invalid_otp");
+  assert.equal((await svc.verifyClientChannel(D, { journey: j1.journey, channel: "sms", otp: "000000" === sCode ? "111111" : "000000" })).reason, "locked");
+  assert.equal((await svc.verifyClientChannel(D, { journey: j1.journey, channel: "sms", otp: sCode })).ok, false, "code invalidé après 5 essais");
+  // T169 — renvoi par canal : 60 s minimum.
+  assert.equal((await svc.resendClientChannel(D, { journey: j1.journey, channel: "sms" })).reason, "wait");
+  await store.withStore(D, (st) => { const j = st.journeys.find((x) => x.id === j1.journey); j.channels.sms.sentAt = new Date(Date.now() - 61000).toISOString(); });
+  const rs = await svc.resendClientChannel(D, { journey: j1.journey, channel: "sms" });
+  assert.equal(rs.ok, true);
+  // T170 — e-mail vérifié (saisie souple), puis SMS ; usage unique.
+  const v1 = await svc.verifyClientChannel(D, { journey: j1.journey, channel: "email", otp: eCode.toLowerCase().replace(/-/g, " ") });
+  assert.equal(v1.ok, true); assert.equal(v1.complete, false); assert.deepEqual(v1.verified, ["email"]);
+  // T171 — changement de langue : le parcours et la vérification déjà réussie sont conservés.
+  assert.equal((await svc.setJourneyLang(D, j1.journey, "ar")).ok, true);
+  assert.deepEqual(svc.journeyStatus(D, j1.journey).verified, ["email"]);
+  const v2 = await svc.verifyClientChannel(D, { journey: j1.journey, channel: "sms", otp: rs.send.otp });
+  assert.equal(v2.complete, true);
+  // T172 — activation atomique : six mois, contacts et dates de vérification enregistrés.
+  const act = await svc.activateClientJourney(D, { journey: j1.journey });
+  assert.equal(act.ok, true);
+  let d = state(i1);
+  assert.equal(d.state, "active");
+  assert.equal(d.attribution.email, "a•••@exemple.fr"); assert.equal(d.attribution.phone, "+336•••78");
+  assert.ok(d.attribution.emailVerifiedAt && d.attribution.phoneVerifiedAt && d.attribution.clientId);
+  const months = (Date.parse(d.attribution.expiresAt) - Date.parse(d.attribution.activatedAt)) / 86400000;
+  assert.ok(months > 179 && months < 186, "six mois calendaires");
+  assert.equal((await svc.activateClientJourney(D, { journey: j1.journey })).ok, false, "T173 activation unique");
+  // T174 — exclusivité : un autre client ne reçoit rien.
+  const other = await svc.startClientJourney(D, { code: ref(i1), email: "b@exemple.fr", dial: "+33", phone: "0699999999" });
+  assert.equal(other.send, undefined);
+  // T175 — contact enregistré non remplaçable.
+  assert.equal((await svc.startClientJourney(D, { code: ref(i3), email: "c@exemple.fr", dial: "+33", phone: "0688888888" })).send, undefined);
+  // T176 — reconnexion : code gravé + adresse vérifiée → e-mail seul ; le code gravé seul n'ouvre rien.
+  const rc = await svc.startClientJourney(D, { code: ref(i1), email: "a@exemple.fr" });
+  assert.deepEqual(rc.channels, ["email"]); assert.equal(rc.kind, "reconnect");
+  const rv = await svc.verifyClientChannel(D, { journey: rc.journey, channel: "email", otp: rc.send[0].otp });
+  assert.equal(rv.session, act.session);
+  assert.equal(state(i1).attribution.expiresAt, d.attribution.expiresAt, "T177 la reconnexion ne prolonge jamais");
+  // T178 — plusieurs miels pour un même client (même adresse) ; jamais ceux d'un autre.
+  const j3 = await svc.startClientJourney(D, { code: ref(i3), email: "a@exemple.fr", dial: "+33", phone: "0612345678" });
+  for (const s of j3.send) await svc.verifyClientChannel(D, { journey: j3.journey, channel: s.channel, otp: s.otp });
+  assert.equal((await svc.activateClientJourney(D, { journey: j3.journey })).ok, true);
+  const space = await svc.resumeClientEmail(D, act.session);
+  assert.equal(space.honeys.length, 2);
+  assert.ok(!space.honeys.some((x) => x.reference === ref(i2)));
+  // T179 — changer de numéro invalide le parcours en cours.
+  await r("updateInstance", { id: i4.id, clientEmail: "d@exemple.fr" });
+  const j4 = await svc.startClientJourney(D, { code: ref(i4), email: "d@exemple.fr", dial: "+33", phone: "0611111111" });
+  const j4b = await svc.startClientJourney(D, { code: ref(i4), email: "d@exemple.fr", dial: "+33", phone: "0622222222" });
+  assert.notEqual(j4b.journey, j4.journey);
+  assert.equal((await svc.verifyClientChannel(D, { journey: j4.journey, channel: "email", otp: j4.send[0].otp })).ok, false);
+  // T180 — SUPPRIMER L'ACCÈS CLIENT : espace refermé, parcours révoqués.
+  await r("blockClientAccess", { instanceIds: [i1.id, i3.id, i4.id] });
+  assert.equal(state(i1).state, "bloque");
+  assert.equal((await svc.resumeClientEmail(D, act.session)).ok, false);
+  assert.equal((await svc.verifyClientChannel(D, { journey: j4b.journey, channel: "email", otp: j4b.send[0].otp })).ok, false);
+  await r("unblockClientAccess", { instanceIds: [i1.id, i3.id] });
+  assert.equal((await svc.resumeClientEmail(D, act.session)).ok, true);
+  // T181 — « Donner accès » seulement après expiration ; historique conservé.
+  await assert.rejects(r("renewClientAccess", { instanceIds: [i1.id] }), /six mois/);
+  await store.withStore(D, (st) => { const x = st.instances.find((y) => y.id === i1.id); x.attribution.expiresAt = new Date(Date.now() - 1000).toISOString(); });
+  assert.equal(state(i1).state, "expire");
+  const exp = await svc.startClientJourney(D, { code: ref(i1), email: "a@exemple.fr", dial: "+33", phone: "0612345678" });
+  assert.equal(exp.send, undefined); assert.equal(exp.notify?.kind, "expired");
+  await r("renewClientAccess", { instanceIds: [i1.id] });
+  d = state(i1);
+  assert.equal(d.state, "disponible"); assert.equal(d.attributionHistory.length, 1);
+  assert.ok(!JSON.stringify(d.attributionHistory).includes("a@exemple.fr"), "historique masqué");
+  // T182 — migration sans perte : l'ancien parcours garde sa date de première connexion.
+  const legacyUsed = new Date(Date.now() - 30 * 86400000).toISOString();
+  await r("updateInstance", { id: i2.id, clientEmail: "proprio@exemple.fr" });
+  await store.withStore(D, (st) => { const x = st.instances.find((y) => y.id === i2.id); x.clientAccess = true; x.usedAt = legacyUsed; x.validityMonths = 6; });
+  const j2 = await svc.startClientJourney(D, { code: ref(i2), email: "proprio@exemple.fr", dial: "+262", phone: "0692123456" });
+  for (const s of j2.send) await svc.verifyClientChannel(D, { journey: j2.journey, channel: s.channel, otp: s.otp });
+  assert.equal((await svc.activateClientJourney(D, { journey: j2.journey })).ok, true);
+  assert.equal(state(i2).attribution.activatedAt, legacyUsed, "six mois non redémarrés");
+  // T183 — plafond horaire de SMS par numéro.
+  await store.withStore(D, (st) => { st.otpSends = []; });
+  await r("updateInstance", { id: i4.id, clientEmail: "", clientPhone: "0633333333", clientDial: "+33" });
+  await r("unblockClientAccess", { instanceIds: [i4.id] });
+  let sent = 0;
+  for (let k = 0; k < 6; k++) {
+    await store.withStore(D, (st) => { for (const j of st.journeys) j.status = j.status === "open" ? "remplace" : j.status; });
+    const x = await svc.startClientJourney(D, { code: ref(i4), email: `e${k}@exemple.fr`, dial: "+33", phone: "0633333333" });
+    if (x.send) sent += 1;
+  }
+  assert.equal(sent, 3, "3 SMS par numéro et par heure");
+  await r("updateSettings", { clientOtp: false });
+  if (env.p === undefined) delete process.env.SMS_PROVIDER; else process.env.SMS_PROVIDER = env.p;
+});

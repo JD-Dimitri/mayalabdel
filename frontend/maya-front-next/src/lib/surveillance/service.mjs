@@ -103,6 +103,14 @@ export async function runAction(actor, action, p = {}) {
 function need(x, what) { if (!x) throw new SurveillanceError(`${what} introuvable.`, 404); return x; }
 
 const ACTIONS = {
+  deleteSelection(store, actor, p) {
+    if (p.phrase !== "je supprime tout" || !["cameras","images"].includes(p.kind) || !Array.isArray(p.ids) || p.ids.length>20000) throw new SurveillanceError("Confirmation ou sélection invalide.");
+    const ids=new Set(p.ids);
+    const selected=store[p.kind].filter(x=>ids.has(x.id));
+    if(p.kind === "cameras") for(const c of selected) ACTIONS.deleteCamera(store,actor,{id:c.id,confirm:c.name});
+    else for(let i=0;i<selected.length;i+=1000) ACTIONS.deleteImages(store,actor,{ids:selected.slice(i,i+1000).map(x=>x.id)});
+    return {deleted:selected.length};
+  },
   createCamera(store, actor, p) {
     const f = cameraFields(p);
     if (!f.name) throw new SurveillanceError("Nom de la caméra requis.");

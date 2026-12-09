@@ -53,7 +53,7 @@ export function climateText(c) {
   return `${c.annualMeanC} °C en moyenne (${MONTHS[c.coolestMonth - 1]} ${c.coolestC} °C, ${MONTHS[c.warmestMonth - 1]} ${c.warmestC} °C) · ${c.annualRainMm ?? "?"} mm de pluie par an${c.wettestMonth ? ` (plus arrosé : ${MONTHS[c.wettestMonth - 1]}, plus sec : ${MONTHS[c.driestMonth - 1]})` : ""}`;
 }
 
-function CaptureMap({ title, src, nonce, center, zoom, points, active, capture, onPick, onPan, onZoom }) {
+function CaptureMap({ title, src, nonce, center, zoom, points, active, capture, onPick, onPinClick, onPan, onZoom }) {
   const box = useRef(null);
   const drag = useRef(null);
   const [off, setOff] = useState({ x: 0, y: 0 });
@@ -109,7 +109,18 @@ function CaptureMap({ title, src, nonce, center, zoom, points, active, capture, 
           {capture && size.w > 0 && points.map((p, i) => {
             const q = toPx(p);
             if (q.x < -20 || q.y < -20 || q.x > size.w + 20 || q.y > size.h + 20) return null;
-            return <span key={i} className={`gm-capmap-pin${p === active ? " is-active" : ""}`} style={{ left: q.x, top: q.y }} title={`${p.lat}, ${p.lon}`}>{i + 1}</span>;
+            return (
+              <span
+                key={i}
+                className={`gm-capmap-pin${p === active ? " is-active" : ""}`}
+                style={{ left: q.x, top: q.y }}
+                title={`${p.lat}, ${p.lon}`}
+                onClick={(e) => { e.stopPropagation(); onPinClick?.(i); }}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                {i + 1}
+              </span>
+            );
           })}
         </div>
       </div>
@@ -133,6 +144,7 @@ export default function PointCapture({ dataset, initialLat, initialLon, onSaved,
   const [results, setResults] = useState([]);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState({ terrain: "", foret: "", humidite: "", precision: "" });
 
   useEffect(() => { onActive?.(active); }, [active, onActive]);
 
@@ -195,22 +207,20 @@ export default function PointCapture({ dataset, initialLat, initialLon, onSaved,
   const zoomBy = (d) => setZoom((z) => Math.min(MAX_Z, Math.max(MIN_Z, z + d)));
   const pick = (pt) => analyse(pt);
   const toggleCapture = () => { setCapture((v) => !v); if (!capture) setNonce((n) => n + 1); };
+  const remove = (id) => {
+    setRows((rs) => rs.filter((x) => x.id !== id));
+    setActive((a) => (a && a.id === id ? null : a));
+    setMsg({ ok: true, text: "Point supprimé." });
+  };
   const pins = rows.filter((r) => Number.isFinite(r.lat));
 
   return (
     <div className="gm-capture">
       <p className="pcms-panel-title" style={{ marginTop: 18 }}>2. Point de récolte : GPS, relief, climat</p>
-      <p className="gm-weather-help">Saisissez l&apos;<b>adresse approximative</b> du point de récolte (ou à proximité) <b>ou son point GPS</b>, ou bien <b>cliquez / touchez directement l&apos;une des deux cartes</b>. Chaque point donne automatiquement : <b>coordonnées GPS</b>, <b>relief dans un rayon de 1 km</b>, <b>climat des 12 derniers mois</b> et <b>itinéraire à pied</b>.</p>
-      <div className="gm-weather-row">
-        <input className="pcms-input" style={{ flex: "1 1 260px" }} value={q} placeholder="Adresse approximative ou point GPS du point de récolte" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); search(); } }} />
-        <button type="button" className="pcms-btn gm-mini" disabled={busy || !q.trim()} onClick={search}>Chercher</button>
-        <button type="button" className="pcms-btn gm-mini" onClick={myPosition}>Ma position</button>
+      <div className="gm-capmaps">
+        <CaptureMap title={`Windy — météo${zoom > WINDY_MAX_Z ? ` (zoom ${WINDY_MAX_Z} maximum)` : ""}`} src={windySrc(center, Math.min(zoom, WINDY_MAX_Z))} nonce={nonce} center={center} zoom={Math.min(zoom, WINDY_MAX_Z)} points={pins} active={active} capture={capture} onPick={pick} onPinClick={(i) => remove(pins[i].id)} onPan={setCenter} onZoom={zoomBy} />
+        <CaptureMap title={`Google Maps — ${layer === "k" ? "satellite" : layer === "p" ? "relief" : "plan"}`} src={googleSrc(center, zoom, layer)} nonce={nonce} center={center} zoom={zoom} points={pins} active={active} capture={capture} onPick={pick} onPinClick={(i) => remove(pins[i].id)} onPan={setCenter} onZoom={zoomBy} />
       </div>
-      {results.length > 0 && (
-        <ul className="gm-capture-results">
-          {results.map((r, i) => <li key={i}><button type="button" onClick={() => choose(r)}>{r.label}</button></li>)}
-        </ul>
-      )}
       <div className="gm-capture-tools">
         <button type="button" className={`pcms-btn gm-mini${capture ? " is-on" : ""}`} onClick={toggleCapture}>{capture ? "Mode captage GPS : activé" : "Mode navigation libre"}</button>
         <span className="gm-capture-zoom">
@@ -223,18 +233,31 @@ export default function PointCapture({ dataset, initialLat, initialLon, onSaved,
         ))}
         {active && Number.isFinite(active.lat) && <button type="button" className="pcms-btn gm-mini" onClick={() => setCenter({ lat: active.lat, lon: active.lon })}>Recentrer sur le point</button>}
         <a className="pcms-btn gm-mini" href={`https://www.windy.com/?${r6(center.lat)},${r6(center.lon)},${zoom}`} target="_blank" rel="noopener noreferrer">Ouvrir Windy</a>
-        <a className="pcms-btn gm-mini" href="https://meteofrance.re/fr" target="_blank" rel="noopener noreferrer">Météo-France La Réunion</a>
       </div>
-      <p className="pcms-hint">{capture ? "Un clic (ou un toucher) sur une carte capte le point ; glisser déplace les deux cartes ; molette ou − / + pour zoomer." : "Navigation libre : les cartes réagissent normalement, mais leurs clics ne sont pas captés. Réactivez le mode captage pour recaler les cartes et capter un point."}</p>
-      <div className="gm-capmaps">
-        <CaptureMap title={`Windy — météo${zoom > WINDY_MAX_Z ? ` (zoom ${WINDY_MAX_Z} maximum)` : ""}`} src={windySrc(center, Math.min(zoom, WINDY_MAX_Z))} nonce={nonce} center={center} zoom={Math.min(zoom, WINDY_MAX_Z)} points={pins} active={active} capture={capture} onPick={pick} onPan={setCenter} onZoom={zoomBy} />
-        <CaptureMap title={`Google Maps — ${layer === "k" ? "satellite" : layer === "p" ? "relief" : "plan"}`} src={googleSrc(center, zoom, layer)} nonce={nonce} center={center} zoom={zoom} points={pins} active={active} capture={capture} onPick={pick} onPan={setCenter} onZoom={zoomBy} />
+      <p className="pcms-hint" style={{ marginBottom: 12 }}>{capture ? "Un clic (ou un toucher) sur une carte capte le point ; glisser déplace les deux cartes ; molette ou − / + pour zoomer." : "Navigation libre : les cartes réagissent normalement, mais leurs clics ne sont pas captés. Réactivez le mode captage pour recaler les cartes et capter un point."}</p>
+
+      <div className="gm-capture-info" style={{ marginBottom: 18, padding: 12, background: "rgba(255,255,255,0.05)", borderRadius: 8 }}>
+        <p style={{ fontSize: "0.9em", marginBottom: 8, opacity: 0.8 }}><b>Compléments pour la fiche rucher (relief & environnement) :</b></p>
+        <div className="gm-weather-row" style={{ gap: 8 }}>
+          <input className="pcms-input" style={{ flex: 1 }} placeholder="Terrain (ex. calcaire, volcanique)" value={info.terrain} onChange={(e) => setInfo({ ...info, terrain: e.target.value })} />
+          <input className="pcms-input" style={{ flex: 1 }} placeholder="Forêt / Végétation" value={info.foret} onChange={(e) => setInfo({ ...info, foret: e.target.value })} />
+          <input className="pcms-input" style={{ flex: 1 }} placeholder="Humidité" value={info.humidite} onChange={(e) => setInfo({ ...info, humidite: e.target.value })} />
+          <input className="pcms-input" style={{ flex: 1 }} placeholder="Précision localisation" value={info.precision} onChange={(e) => setInfo({ ...info, precision: e.target.value })} />
+        </div>
+      </div>
+
+      <p className="gm-weather-help">Saisissez l&apos;<b>adresse approximative</b> du point de récolte (ou à proximité) <b>ou son point GPS</b>, ou bien <b>cliquez / touchez directement l&apos;une des deux cartes</b> ci-dessus. Chaque point donne automatiquement : <b>coordonnées GPS</b>, <b>relief dans un rayon de 1 km</b>, <b>climat des 12 derniers mois</b> et <b>itinéraire à pied</b>.</p>
+      <div className="gm-weather-row">
+        <input className="pcms-input" style={{ flex: "1 1 260px" }} value={q} placeholder="Adresse approximative ou point GPS du point de récolte" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); search(); } }} />
+        <button type="button" className="pcms-btn gm-mini" disabled={busy || !q.trim()} onClick={search}>Chercher</button>
+        <button type="button" className="pcms-btn gm-mini" onClick={myPosition}>Ma position</button>
+        <a className="pcms-btn gm-mini" href="https://meteofrance.re/fr" target="_blank" rel="noopener noreferrer">Météo-France</a>
       </div>
       {msg && <p className={msg.ok ? "pcms-notice" : "pcms-error"}>{msg.text}</p>}
       {rows.length > 0 && (
         <div className="gm-scroll" style={{ marginTop: 12 }}>
           <table className="gm-table gm-weather-table">
-            <thead><tr><th>#</th><th>Point GPS</th><th>Adresse approximative</th><th>Relief (rayon 1 km)</th><th>Climat (12 mois)</th><th>Accès</th><th /></tr></thead>
+            <thead><tr><th>#</th><th>Point GPS</th><th>Adresse approximative</th><th>Relief (rayon 1 km)</th><th>Climat (12 mois)</th><th>Accès</th><th>Actions</th></tr></thead>
             <tbody>
               {rows.map((r, i) => (
                 <tr key={r.id} className={r === active ? "is-active" : ""} onClick={() => setActive(r)}>
@@ -244,7 +267,10 @@ export default function PointCapture({ dataset, initialLat, initialLon, onSaved,
                   <td data-label="Relief (rayon 1 km)">{r.loading ? "Analyse en cours…" : r.error ? <span className="pcms-error">{r.error}</span> : reliefText(r.relief)}</td>
                   <td data-label="Climat (12 mois)">{r.loading ? "…" : climateText(r.climate)}</td>
                   <td data-label="Accès"><a href={walkingUrl(r.lat, r.lon)} target="_blank" rel="noopener noreferrer">Itinéraire à pied</a></td>
-                  <td>{r.savedSiteId ? <b>Lieu « {r.savedName} »</b> : <button type="button" className="pcms-btn gm-mini" disabled={busy || r.loading || !!r.error} onClick={(e) => { e.stopPropagation(); save(r); }}>Enregistrer ce point</button>}</td>
+                  <td data-label="Actions">
+                    {r.savedSiteId ? <b>Lieu « {r.savedName} »</b> : <button type="button" className="pcms-btn gm-mini" disabled={busy || r.loading || !!r.error} onClick={(e) => { e.stopPropagation(); save(r); }}>Enregistrer ce point</button>}
+                    <button type="button" className="pcms-btn gm-mini" disabled={busy || !Number.isFinite(r.lat)} onClick={(e) => { e.stopPropagation(); remove(r.id); }}>Supprimer</button>
+                  </td>
                 </tr>
               ))}
             </tbody>
