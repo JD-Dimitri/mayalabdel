@@ -65,7 +65,7 @@ export default function Footer() {
               <strong className="font-bold text-white">
                 <LogoText />
               </strong>
-              <span className="ml-2 italic text-white/62">
+              <span className="ml-1 not-italic text-white/62">
                 {t.luxuryHoney}
               </span>
             </p>
@@ -86,7 +86,7 @@ export default function Footer() {
             <strong className="font-bold text-white">
               <LogoText />
             </strong>
-            <span className="ml-2 italic text-white/62">
+            <span className="ml-1 not-italic text-white/62">
               {t.luxuryHoney}
             </span>
           </p>

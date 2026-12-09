@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { validateDocumentCode } from "@/cms/services/accessCodeService";
 import { makeDocToken } from "@/lib/eurofinsDocs";
+import { hit, clientIp } from "@/lib/rateLimit";
 
 function sanitize(value, max) {
   if (typeof value !== "string") return "";
@@ -18,6 +19,11 @@ export async function POST(request) {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: "Requête invalide" }, { status: 400 });
+  }
+
+  const limit = hit(`eurofins-doc:${clientIp(request)}`, { limit: 10, windowMs: 10 * 60 * 1000 });
+  if (!limit.allowed) {
+    return NextResponse.json({ ok: false, reason: "too_many" }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } });
   }
 
   const ficheCode = sanitize(body.ficheCode, 40);

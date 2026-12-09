@@ -1,13 +1,13 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { verifySession } from "@/lib/admin-auth";
-import ProduitsGestion from "./ProduitsGestion";
+import GestionModule from "./GestionModule";
 
 const serif = { fontFamily: "var(--font-cormorant), Georgia, serif" };
 
 export default async function GestionPage() {
   const cookieStore = await cookies();
-  if (!verifySession(cookieStore.get("maya-admin")?.value)) redirect("/admin/login");
+  if (!verifySession(cookieStore.get("maya-admin")?.value)) redirect("/admin/login?next=/admin/gestion");
 
   return (
     <div style={{ minHeight: "100vh", background: "#0a0a0a", padding: "64px 16px" }}>
@@ -23,9 +23,14 @@ export default async function GestionPage() {
           <span style={{ color: "#f4c77c", fontSize: "16px" }}>✦</span>
           <span style={{ display: "block", width: "60px", height: "1px", background: "linear-gradient(to left, transparent, rgba(244,199,124,0.5))" }} />
         </div>
+        <form action="/api/admin/logout" method="POST" style={{ display: "inline" }}>
+          <button type="submit" style={{ ...serif, color: "rgba(244,199,124,0.7)", fontSize: "14px", letterSpacing: ".2em", textTransform: "uppercase", background: "none", border: "1px solid rgba(244,199,124,0.3)", padding: "8px 16px", borderRadius: "4px", cursor: "pointer" }}>
+            DECONNECTER
+          </button>
+        </form>
       </div>
 
-      <ProduitsGestion />
+      <GestionModule />
 
       <div style={{ textAlign: "center", marginTop: "48px" }}>
         <a

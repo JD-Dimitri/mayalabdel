@@ -79,7 +79,10 @@ select {
   outline: none;
 }
 
+/* Espace privé (sans en-tête du site) : le bouton défile avec la page au lieu
+   de rester fixe, pour ne jamais recouvrir un titre, un champ ou une carte (V5). */
 .maya-global-back--without-header {
+  position: absolute;
   top: 20px;
 }
 
@@ -657,11 +660,16 @@ select,
 /* Rythme éditorial commun — la page Résidence sert de référence.
    Les titres, libellés, boutons, formulaires et données techniques conservent
    leur hiérarchie propre ; seuls les textes narratifs sont harmonisés. */
+/* 06/12/2026 — POLICE UNIFORME SUR TOUTES LES PAGES : la référence devient le
+   texte « Empreinte d'élégance rare et d'exclusivité naturelle… » de
+   Quintessence botanique (.qb-card-desc : Cormorant Garamond italique,
+   clamp(14px, 3.2vw, 18px), interligne 2), déjà utilisé par la plupart des
+   textes du site. Les textes narratifs ci-dessous s'y alignent. */
 .luxury-editorial {
-  --editorial-leading: 1.25;
-  --editorial-sentence-gap: 0.167em;
+  --editorial-leading: 2;
+  --editorial-sentence-gap: 0;
   --editorial-measure: 680px;
-  --editorial-body-size: clamp(15px, 4.2vw, 20px);
+  --editorial-body-size: clamp(14px, 3.2vw, 18px);
 }
 
 .luxury-editorial :is(
@@ -710,12 +718,14 @@ select,
   margin-bottom: var(--editorial-sentence-gap);
 }
 
-/* Proportion exacte utilisée sur Résidence pour les écritures CJK :
-   10–13,33 px contre 15–20 px pour les écritures latines et arabes. */
-.luxury-editorial:lang(zh),
+/* Écritures CJK : mêmes réductions que le texte de référence de Quintessence
+   (chinois −1/16 ; japonais et coréen −1/16 puis −1/18). */
+.luxury-editorial:lang(zh) {
+  --editorial-body-size: clamp(13.13px, 3vw, 16.88px);
+}
 .luxury-editorial:lang(ja),
 .luxury-editorial:lang(ko) {
-  --editorial-body-size: clamp(10px, 2.8vw, 13.33px);
+  --editorial-body-size: clamp(12.4px, 2.83vw, 15.94px);
 }
 
 /* ══════════════════════════════════════════════════════════════════════
@@ -803,4 +813,24 @@ select,
 /* Espacement bouton vidéo → footer, soit le bas de la section éditoriale. */
 .maya-editorial-section {
   padding-bottom: 72px;
+}
+
+/* ===== Réactivité des boutons (vidéo, menu) =====
+   touch-action: manipulation supprime l'attente du double-tap (zoom) sur
+   mobile : le tap déclenche l'action immédiatement. Retour visuel sans
+   transition à l'appui, pour que le geste soit perçu instantanément. */
+button,
+[role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+[class*="video-btn"]:active,
+button[data-video-btn]:active {
+  transition: none !important;
+  color: #fff !important;
+  border-color: #d9a35f !important;
+  transform: scale(0.96);
+}
+@keyframes mayaVideoSpin {
+  to { transform: rotate(360deg); }
 }

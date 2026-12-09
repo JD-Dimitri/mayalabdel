@@ -1,0 +1,160 @@
+// Relief, climat et adresse d'un point GPS de récolte (06/12).
+//
+// - Relief : altitudes Open-Meteo (modèle numérique de terrain Copernicus, 90 m)
+//   en grille dans un RAYON DE 1 KM autour du point : centre + 4 anneaux
+//   (250, 500, 750, 1000 m) × 8 directions = 33 points en un seul appel.
+//   On en tire : altitude, minimum, maximum, dénivelé, pente moyenne autour
+//   du point et exposition (direction de la plus forte descente).
+// - Climat : archives Open-Meteo des 12 derniers mois au point (température
+//   moyenne, mois le plus frais / le plus chaud, cumul de pluie, mois le plus
+//   arrosé et le plus sec).
+// - Adresse : OpenStreetMap Nominatim (recherche d'adresse et adresse
+//   approximative d'un point), en-tête générique, une requête à la fois.
+//
+// Aucune clé n'est nécessaire. `fetchImpl` est injectable pour les tests.
+
+const EARTH_M = 6371000;
+const RINGS = [250, 500, 750, 1000];
+const DIRS = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
+const UA = "MayaGestion/1.0 (outil interne de tracabilite)";
+
+const r1 = (n) => Math.round(n * 10) / 10;
+const r6 = (n) => Math.round(Number(n) * 1e6) / 1e6;
+
+export function checkPoint(lat, lon) {
+  const la = Number(lat), lo = Number(lon);
+  if (!Number.isFinite(la) || !Number.isFinite(lo) || la < -90 || la > 90 || lo < -180 || lo > 180) {
+    const e = new Error("Point GPS invalide (latitude -90 à 90, longitude -180 à 180)."); e.status = 400; throw e;
+  }
+  return { lat: r6(la), lon: r6(lo) };
+}
+
+/** Point à `dist` mètres dans la direction `bearingDeg` (0 = nord, sens horaire). */
+export function offsetPoint(lat, lon, dist, bearingDeg) {
+  const b = (bearingDeg * Math.PI) / 180;
+  const dLat = (dist * Math.cos(b)) / EARTH_M;
+  const dLon = (dist * Math.sin(b)) / (EARTH_M * Math.cos((lat * Math.PI) / 180));
+  return { lat: r6(lat + (dLat * 180) / Math.PI), lon: r6(lon + (dLon * 180) / Math.PI) };
+}
+
+/** Grille du rayon de 1 km : [centre, puis anneau par anneau, 8 directions]. */
+export function reliefGrid(lat, lon) {
+  const pts = [{ lat, lon, ring: 0, dir: null }];
+  for (const d of RINGS) DIRS.forEach((dir, k) => pts.push({ ...offsetPoint(lat, lon, d, k * 45), ring: d, dir }));
+  return pts;
+}
+
+/** Synthèse du relief à partir des altitudes de la grille (même ordre que reliefGrid). */
+export function summarizeRelief(grid, elevations) {
+  const pts = grid.map((p, i) => ({ ...p, h: Number(elevations[i]) })).filter((p) => Number.isFinite(p.h));
+  const c = pts.find((p) => p.ring === 0);
+  if (!c || pts.length < 9) return null;
+  const hs = pts.map((p) => p.h);
+  const min = Math.min(...hs), max = Math.max(...hs);
+  const mean = hs.reduce((a, b) => a + b, 0) / hs.length;
+  // Pente autour du point : moyenne des pentes centre -> anneau de 250 m.
+  const first = pts.filter((p) => p.ring === RINGS[0]);
+  const slopes = first.map((p) => Math.abs(p.h - c.h) / RINGS[0]);
+  const slope = slopes.length ? slopes.reduce((a, b) => a + b, 0) / slopes.length : 0;
+  // Exposition : direction où le terrain descend le plus (versant).
+  const lowest = first.reduce((a, b) => (b.h < a.h ? b : a), first[0]);
+  const exposure = lowest && lowest.h < c.h - 2 ? lowest.dir : null;
+  const pct = slope * 100;
+  const kind = pct < 5 ? "plat" : pct < 15 ? "vallonne" : pct < 30 ? "pentu" : "escarpe";
+  const profile = DIRS.map((dir) => ({ dir, h: RINGS.map((d) => pts.find((p) => p.ring === d && p.dir === dir)?.h ?? null) }));
+  return {
+    altitudeM: Math.round(c.h), minM: Math.round(min), maxM: Math.round(max), meanM: Math.round(mean),
+    dropM: Math.round(max - min), slopePct: r1(pct), slopeDeg: r1((Math.atan(slope) * 180) / Math.PI),
+    exposure, kind, radiusM: 1000, points: pts.length, profile,
+  };
+}
+
+const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+/** Synthèse climatique annuelle à partir des données journalières d'archive. */
+export function summarizeClimate(daily) {
+  const t = daily?.time || [];
+  const tm = daily?.temperature_2m_mean || [], tx = daily?.temperature_2m_max || [], tn = daily?.temperature_2m_min || [];
+  const pr = daily?.precipitation_sum || [];
+  const by = Array.from({ length: 12 }, () => ({ t: [], tx: [], tn: [], p: 0, n: 0 }));
+  t.forEach((d, i) => {
+    const m = Number(String(d).slice(5, 7)) - 1; if (!(m >= 0 && m < 12)) return;
+    const b = by[m];
+    if (Number.isFinite(tm[i])) b.t.push(tm[i]);
+    if (Number.isFinite(tx[i])) b.tx.push(tx[i]);
+    if (Number.isFinite(tn[i])) b.tn.push(tn[i]);
+    if (Number.isFinite(pr[i])) { b.p += pr[i]; b.n++; }
+  });
+  const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+  const months = by.map((b, i) => ({ month: i + 1, label: MONTHS[i], meanC: b.t.length ? r1(avg(b.t)) : null, maxC: b.tx.length ? r1(avg(b.tx)) : null, minC: b.tn.length ? r1(avg(b.tn)) : null, rainMm: b.n ? Math.round(b.p) : null }));
+  const withT = months.filter((m) => m.meanC !== null), withP = months.filter((m) => m.rainMm !== null);
+  if (!withT.length) return null;
+  const all = by.flatMap((b) => b.t);
+  const coolest = withT.reduce((a, b) => (b.meanC < a.meanC ? b : a));
+  const warmest = withT.reduce((a, b) => (b.meanC > a.meanC ? b : a));
+  const wettest = withP.length ? withP.reduce((a, b) => (b.rainMm > a.rainMm ? b : a)) : null;
+  const driest = withP.length ? withP.reduce((a, b) => (b.rainMm < a.rainMm ? b : a)) : null;
+  return {
+    from: t[0] || "", to: t[t.length - 1] || "",
+    annualMeanC: r1(avg(all)), coolestMonth: coolest.month, coolestC: coolest.meanC, warmestMonth: warmest.month, warmestC: warmest.meanC,
+    annualRainMm: withP.length ? Math.round(withP.reduce((a, m) => a + m.rainMm, 0)) : null,
+    wettestMonth: wettest?.month ?? null, wettestMm: wettest?.rainMm ?? null, driestMonth: driest?.month ?? null, driestMm: driest?.rainMm ?? null,
+    months,
+  };
+}
+
+async function getJson(fetchImpl, url, what) {
+  const res = await fetchImpl(url, { headers: { "User-Agent": UA, Accept: "application/json" }, signal: AbortSignal.timeout(15000) });
+  if (!res.ok) { const e = new Error(`${what} : service indisponible (${res.status}).`); e.status = 502; throw e; }
+  return res.json();
+}
+
+export async function reliefAt(lat, lon, fetchImpl = fetch) {
+  const grid = reliefGrid(lat, lon);
+  const url = `https://api.open-meteo.com/v1/elevation?latitude=${grid.map((p) => p.lat).join(",")}&longitude=${grid.map((p) => p.lon).join(",")}`;
+  const d = await getJson(fetchImpl, url, "Relief");
+  return summarizeRelief(grid, d.elevation || []);
+}
+
+const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
+export async function climateAt(lat, lon, altitudeM = null, fetchImpl = fetch, nowMs = Date.now()) {
+  // Archives consolidées avec quelques jours de retard : 12 mois se terminant il y a 7 jours.
+  const end = nowMs - 7 * 86400000, start = end - 364 * 86400000;
+  const elev = Number.isFinite(altitudeM) ? `&elevation=${altitudeM}` : "";
+  const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}${elev}&start_date=${isoDay(start)}&end_date=${isoDay(end)}&daily=temperature_2m_mean,temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=Indian%2FReunion`;
+  const d = await getJson(fetchImpl, url, "Climat");
+  return summarizeClimate(d.daily);
+}
+
+export async function reverseAddress(lat, lon, fetchImpl = fetch) {
+  const d = await getJson(fetchImpl, `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&accept-language=fr&lat=${lat}&lon=${lon}`, "Adresse");
+  return String(d?.display_name || "").slice(0, 300);
+}
+
+/** « -21.1234, 55.5678 » ou adresse -> liste de points (5 au plus). */
+export async function searchPlace(q, fetchImpl = fetch) {
+  const s = String(q || "").trim().slice(0, 200);
+  if (!s) { const e = new Error("Saisissez une adresse ou un point GPS."); e.status = 400; throw e; }
+  const m = s.match(/^\s*(-?\d{1,2}(?:[.,]\d+)?)\s*[,; ]\s*(-?\d{1,3}(?:[.,]\d+)?)\s*$/);
+  if (m) {
+    const p = checkPoint(m[1].replace(",", "."), m[2].replace(",", "."));
+    return [{ ...p, label: `Point GPS ${p.lat}, ${p.lon}`, gps: true }];
+  }
+  const d = await getJson(fetchImpl, `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=fr&q=${encodeURIComponent(s)}`, "Recherche d'adresse");
+  return (Array.isArray(d) ? d : []).map((x) => ({ lat: r6(x.lat), lon: r6(x.lon), label: String(x.display_name || "").slice(0, 300) })).filter((x) => Number.isFinite(x.lat) && Number.isFinite(x.lon));
+}
+
+/** Analyse complète d'un point : relief 1 km, climat 12 mois, adresse approximative. */
+export async function analysePoint(lat, lon, fetchImpl = fetch, nowMs = Date.now()) {
+  const p = checkPoint(lat, lon);
+  const [relief, address] = await Promise.all([
+    reliefAt(p.lat, p.lon, fetchImpl),
+    reverseAddress(p.lat, p.lon, fetchImpl).catch(() => ""),
+  ]);
+  const climate = await climateAt(p.lat, p.lon, relief?.altitudeM ?? null, fetchImpl, nowMs).catch(() => null);
+  return { ...p, address, relief, climate, analysedAt: new Date(nowMs).toISOString() };
+}
+
+/** Liens utiles : itinéraire à pied jusqu'au point, vue relief Google Maps. */
+export function walkingUrl(lat, lon) {
+  return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=walking`;
+}

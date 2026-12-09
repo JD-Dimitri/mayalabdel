@@ -1,4 +1,5 @@
 import BackButton from "@/components/layout/BackButton";
+import "@/styles/private-spaces.css";
 
 export const metadata = {
   title: "Espace privé | Maya l'abdel®",
@@ -27,9 +28,9 @@ export default function Layout({ children }) {
   // /admin/** — donc l'espace privé, /admin/gestion inclus (et /gestion, qui
   // y est redirigé par next.config.mjs). Aucune page publique ne passe ici.
   return (
-    <>
+    <div className="maya-admin">
       <BackButton />
       {children}
-    </>
+    </div>
   );
 }

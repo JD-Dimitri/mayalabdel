@@ -4,6 +4,18 @@ import { useState } from "react";
 import { useLanguage } from "@/context/LanguageContext";
 import { translations } from "@/data/translations";
 import withBrand from "@/components/ui/withBrand";
+import UsedCodeNotice from "@/components/UsedCodeNotice";
+import ClientCodeHelp from "@/components/ClientCodeHelp";
+
+// Choix de la récolte quand un même code produit existe dans plusieurs récoltes.
+const CHOICE_TEXT = {
+  fr: { ask: "Ce code existe dans plusieurs récoltes : choisissez celle de votre bocal.", year: "Année", harvest: (n) => (n === 1 ? "1re récolte" : `${n}e récolte`) },
+  en: { ask: "This code exists in several harvests: choose the one on your jar.", year: "Year", harvest: (n) => `Harvest no. ${n}` },
+  ar: { ask: "هذا الرمز موجود في عدة حصادات: اختر حصاد برطمانك.", year: "السنة", harvest: (n) => `الحصاد رقم ${n}` },
+  zh: { ask: "此编号存在于多次采收中：请选择您这瓶蜂蜜的采收。", year: "年份", harvest: (n) => `第${n}次采收` },
+  ja: { ask: "このコードは複数の採蜜に存在します。お手元の瓶の採蜜を選んでください。", year: "年", harvest: (n) => `第${n}採蜜` },
+  ko: { ask: "이 코드는 여러 수확에 존재합니다. 병에 해당하는 수확을 선택하세요.", year: "연도", harvest: (n) => `제${n} 수확` },
+};
 
 const REASON_KEY = {
   not_found: "notFound",
@@ -11,10 +23,11 @@ const REASON_KEY = {
   already_used: "alreadyUsed",
   no_document: "noDocument",
   inactive: "notFound",
+  too_many: "tooMany",
 };
 
 // Parcours en 2 étapes (voir src/cms/services/accessCodeService.ts) :
-//  1) code fiche (ex. "22-037/500") -> affiche la fiche descriptive du
+//  1) code fiche (ancien format CMS) -> affiche la fiche descriptive du
 //     produit (provenance, présentation) via /api/eurofins/verify ;
 //  2) depuis cette fiche, bouton "Accéder au document Eurofins" -> demande
 //     le code document (alphanumérique) -> débloque les documents via
@@ -29,14 +42,18 @@ export default function AccesAnalysesEurofinsPage() {
   const [status, setStatus] = useState("idle"); // idle | loading | fiche | refused | error
   const [reason, setReason] = useState(null);
   const [fiche, setFiche] = useState(null);
+  // Parcours « code client » (module /gestion) : produits + analyses autorisés.
+  const [client, setClient] = useState(null);
 
   const [documentCode, setDocumentCode] = useState("");
   const [docStatus, setDocStatus] = useState("idle"); // idle | form | loading | found | refused | error
   const [docReason, setDocReason] = useState(null);
   const [documents, setDocuments] = useState([]);
 
-  async function handleSubmit(event) {
-    event.preventDefault();
+  const [choices, setChoices] = useState(null);
+
+  async function handleSubmit(event, choice = null) {
+    event?.preventDefault();
     if (!code.trim()) return;
 
     setStatus("loading");
@@ -44,9 +61,14 @@ export default function AccesAnalysesEurofinsPage() {
       const res = await fetch("/api/eurofins/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code }),
+        body: JSON.stringify({ code, choice }),
       });
 
+      if (res.status === 429) {
+        setStatus("refused");
+        setReason("too_many");
+        return;
+      }
       if (!res.ok && res.status !== 200) {
         setStatus("error");
         return;
@@ -59,6 +81,29 @@ export default function AccesAnalysesEurofinsPage() {
         return;
       }
 
+      if (data.kind === "choice") {
+        setChoices(data.choices || []);
+        setStatus("idle");
+        return;
+      }
+      setChoices(null);
+      if (data.kind === "verify") {
+        // V5.1 : double vérification e-mail + SMS dans l'espace client. Le code saisi est transmis par
+        // le stockage de session de l'onglet (jamais dans l'adresse) pour éviter une nouvelle saisie.
+        try { sessionStorage.setItem("maya-client-code", code.trim()); } catch {}
+        window.location.assign(`${currentLang && currentLang !== "fr" ? `/${currentLang}` : ""}${data.redirect}`);
+        return;
+      }
+      if (data.kind === "client") {
+        // Accès Eurofins = espace client complet (même session, sans ressaisie du code).
+        if (data.redirect) {
+          window.location.assign(`${currentLang && currentLang !== "fr" ? `/${currentLang}` : ""}${data.redirect}`);
+          return;
+        }
+        setClient({ products: data.products || [], documents: data.documents || [] });
+        setStatus("client");
+        return;
+      }
       setFiche(data.fiche);
       setStatus("fiche");
     } catch {
@@ -176,6 +221,16 @@ export default function AccesAnalysesEurofinsPage() {
           transition: border-color 0.4s, color 0.4s;
           margin: 4px auto 0;
         }
+        .ae-submit-row {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: center;
+          margin-top: 4px;
+        }
+        .ae-submit-row .ae-btn { margin: 0; }
+        .ae-submit-spacer { width: 44px; flex: 0 0 44px; }
+        .ae-submit-row .cch-panel { flex: 0 0 100%; }
         .ae-btn:hover:not(:disabled) {
           border-color: #d9a35f;
           color: #fff;
@@ -341,7 +396,43 @@ export default function AccesAnalysesEurofinsPage() {
           ))}
         </p>
 
-        {status !== "fiche" && (
+        {status === "client" && client && (
+          <div className="ae-fiche">
+            {client.products.map((p, i) => (
+              <div key={i} style={{ marginBottom: "24px" }}>
+                <p className="ae-fiche-name">{p.variety}</p>
+                {p.scientificName && <p className="ae-fiche-scientific">{p.scientificName}</p>}
+                {(p.year || p.harvestNumber) && (
+                  <div className="ae-fiche-row">
+                    <strong>{t.clientHarvest}</strong>
+                    {[p.year, p.harvestNumber ? `n° ${p.harvestNumber}` : "", p.harvestDate].filter(Boolean).join(" · ")}
+                  </div>
+                )}
+                {p.references.length > 0 && (
+                  <div className="ae-fiche-row" dir="ltr">
+                    <strong>{t.clientReferences}</strong>
+                    {p.references.join(", ")}{p.referenceCount > p.references.length ? ` … (${p.referenceCount})` : ""}
+                  </div>
+                )}
+              </div>
+            ))}
+            <div className="ae-results" style={{ marginTop: "16px" }}>
+              <p className="ae-results-title">{t.resultsTitle}</p>
+              {client.documents.length === 0 && <p className="ae-message">{t.noDocument}</p>}
+              {client.documents.map((doc, i) => (
+                <div className="ae-doc" key={i}>
+                  <span>{doc.label}</span>
+                  <span style={{ display: "flex", gap: "12px" }}>
+                    <a className="ae-doc-link" href={doc.url} target="_blank" rel="noopener noreferrer">{t.viewDoc}</a>
+                    {doc.downloadUrl && <a className="ae-doc-link" href={doc.downloadUrl}>{t.downloadDoc}</a>}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {status !== "fiche" && status !== "client" && (
           <form className="ae-form" onSubmit={handleSubmit}>
             <label className="ae-label" htmlFor="fiche-code">
               {t.codeLabel}
@@ -351,19 +442,38 @@ export default function AccesAnalysesEurofinsPage() {
               className="ae-input"
               type="text"
               value={code}
-              onChange={(e) => setCode(e.target.value)}
+              onChange={(e) => { setCode(e.target.value); setChoices(null); if (status === "refused") setStatus("idle"); }}
               placeholder={t.codePlaceholder}
               autoComplete="off"
             />
-            <button type="submit" className="ae-btn" disabled={status === "loading"}>
-              {status === "loading" ? t.loading : t.submitBtn}
-            </button>
+            {/* V5.2 : « ? » d'assistance très discret, aligné à droite du bouton (le bouton reste centré). */}
+            <div className="ae-submit-row">
+              <span className="ae-submit-spacer" aria-hidden="true" />
+              <button type="submit" className="ae-btn" disabled={status === "loading"}>
+                {status === "loading" ? t.loading : t.submitBtn}
+              </button>
+              <ClientCodeHelp lang={currentLang} />
+            </div>
           </form>
         )}
 
-        {status === "refused" && (
+        {status === "refused" && (reason === "already_used" || reason === "expired") && <UsedCodeNotice code={code} lang={currentLang} expired={reason === "expired"} />}
+        {status === "refused" && reason !== "already_used" && reason !== "expired" && (
           <p className="ae-message error">{t[REASON_KEY[reason] || "notFound"]}</p>
         )}
+        {choices && status !== "fiche" && status !== "client" && (() => {
+          const ct = CHOICE_TEXT[currentLang] || CHOICE_TEXT.fr;
+          return (
+            <div className="ae-message" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
+              <span>{ct.ask}</span>
+              {choices.map((c) => (
+                <button key={c.choice} type="button" className="ae-btn" onClick={() => handleSubmit(null, c.choice)}>
+                  {c.variety} · {ct.year} {c.year}{c.harvestNumber ? ` · ${ct.harvest(c.harvestNumber)}` : ""}
+                </button>
+              ))}
+            </div>
+          );
+        })()}
         {status === "error" && <p className="ae-message error">{t.error}</p>}
 
         {status === "fiche" && fiche && (
@@ -419,7 +529,8 @@ export default function AccesAnalysesEurofinsPage() {
               </form>
             )}
 
-            {docStatus === "refused" && (
+            {docStatus === "refused" && (docReason === "already_used" || docReason === "expired") && <UsedCodeNotice code={documentCode} lang={currentLang} expired={docReason === "expired"} />}
+            {docStatus === "refused" && docReason !== "already_used" && docReason !== "expired" && (
               <p className="ae-message error">{t[REASON_KEY[docReason] || "notFound"]}</p>
             )}
             {docStatus === "error" && <p className="ae-message error">{t.error}</p>}

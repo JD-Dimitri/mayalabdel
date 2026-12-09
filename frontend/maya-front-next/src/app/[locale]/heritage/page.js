@@ -57,8 +57,8 @@ export default function HeritagePage() {
           gap: 10px;
           font-style: italic;
           font-weight: 400;
-          font-size: clamp(13px, 3vw, 16px);
-          line-height: 1.8;
+          font-size: clamp(14px, 3.2vw, 18px);
+          line-height: 2;
           color: rgba(248, 244, 236, 0.78);
           margin-bottom: 14px;
           text-align: left;
@@ -100,7 +100,7 @@ export default function HeritagePage() {
           font-size: clamp(13.13px, 3vw, 16.88px);
         }
         :lang(zh) .hr-list-item {
-          font-size: clamp(12.19px, 2.81vw, 15px);
+          font-size: clamp(13.13px, 3vw, 16.88px);
         }
         :lang(zh) .hr-video-btn {
           font-size: 8.44px;
@@ -111,7 +111,7 @@ export default function HeritagePage() {
           font-size: clamp(12.4px, 2.83vw, 15.94px);
         }
         :lang(ko) .hr-list-item, :lang(ja) .hr-list-item {
-          font-size: clamp(11.51px, 2.66vw, 14.17px);
+          font-size: clamp(12.4px, 2.83vw, 15.94px);
         }
         :lang(ko) .hr-video-btn, :lang(ja) .hr-video-btn {
           font-size: 7.97px;
@@ -173,7 +173,7 @@ export default function HeritagePage() {
       </section>
 
       {videoOpen && (
-        <VideoModal src="/images/videos/video-ruches-troncs.mp4" onClose={() => setVideoOpen(false)} />
+        <VideoModal src="/images/videos/video-ruches-tronc.mp4?v=20261206" onClose={() => setVideoOpen(false)} />
       )}
     </>
   );

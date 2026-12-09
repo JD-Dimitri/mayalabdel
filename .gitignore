@@ -36,6 +36,8 @@ archives-images-wp-site/
 # Donnees runtime / sensibles
 frontend/maya-front-next/data/admin-credentials.json
 frontend/maya-front-next/data/reset-tokens.json
+frontend/maya-front-next/data/admin-session.json
+frontend/maya-front-next/data/admin-session.json.*.tmp
 frontend/maya-front-next/data/sent-emails.log
 frontend/maya-front-next/data/product-access-codes.json
 frontend/maya-front-next/data/product-admin-notes.json
@@ -56,3 +58,17 @@ frontend/maya-front-next/public/images/videos/reunion-island-landscapes-v3-sound
 frontend/maya-front-next/public/images/videos/reunion-island-landscapes-v3-sound-on.mp4
 frontend/maya-front-next/public/images/videos/video-ruches-troncs.mp4
 frontend/maya-front-next/public/images/videos/video-ruches-tronc.mp4
+
+# Module /gestion : donnees de production (jamais publiees)
+frontend/maya-front-next/data/gestion-*.json
+frontend/maya-front-next/data/gestion-*.json.bak
+frontend/maya-front-next/data/gestion-images/
+frontend/maya-front-next/data/sauvegardes-gestion/
+frontend/maya-front-next/data/archives-remise-a-zero/
+frontend/maya-front-next/data/archives-correspondance/
+frontend/maya-front-next/data/sent-emails.log.*.tmp
+
+# Module /admin/surveillance : configuration et images des cameras (jamais publiees)
+frontend/maya-front-next/data/surveillance.json
+frontend/maya-front-next/data/surveillance.json.*
+frontend/maya-front-next/data/surveillance-images/

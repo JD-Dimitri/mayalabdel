@@ -1,3 +1,5 @@
+import "@/styles/private-spaces.css";
+
 export const metadata = {
   title: "Espace privé | Maya l'abdel®",
   description: "Espace privé Maya l'abdel®.",

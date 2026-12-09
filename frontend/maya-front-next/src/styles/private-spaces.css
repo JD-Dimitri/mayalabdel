@@ -1,0 +1,67 @@
+/* Espaces privés : les tableaux défilent dans leur cadre, jamais la page. */
+.maya-admin .gm-reset-information { background: #a82020; border-color: #e85d5d; color: #fff; font-style: normal; }
+.maya-admin .gm-collection-list { max-height: 360px; overflow-y: auto; }
+.maya-admin .gm-collection-list .pcms-item-line { padding-block: 6px; }
+.rmc-delete-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-block: 16px; color: #fff; }
+.rmc-delete-actions button { padding: 10px 14px; border: 1px solid #dc5555; background: #561b1b; color: #ffb4b4; cursor: pointer; }
+.rmc-delete-actions button:disabled { opacity: .5; cursor: default; }
+.rmc-select { display: flex; gap: 10px; align-items: center; min-height: 44px; color: #f4c77c; }
+.rmc-page input[type=password] { display: block; width: 100%; padding: 10px; border: 1px solid #d9a35f; color: #fff; }
+.maya-admin .pcms-btn-danger { color: #ffb4b4; border-color: #dc5555; background: #561b1b; }
+/* Les intitulés bilingues de l'en-tête doivent tenir sur les tablettes. */
+@media (min-width: 857px) and (max-width: 1100px) {
+  body:has(.ci-page) .hdr-nav-link { padding-inline: 5px !important; letter-spacing: .03em; font-size: 12px; }
+  body:has(.ci-page) header nav { min-width: 0; }
+  body:has(.ci-page) header nav > div { min-width: 0; }
+}
+.maya-admin, .rmc-page, .ci-page { min-width: 0; overflow-wrap: anywhere; }
+.maya-admin :is(fieldset, .pcms-field, .pcms-panel, .pcms-modal, .gm-root, .sv-grid, .sv-tile),
+.ci-page :is(.ci-wrap, .ci-honey, .ci-doc, .ci-doc > *) { min-width: 0; }
+.maya-admin :is(.gm-scroll, .sv-scroll, .pcms-analysis-table-wrap, .pcms-view-parameters),
+.ci-page .ci-scroll { max-width: 100%; overscroll-behavior-x: contain; }
+.maya-admin :is(input, select, textarea), .rmc-page :is(input, select, textarea) { max-width: 100%; box-sizing: border-box; }
+.maya-admin :is(.pcms-modal, .pcms-mail-modal, .pcms-confirm-modal) { max-height: calc(100dvh - 32px); }
+.maya-admin :is(.pcms-mail-modal, .pcms-confirm-modal) { overflow-y: auto; }
+.maya-admin .pcms-field { min-width: 0; }
+.maya-admin :is(.pcms-panel-title, .pcms-section-title, .pcms-item-text, .pcms-badge) { overflow-wrap: anywhere; }
+.maya-admin :is(button, a, input, select, textarea):focus-visible,
+.ci-page :is(button, a, input, select, textarea):focus-visible,
+.rmc-page :is(button, a, input, select, textarea):focus-visible { outline: 2px solid #f4c77c; outline-offset: 3px; }
+
+@media (max-width: 768px) {
+  .maya-admin h1 { font-size: clamp(24px, 6vw, 40px) !important; letter-spacing: .08em !important; }
+  .maya-admin .pcms-container { padding-inline: 0; }
+  .maya-admin .pcms-panel { padding: 14px; }
+  .maya-admin .pcms-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .maya-admin :is(.gm-tabs, .sv-tabs) { gap: 8px; }
+  .maya-admin :is(.gm-tab, .sv-tab) { flex: 1 1 180px; min-height: 44px; text-align: center; }
+  .maya-admin :is(.gm-kpis, .sv-kpis) { grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); }
+  .maya-admin .sv-grid { grid-template-columns: minmax(0, 1fr); }
+  .maya-admin :is(.gm-codepick-list, .gm-space-images, .sv-gallery) { grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); }
+  .maya-admin :is(.pcms-input, .pcms-select, .pcms-textarea, .pcms-analysis-input, .pcms-analysis-select),
+  .rmc-page :is(input, select, textarea), .ci-page :is(input, select, textarea) { font-size: 16px !important; min-width: 0; }
+  .maya-admin :is(.pcms-btn, .pcms-modal-close, .pcms-mail-language),
+  .rmc-page :is(button, .rmc-nav a), .ci-page :is(.ci-btn, .ci-chip, .ci-link) { min-height: 44px; }
+  .maya-admin .pcms-btn { max-width: 100%; white-space: normal; }
+  .maya-admin .pcms-badge { white-space: normal; }
+  .maya-admin .pcms-modal-backdrop { padding: 8px; }
+  .maya-admin .pcms-modal { max-height: calc(100dvh - 16px); }
+  .maya-admin .pcms-modal-head { gap: 10px; padding: 12px; }
+  .maya-admin .pcms-modal-head > :first-child { min-width: 0; }
+  .maya-admin .pcms-modal-close { min-width: 44px; }
+  .maya-admin :is(.pcms-code-scroll, .pcms-view-scroll) { padding-inline: 12px; }
+  .maya-admin .gm-cl-edit { padding-inline-start: 0; grid-template-columns: minmax(0, 1fr); }
+  .maya-admin .gm-mode-tag { margin-inline-start: 0; }
+  .ci-page { padding-inline: 12px; }
+  .ci-page .ci-honey { padding: 14px; }
+  .ci-page .ci-gallery { grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); }
+  .ci-page :is(.ci-name, .ci-harvest-head) { flex-wrap: wrap; }
+  .ci-page .ci-dot { flex-shrink: 0; }
+  .ci-page .ci-map-frame { min-height: 220px; }
+  .rmc-page .rmc-nav a { display: inline-flex; align-items: center; }
+}
+
+@media (max-width: 380px) {
+  .maya-admin .pcms-code-actions { grid-template-columns: minmax(0, 1fr); }
+  .maya-admin .pcms-code-label { min-width: 0; }
+}

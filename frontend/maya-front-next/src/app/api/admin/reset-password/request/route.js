@@ -51,14 +51,18 @@ export async function POST(request) {
   await new Promise((r) => setTimeout(r, 600));
 
   const adminEmail = process.env.ADMIN_EMAIL;
+
+  // L'adresse admin n'est pas configurée : aucun envoi n'est possible.
+  // On ne divulgue pas cette absence côté client ; on renvoie une erreur
+  // générique plutôt qu'un faux succès.
   if (!adminEmail) {
-    // Config manquante : on log côté serveur (jamais visible du visiteur)
-    // pour ne pas laisser croire que la demande a été traitée sans qu'elle
-    // le soit réellement — voir .env.local.example.
     console.warn("[reset-password/request] ADMIN_EMAIL n'est pas défini — aucun email ne peut être envoyé.");
+    return NextResponse.json({ error: "Envoi indisponible pour le moment." }, { status: 500 });
   }
-  if (!adminEmail || email !== adminEmail) {
-    // Réponse identique pour ne pas divulguer l'adresse admin
+
+  // L'adresse demandée ne correspond pas au compte admin :
+  // réponse identique pour ne pas divulguer l'adresse admin.
+  if (email !== adminEmail) {
     return NextResponse.json({ ok: true });
   }
 
@@ -66,10 +70,10 @@ export async function POST(request) {
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || `http://localhost:3000`;
   const resetUrl = `${baseUrl}/admin/reset-password?token=${token}`;
 
+  // SMTP absent : aucun envoi réel n'est possible (ni en dev ni en prod).
   if (!process.env.SMTP_HOST) {
-    // Dev : log dans la console
-    console.log(`\n🔑 [DEV] Lien réinitialisation mot de passe :\n  ${resetUrl}\n`);
-    return NextResponse.json({ ok: true });
+    console.warn("[reset-password/request] SMTP_HOST n'est pas défini — aucun email ne peut être envoyé.");
+    return NextResponse.json({ error: "Envoi indisponible pour le moment." }, { status: 500 });
   }
 
   try {

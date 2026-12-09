@@ -6,7 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:gestion": "node --test tests/gestion/gestion.test.mjs",
+    "test:surveillance": "node --test tests/surveillance/surveillance.test.mjs",
+    "test:auth": "node --test tests/auth/admin-session.test.mjs"
   },
   "dependencies": {
     "next": "16.2.7",

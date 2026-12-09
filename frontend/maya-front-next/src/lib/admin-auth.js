@@ -1,14 +1,18 @@
 import { createHmac, timingSafeEqual, randomBytes } from "crypto";
 import { readFileSync, writeFileSync, mkdirSync } from "fs";
 import { join } from "path";
+import { adminSecret, createSession, checkSession, sessionFile } from "./admin-session.mjs";
 
-const SESSION_TTL_MS = 30 * 60 * 1000; // 30 minutes (session glissante via middleware)
 const TOKEN_TTL_MS   = 60 * 60 * 1000; // 1 heure pour le lien reset
-const CREDS_FILE  = join(process.cwd(), "data", "admin-credentials.json");
+// ADMIN_CREDENTIALS_FILE : chemin de remplacement réservé aux tests isolés (identifiants de test).
+const CREDS_FILE  = process.env.ADMIN_CREDENTIALS_FILE || join(process.cwd(), "data", "admin-credentials.json");
 const TOKENS_FILE = join(process.cwd(), "data", "reset-tokens.json");
+// Session active (exclusivité) : voir src/lib/admin-session.mjs.
+export const SESSION_FILE = sessionFile();
 
+// Secret unique (admin-session.mjs) : obligatoire en production, jamais de valeur publique de secours.
 function secret() {
-  return process.env.ADMIN_SECRET || "maya-labdel-changez-ce-secret-en-production";
+  return adminSecret();
 }
 
 function hashPassword(pwd) {
@@ -66,30 +70,20 @@ export function consumeResetToken(token) {
   return email;
 }
 
+// Correctif V4.1 (08/12/2026) : le jeton ne repose plus sur un horodatage
+// renouvelé par le proxy (qui ne correspondait plus à la session active et
+// renvoyait l'administrateur vers la connexion). Voir src/lib/admin-session.mjs.
+
+/** Ouvre une nouvelle session exclusive (révoque la précédente) et renvoie le jeton signé. */
 export function signSession() {
-  const timestamp = Date.now().toString();
-  const sig = createHmac("sha256", secret()).update(timestamp).digest("hex");
-  return `${timestamp}.${sig}`;
+  return createSession();
 }
 
+/** Jeton signé, non expiré (30 min d'inactivité) ET session active. */
 export function verifySession(value) {
-  if (!value) return false;
-
-  const dot = value.lastIndexOf(".");
-  if (dot === -1) return false;
-
-  const timestamp = value.slice(0, dot);
-  const sig = value.slice(dot + 1);
-
-  // Vérification expiration
-  const ts = parseInt(timestamp, 10);
-  if (isNaN(ts) || Date.now() - ts > SESSION_TTL_MS) return false;
-
-  // Vérification HMAC (constant-time)
-  const expected = createHmac("sha256", secret()).update(timestamp).digest("hex");
   try {
-    return timingSafeEqual(Buffer.from(sig, "hex"), Buffer.from(expected, "hex"));
+    return Boolean(checkSession(value));
   } catch {
-    return false;
+    return false; // secret absent en production : refus
   }
 }

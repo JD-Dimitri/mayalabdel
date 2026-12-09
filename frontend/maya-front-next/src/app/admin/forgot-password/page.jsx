@@ -70,7 +70,7 @@ export default function ForgotPasswordPage() {
 
       {/* Panneau */}
       <div
-        className="relative w-full max-w-sm px-10 py-12"
+        className="relative w-full max-w-[220px] px-5 py-6"
         style={{
           background: "linear-gradient(145deg, rgba(30,22,5,0.72) 0%, rgba(12,9,3,0.85) 100%)",
           backdropFilter: "blur(18px) saturate(1.4)",
@@ -87,12 +87,12 @@ export default function ForgotPasswordPage() {
         />
 
         {/* En-tête */}
-        <div className="text-center mb-10">
-          <p className="text-[18px] tracking-[0.4em] uppercase mb-2"
+        <div className="text-center mb-5">
+          <p className="text-[12px] tracking-[0.3em] uppercase mb-2"
             style={{ ...serif, color: "rgba(244,199,124,0.60)", textShadow: "0 0 18px rgba(217,163,95,0.3)" }}>
             Espace confidentiel
           </p>
-          <h1 className="text-[36px] tracking-widest font-semibold" style={{
+          <h1 className="text-[24px] tracking-widest font-semibold" style={{
             ...serif,
             background: "linear-gradient(135deg,#f4c77c 0%,#d9a35f 40%,#ffe5a0 70%,#c8892a 100%)",
             WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent",
@@ -101,7 +101,7 @@ export default function ForgotPasswordPage() {
           }}>
             <LogoText />
           </h1>
-          <div className="flex items-center justify-center mt-4 gap-3">
+          <div className="flex items-center justify-center mt-2 gap-2">
             <span className="h-px flex-1 max-w-15" style={{ background: "linear-gradient(to right,transparent,rgba(244,199,124,0.7))" }} />
             <span style={{ color: "#f4c77c", fontSize: "14px", filter: "drop-shadow(0 0 6px rgba(244,199,124,0.8))" }}>✦</span>
             <span className="h-px flex-1 max-w-15" style={{ background: "linear-gradient(to left,transparent,rgba(244,199,124,0.7))" }} />
@@ -109,33 +109,33 @@ export default function ForgotPasswordPage() {
         </div>
 
         {status === "sent" ? (
-          <div className="text-center space-y-6">
+          <div className="text-center space-y-3">
             <div style={{ color: "rgba(244,199,124,0.9)", fontSize: "32px" }}>✦</div>
-            <p className="text-[18px] tracking-wide leading-relaxed" style={{ ...serif, color: "rgba(255,255,255,0.80)" }}>
+            <p className="text-[15px] tracking-wide leading-relaxed" style={{ ...serif, color: "rgba(255,255,255,0.80)" }}>
               Si cette adresse est associée au compte administrateur, un lien de réinitialisation vient d'être envoyé.
             </p>
             <p className="text-[15px]" style={{ ...serif, color: "rgba(255,255,255,0.45)" }}>
               Vérifiez votre boîte mail. Le lien expire dans 1 heure.
             </p>
             <Link href="/admin/login"
-              className="block text-center text-[14px] tracking-[0.3em] uppercase mt-6"
+              className="block text-center text-[12px] tracking-[0.2em] uppercase mt-3"
               style={{ ...serif, color: "rgba(244,199,124,0.50)" }}>
               ← Retour à la connexion
             </Link>
           </div>
         ) : (
           <>
-            <p className="text-[17px] tracking-wide mb-8 text-center" style={{ ...serif, color: "rgba(255,255,255,0.60)" }}>
+            <p className="text-[15px] tracking-wide mb-4 text-center" style={{ ...serif, color: "rgba(255,255,255,0.60)" }}>
               Entrez l'adresse e-mail associée à votre compte.
             </p>
 
-            <form onSubmit={handleSubmit} className="space-y-7">
+            <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <input
                   type="email" value={email} onChange={e => setEmail(e.target.value)}
                   placeholder="Adresse e-mail" autoComplete="email" required
-                  className="w-full bg-transparent px-0 py-2.5 tracking-wider focus:outline-none"
-                  style={{ ...serif, fontSize: "20px", color: "#f4e4b0", borderBottom: "1px solid rgba(217,163,95,0.35)" }}
+                  className="w-full bg-transparent px-0 py-1.5 tracking-wider focus:outline-none"
+                  style={{ ...serif, fontSize: "16px", color: "#f4e4b0", borderBottom: "1px solid rgba(217,163,95,0.35)" }}
                   onFocus={e => e.target.style.borderBottomColor = "rgba(244,199,124,0.80)"}
                   onBlur={e => e.target.style.borderBottomColor = "rgba(217,163,95,0.35)"}
                 />
@@ -149,9 +149,9 @@ export default function ForgotPasswordPage() {
 
               <button
                 type="submit" disabled={status === "loading"}
-                className="w-full mt-4 py-3 tracking-[0.4em] uppercase transition-all duration-500 disabled:opacity-40"
+                className="w-full mt-2 py-2 tracking-[0.25em] uppercase transition-all duration-500 disabled:opacity-40"
                 style={{
-                  ...serif, fontSize: "20px", color: "#f4c77c",
+                  ...serif, fontSize: "14px", color: "#f4c77c",
                   border: "1px solid rgba(244,199,124,0.50)",
                   background: "linear-gradient(135deg,rgba(217,163,95,0.06) 0%,rgba(244,199,124,0.04) 100%)",
                 }}
@@ -162,9 +162,9 @@ export default function ForgotPasswordPage() {
               </button>
             </form>
 
-            <div className="text-center mt-7">
+            <div className="text-center mt-4">
               <Link href="/admin/login"
-                className="text-[14px] tracking-[0.25em] uppercase"
+                className="text-[12px] tracking-[0.2em] uppercase"
                 style={{ ...serif, color: "rgba(244,199,124,0.40)" }}>
                 ← Retour à la connexion
               </Link>

@@ -63,7 +63,8 @@ export default function EleganceOriginesPage() {
         .eo-tagline {
           font-style: italic;
           font-weight: 400;
-          font-size: clamp(14px, 3.8vw, 18px);
+          font-size: clamp(14px, 3.2vw, 18px);
+          line-height: 2;
           color: rgba(255,255,255,0.85);
           margin: 0;
         }
