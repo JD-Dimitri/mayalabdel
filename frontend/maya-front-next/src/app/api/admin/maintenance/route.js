@@ -1,3 +1,4 @@
+import { areValidMaintenancePaths } from "@/data/siteRoutes";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { verifySession } from "@/lib/admin-auth";
@@ -39,9 +40,36 @@ export async function POST(request) {
     return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
   }
 
-  const body = await request.json();
-  const enabled = Boolean(body.enabled);
-  const extraPaths = Array.isArray(body.extraPaths) ? body.extraPaths : undefined;
+  let body;
+
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: "JSON invalide" },
+      { status: 400 }
+    );
+  }
+
+  if (!body || typeof body !== "object" ||
+      Array.isArray(body) ||
+      typeof body.enabled !== "boolean") {
+    return NextResponse.json(
+      { error: "Etat maintenance invalide" },
+      { status: 400 }
+    );
+  }
+
+  if (body.extraPaths !== undefined &&
+      !areValidMaintenancePaths(body.extraPaths)) {
+    return NextResponse.json(
+      { error: "Liste des pages autorisees invalide" },
+      { status: 400 }
+    );
+  }
+
+  const enabled = body.enabled;
+  const extraPaths = body.extraPaths;
 
   const ok = setMaintenanceState(enabled, extraPaths);
   if (!ok) {

@@ -37,3 +37,23 @@ export function isKnownRoute(path) {
   const clean = String(path || "").trim();
   return SITE_ROUTES.includes(clean);
 }
+
+
+// Exceptions publiques configurables depuis ADMIN.
+export function isPublicMaintenanceRoute(path) {
+  if (typeof path !== "string") return false;
+  if (!SITE_ROUTES.includes(path)) return false;
+  return !(
+    path === "/admin" ||
+    path.startsWith("/admin/") ||
+    path === "/maintenance" ||
+    path === "/reception-mails-correspondance-privee"
+  );
+}
+
+export function areValidMaintenancePaths(paths) {
+  return Array.isArray(paths) &&
+    paths.length <= SITE_ROUTES.length &&
+    paths.every(isPublicMaintenanceRoute) &&
+    new Set(paths).size === paths.length;
+}

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import LogoText from "@/components/ui/LogoText";
-import { isKnownRoute } from "@/data/siteRoutes";
+import { isPublicMaintenanceRoute } from "@/data/siteRoutes";
 
 const DEFAULT_PATHS = [];
 
@@ -21,6 +21,7 @@ export default function AdminDashboard({ initialMaintenance, initialPaths }) {
   const [pathShake, setPathShake] = useState(false);
 
   async function sendToggle(enabled, extraPaths) {
+    if (loading) return false;
     setLoading(true);
     setToggleError("");
     try {
@@ -33,6 +34,7 @@ export default function AdminDashboard({ initialMaintenance, initialPaths }) {
         const data = await res.json();
         setMaintenance(data.enabled);
         setPaths(data.extraPaths ?? DEFAULT_PATHS);
+        return true;
       } else {
         let message = `Erreur serveur (${res.status})`;
         try {
@@ -50,6 +52,7 @@ export default function AdminDashboard({ initialMaintenance, initialPaths }) {
     } finally {
       setLoading(false);
     }
+    return false;
   }
 
   function rejectPath(message) {
@@ -58,7 +61,8 @@ export default function AdminDashboard({ initialMaintenance, initialPaths }) {
     setTimeout(() => setPathShake(false), 500);
   }
 
-  function addPath() {
+  async function addPath() {
+    if (loading) return;
     const raw = newPath.trim();
     if (!raw) return;
     setPathError("");
@@ -66,21 +70,20 @@ export default function AdminDashboard({ initialMaintenance, initialPaths }) {
     const p = raw.startsWith("/") ? raw : "/" + raw;
     if (paths.includes(p)) { setNewPath(""); return; }
 
-    if (!isKnownRoute(p)) {
-      rejectPath("Cette page n'existe pas — erreur de frappe ?");
+    if (!isPublicMaintenanceRoute(p)) {
+      rejectPath("Cette page est inconnue ou non configurable.");
       return;
     }
 
     const updated = [...paths, p];
-    setPaths(updated);
-    setNewPath("");
-    if (maintenance) sendToggle(true, updated);
+    const ok = await sendToggle(maintenance, updated);
+    if (ok) setNewPath("");
   }
 
-  function removePath(p) {
+  async function removePath(p) {
+    if (loading) return;
     const updated = paths.filter((x) => x !== p);
-    setPaths(updated);
-    if (maintenance) sendToggle(true, updated);
+    await sendToggle(maintenance, updated);
   }
 
   async function doLogout() {
@@ -100,7 +103,12 @@ export default function AdminDashboard({ initialMaintenance, initialPaths }) {
 
   async function logoutAndDisable() {
     setLogoutLoading(true);
-    await sendToggle(false, paths);
+    const ok = await sendToggle(false, paths);
+    if (!ok) {
+      setLogoutLoading(false);
+      setLogoutConfirm(false);
+      return;
+    }
     await fetch("/api/admin/logout", { method: "POST" });
     router.push("/admin/login");
   }
@@ -198,7 +206,8 @@ export default function AdminDashboard({ initialMaintenance, initialPaths }) {
               <span className="text-white/85 text-[11px] tracking-wider" style={serif}>{p}</span>
               <button
                 onClick={() => removePath(p)}
-                className="text-[#f4c77c]/45 hover:text-[#ef9a9a]/80 text-[9px] tracking-wider transition-colors opacity-0 group-hover:opacity-100"
+                disabled={loading}
+                className="text-[#f4c77c]/45 hover:text-[#ef9a9a]/80 text-[9px] tracking-wider transition-colors opacity-100 disabled:opacity-40 min-w-[44px] min-h-[44px]"
                 aria-label={`Supprimer ${p}`}
               >
                 ✕
@@ -211,6 +220,7 @@ export default function AdminDashboard({ initialMaintenance, initialPaths }) {
             <input
               type="text"
               value={newPath}
+              disabled={loading}
               onChange={(e) => { setNewPath(e.target.value); if (pathError) setPathError(""); }}
               onKeyDown={(e) => e.key === "Enter" && addPath()}
               placeholder="/ma-page"
@@ -221,6 +231,7 @@ export default function AdminDashboard({ initialMaintenance, initialPaths }) {
             />
             <button
               onClick={addPath}
+              disabled={loading}
               className="text-[#f4c77c]/65 hover:text-[#f4c77c] text-[11px] tracking-widest transition-colors px-1.5"
               style={serif}
             >
@@ -233,7 +244,7 @@ export default function AdminDashboard({ initialMaintenance, initialPaths }) {
             </p>
           ) : (
             <p className="text-white/45 text-[9px] mt-1.5" style={serif}>
-              Les modifications s&apos;appliquent immédiatement si la maintenance est active.
+              Les modifications sont enregistrées immédiatement, même lorsque la maintenance est désactivée.
             </p>
           )}
         </div>

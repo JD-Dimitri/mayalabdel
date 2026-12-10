@@ -1,3 +1,4 @@
+import { getMaintenanceState } from "@/lib/maintenance";
 import { NextResponse } from "next/server";
 import createIntlMiddleware from "next-intl/middleware";
 import { routing } from "@/i18n/routing";
@@ -20,21 +21,12 @@ const intlMiddleware = createIntlMiddleware(routing);
 
 // Chemins toujours accessibles même en mode maintenance (chemins nus, sans
 // préfixe de locale — voir stripLocalePrefix)
+// Routes techniques indispensables.
+// Les exceptions publiques sont configurees uniquement depuis ADMIN.
 const ALWAYS_ALLOWED = [
   "/maintenance",
   "/admin",
   "/api/",
-  // "/" est désormais la home (voir src/app/[locale]/page.js, qui réexporte
-  // ./residence/page) : doit rester accessible au même titre que "/residence".
-  "/",
-  "/residence",
-  "/elegance-origines",
-  "/correspondance-privee",
-  "/reception-mails-correspondance-privee",
-  "/heritage",
-  // Toujours crawlables, même en maintenance — sinon les moteurs de
-  // recherche perdent tout accès au sitemap/robots (constaté pendant la
-  // vérification de la PoC SEO multilingue).
   "/sitemap.xml",
   "/robots.txt",
 ];
@@ -88,29 +80,6 @@ function adminState(request) {
 // jamais le réécrire avec l'ancien jeton (sinon le nouveau cookie serait écrasé).
 const SKIP_RENEW = ["/api/admin/login", "/api/admin/logout"];
 
-// État maintenance réel, lu à chaque requête via /api/maintenance-state (route
-// Node.js classique qui lit data/maintenance.json) — le proxy tourne en
-// Edge Runtime et n'a pas accès à fs directement. Reflète l'état pour TOUS
-// les visiteurs, pas seulement le navigateur de l'admin (l'ancienne version
-// dépendait d'un cookie posé uniquement lors d'une visite sur /admin, donc
-// invisible pour un vrai visiteur qui n'y passe jamais).
-async function fetchMaintenanceState(request) {
-  try {
-    const res = await fetch(new URL("/api/maintenance-state", request.url), {
-      headers: { "x-internal-middleware": "1" },
-      cache: "no-store",
-    });
-    if (!res.ok) return { enabled: false, extraPaths: [] };
-    const data = await res.json();
-    return {
-      enabled: Boolean(data.enabled),
-      extraPaths: Array.isArray(data.extraPaths) ? data.extraPaths : [],
-    };
-  } catch {
-    return { enabled: false, extraPaths: [] };
-  }
-}
-
 // Renouvelle le cookie admin (fenêtre glissante) sur la réponse donnée, quelle
 // que soit son origine (réponse "legacy" ou réponse next-intl).
 function renewAdminCookie(request, response, state) {
@@ -156,12 +125,12 @@ async function handleExcludedFromLocale(request, pathname) {
   const isVerifiedAdmin = state.valid;
 
   if (!pathname.startsWith("/api/") && !isVerifiedAdmin) {
-    const { enabled: maintenanceEnabled, extraPaths } = await fetchMaintenanceState(request);
+    const { enabled: maintenanceEnabled, extraPaths } = getMaintenanceState();
 
     if (maintenanceEnabled) {
       const isAllowed =
         ALWAYS_ALLOWED.some((p) => pathname === p || pathname.startsWith(p + "/")) ||
-        extraPaths.some((p) => p && (pathname === p || pathname.startsWith(p + "/")));
+        extraPaths.includes(pathname);
 
       if (!isAllowed) {
         return NextResponse.redirect(new URL("/maintenance", request.url));
@@ -182,12 +151,12 @@ async function handleLocaleRouted(request, pathname) {
   const isVerifiedAdmin = state.valid;
 
   if (!isVerifiedAdmin) {
-    const { enabled: maintenanceEnabled, extraPaths } = await fetchMaintenanceState(request);
+    const { enabled: maintenanceEnabled, extraPaths } = getMaintenanceState();
     if (maintenanceEnabled) {
       const stripped = stripLocalePrefix(pathname);
       const isAllowed =
         ALWAYS_ALLOWED.some((p) => stripped === p || stripped.startsWith(p + "/")) ||
-        extraPaths.some((p) => p && (stripped === p || stripped.startsWith(p + "/")));
+        extraPaths.includes(stripped);
 
       if (!isAllowed) {
         return NextResponse.redirect(new URL("/maintenance", request.url));
