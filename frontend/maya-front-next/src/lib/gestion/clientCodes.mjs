@@ -19,11 +19,19 @@ export const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sans 0/O/1/I
 export const DEFAULT_CODE_FORMAT = { prefix: "MLC", groups: 3, groupSize: 4 };
 
 export function codeSecret() {
-  return (
+  const secret =
     process.env.GESTION_CODE_SECRET ||
-    process.env.ADMIN_SECRET ||
-    "maya-gestion-codes-changez-ce-secret-en-production"
-  );
+    process.env.ADMIN_SECRET;
+
+  if (secret) {
+    return secret;
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Configuration du secret GESTION manquante");
+  }
+
+  return "maya-gestion-codes-changez-ce-secret-en-production";
 }
 
 /** Bits d'entropie d'un format (hors préfixe, constant). */
