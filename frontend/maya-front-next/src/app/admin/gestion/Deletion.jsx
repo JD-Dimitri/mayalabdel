@@ -158,6 +158,7 @@ export function DeleteAllButton({ kind, ctx, scope, harvestId, seriesId, label =
           {result ? (
             <>
               <p className="pcms-notice">{result.deleted} {result.deleted > 1 ? many : one} supprimé(s).</p>
+              {result.backup && <p className="pcms-hint">Sauvegarde vérifiée avant suppression : {result.backup}. Les fichiers supprimés (PDF, images) sont mis de côté dans data/sauvegardes-gestion/fichiers-supprimes.</p>}
               {result.blocked.length > 0 && <><p>Conservés (protégés) :</p><ul className="gm-del-list">{result.blocked.map((b) => <li key={b.label}><b>{b.label}</b> — {b.reasons.join(" ")}</li>)}</ul></>}
               <div className="pcms-actions"><button type="button" className="pcms-btn" onClick={close}>Fermer</button></div>
             </>

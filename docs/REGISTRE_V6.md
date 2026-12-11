@@ -70,6 +70,19 @@ Architecture détaillée : `CDC_V6_AUDIT_ARCHITECTURE.md`. English note at the e
 | V61-17 | Journal : qui a enregistré, modifié, confirmé, attribué, préparé, envoyé, distribué | A–F | ⬜ |
 | V61-18 | Isolation des portefeuilles, autorisations côté serveur | A | ⬜ |
 
+## C bis. Complément V6.2 — nettoyage des données de test
+
+| Réf. | Exigence | État |
+|---|---|---|
+| V62-01 | Aucune suppression automatique en production ; nettoyage fait par Dimitri | ✅ respecté |
+| V62-02 | Audit des boutons de suppression (périmètre, dépendances, phrase, mot de passe, journal) | ✅ `V6_2_PROCEDURE_NETTOYAGE.md` |
+| V62-03 | Sauvegarde préalable vérifiée | ✅ corrigé (copie + SHA-256 avant chaque suppression) |
+| V62-04 | PDF Eurofins et images authentiques jamais perdus | ✅ corrigé (mis de côté au lieu d'être effacés) |
+| V62-05 | Dépendances : aucune donnée liée supprimée ; jamais de jugement d'après le nom | ✅ existant, testé |
+| V62-06 | Tests de suppression uniquement en environnement isolé | ✅ 4 tests, 121/121 au total |
+| V62-07 | États vides explicites, aucune donnée fictive réintroduite | 🟡 Gestion ✅ ; modules V6 à venir |
+| V62-08 | Même mécanisme pour les futures données commerciales (stocks, clients, réservations…) | ⬜ avec les lots A à F |
+
 ## D. Tests V6.1 (section 22)
 
 | Réf. | Test | Type | État |

@@ -21,6 +21,7 @@
 
 import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, copyFileSync, readdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
 import { DEFAULT_TEMPLATE, LEGACY_TEMPLATE } from "./referenceFormat.mjs";
 import { DEFAULT_CODE_FORMAT } from "./clientCodes.mjs";
 
@@ -105,6 +106,33 @@ function dailyBackup(dataset, path) {
   for (const old of mine.slice(0, Math.max(0, mine.length - 30))) {
     try { unlinkSync(join(dir, old)); } catch { /* déjà supprimé */ }
   }
+}
+
+/**
+ * V6.2 — Sauvegarde VÉRIFIÉE avant toute suppression : copie exclusive du
+ * fichier actuel dans data/sauvegardes-gestion/avant-suppression/, puis
+ * relecture et comparaison SHA-256 avec l'original. En cas d'échec, l'erreur
+ * remonte et la suppression n'a pas lieu (withStore n'écrit rien).
+ * Renvoie le nom du fichier de sauvegarde, ou null si le jeu est encore vide sur disque.
+ */
+export function verifiedBackup(dataset, reason = "suppression") {
+  const path = filePath(dataset);
+  if (!existsSync(path)) return null;
+  const dir = join(dataDir(), "sauvegardes-gestion", "avant-suppression");
+  mkdirSync(dir, { recursive: true });
+  const tag = String(reason).replace(/[^a-z0-9-]/gi, "").slice(0, 30) || "suppression";
+  const name = `${dataset}-${new Date().toISOString().replace(/[:.]/g, "-")}-${tag}-${randomUUID().slice(0, 8)}.json`;
+  const original = readFileSync(path);
+  writeFileSync(join(dir, name), original, { flag: "wx", mode: 0o600 });
+  const sha = (b) => createHash("sha256").update(b).digest("hex");
+  if (sha(readFileSync(join(dir, name))) !== sha(original)) {
+    throw new Error("Sauvegarde préalable non vérifiée : suppression annulée.");
+  }
+  const mine = readdirSync(dir).filter((f) => f.startsWith(`${dataset}-`)).sort();
+  for (const old of mine.slice(0, Math.max(0, mine.length - 60))) {
+    try { unlinkSync(join(dir, old)); } catch { /* déjà supprimé */ }
+  }
+  return name;
 }
 
 function writeStoreAtomic(dataset, store) {

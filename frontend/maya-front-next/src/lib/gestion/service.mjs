@@ -17,9 +17,9 @@
 
 import { randomUUID } from "node:crypto";
 import { resetInformation } from "./reset.mjs";
-import { writeFileSync, mkdirSync, existsSync, readFileSync, unlinkSync } from "node:fs";
+import { writeFileSync, mkdirSync, existsSync, readFileSync, unlinkSync, renameSync, copyFileSync } from "node:fs";
 import { join, basename } from "node:path";
-import { withStore, readStore, dataDir } from "./store.mjs";
+import { withStore, readStore, dataDir, verifiedBackup } from "./store.mjs";
 import { durationMinutes, productionStats, harvestTotal, varietyTotal } from "./calc.mjs";
 import { validateTemplate, formatReference, findCollisions } from "./referenceFormat.mjs";
 import { suggestColor, colorByKey, autoVarietyCode, normalizeName, COLORS } from "./varietyColors.mjs";
@@ -1088,9 +1088,10 @@ function resetSeriesCodes(store, actor, p) {
  * révoqués et conservés pour l'historique. Produits, récoltes, PDF et autres
  * séries ne sont jamais touchés.
  */
-function deleteSeriesCodes(store, actor, p) {
+function deleteSeriesCodes(store, actor, p, dataset) {
   const s = need(find(store.series, p.seriesId), "Série");
   if (p.confirmation !== "je supprime tout") throw new GestionError("Phrase de confirmation incorrecte.");
+  const backup = verifiedBackup(dataset, "codes-serie");
   const codes = codesOfSeries(store, s.id);
   const used = codes.filter((c) => c.usageCount > 0);
   const unusedIds = new Set(codes.filter((c) => c.usageCount === 0).map((c) => c.id));
@@ -1098,8 +1099,8 @@ function deleteSeriesCodes(store, actor, p) {
     if (c.status === "active") { c.status = "revoked"; c.revokedAt = now(); c.revokeReason = "suppression protégée (code déjà utilisé : conservé)"; }
   }
   store.clientCodes = store.clientCodes.filter((c) => !unusedIds.has(c.id));
-  audit(store, actor, "code.suppression", `${s.snapshot.varietyCode} ${s.snapshot.year} R${s.snapshot.harvestNumber}`, `${unusedIds.size} supprimé(s), ${used.length} révoqué(s)`);
-  return { deleted: unusedIds.size, revoked: used.length };
+  audit(store, actor, "code.suppression", `${s.snapshot.varietyCode} ${s.snapshot.year} R${s.snapshot.harvestNumber}`, `${unusedIds.size} supprimé(s), ${used.length} révoqué(s)${backup ? ` ; sauvegarde ${backup}` : ""}`);
+  return { deleted: unusedIds.size, revoked: used.length, backup };
 }
 
 function revokeCode(store, actor, p) {
@@ -1905,7 +1906,7 @@ function removeVarietyImage(store, actor, p) {
   const img = (v.images || []).find((x) => x.id === p.imageId);
   if (!img) throw new GestionError("Image introuvable.", 404);
   v.images = v.images.filter((x) => x.id !== img.id);
-  try { unlinkSync(join(imagesDir(), img.file)); } catch { /* déjà absent */ }
+  quarantineFile(imagesDir(), img.file, "images");
   audit(store, actor, "variete.image-suppression", v.code);
   return { ok: true };
 }
@@ -2784,7 +2785,23 @@ export function planDeletion(dataset, p = {}) {
   }
   return planOne(store, kind, String(p.id || ""));
 }
-function removeFile(dir, name) { if (name && name === basename(name)) { try { unlinkSync(join(dir, name)); } catch { /* déjà absent */ } } }
+/**
+ * V6.2 — Un fichier (PDF Eurofins, image de variété) n'est jamais effacé définitivement par une
+ * suppression : il est déplacé dans data/sauvegardes-gestion/fichiers-supprimes/<jour>/<rubrique>/
+ * (la sauvegarde JSON ne contient pas les fichiers). Restauration manuelle possible.
+ */
+export function quarantineFile(dir, name, tag = "fichiers") {
+  if (!name || name !== basename(name)) return null;
+  const src = join(dir, name);
+  if (!existsSync(src)) return null;
+  const dest = join(dataDir(), "sauvegardes-gestion", "fichiers-supprimes", new Date().toISOString().slice(0, 10), tag);
+  mkdirSync(dest, { recursive: true });
+  let target = join(dest, name);
+  if (existsSync(target)) target = join(dest, `${Date.now()}-${name}`);
+  try { renameSync(src, target); } catch { copyFileSync(src, target); unlinkSync(src); }
+  return target;
+}
+function removeFile(dir, name, tag) { quarantineFile(dir, name, tag); }
 function applyDelete(store, actor, kind, id) {
   if (kind === "spaceBlock" || kind === "spaceImage") {
     const sp=spaceOf(store,true);const key=kind === "spaceBlock" ? "blocks" : "images";
@@ -2819,7 +2836,7 @@ function applyDelete(store, actor, kind, id) {
     audit(store, actor, "recolte.suppression", `${find(store.years, h.yearId)?.year || ""} R${h.number}`, `${lIds.size} ligne(s), ${sIds.size} série(s), ${iIds.size} code(s) produit`);
   } else if (kind === "variety") {
     const v = find(store.varieties, id);
-    for (const img of v.images || []) removeFile(imagesDir(), img.file);
+    for (const img of v.images || []) removeFile(imagesDir(), img.file, "images");
     store.varieties = store.varieties.filter((x) => x.id !== v.id);
     audit(store, actor, "variete.suppression", `${v.code} — ${v.name}`);
   } else if (kind === "fiche") {
@@ -2828,7 +2845,7 @@ function applyDelete(store, actor, kind, id) {
     audit(store, actor, "fiche.suppression", find(store.varieties, f.varietyId)?.name || f.id);
   } else if (kind === "document") {
     const d = find(store.documents, id);
-    for (const name of [d.fileName, ...(d.history || []).map((x) => x.fileName)]) removeFile(docsDir(), name);
+    for (const name of [d.fileName, ...(d.history || []).map((x) => x.fileName)]) removeFile(docsDir(), name, "eurofins");
     store.documentLinks = store.documentLinks.filter((l) => l.documentId !== d.id);
     store.documents = store.documents.filter((x) => x.id !== d.id);
     audit(store, actor, "document.suppression", d.title, `${1 + (d.history || []).length} version(s)`);
@@ -2855,36 +2872,38 @@ function applyDelete(store, actor, kind, id) {
   }
 }
 /** Supprime UN élément après contrôle des dépendances (refus motivé sinon). */
-function deleteItem(store, actor, p) {
+function deleteItem(store, actor, p, dataset) {
   const kind = String(p.kind || "");
   if (!DELETE_KINDS.includes(kind)) throw new GestionError("Type de suppression inconnu.");
   const plan = planOne(store, kind, String(p.id || ""));
   if (plan.blockers.length) throw new GestionError(`Suppression refusée — ${plan.label} : ${plan.blockers.join(" ")}`, 409);
+  const backup = verifiedBackup(dataset, `${kind}-un`);
   applyDelete(store, actor, kind, plan.id);
-  return { deleted: 1, label: plan.label, effects: plan.effects };
+  return { deleted: 1, label: plan.label, effects: plan.effects, backup };
 }
 /**
  * « Supprimer la sélection » : chaque élément est contrôlé ; les éléments protégés sont conservés
  * et listés avec leur raison ; les autres sont supprimés dans la même écriture atomique.
  * Au-delà d'un élément, la route exige le mot de passe administrateur.
  */
-function deleteMany(store, actor, p) {
+function deleteMany(store, actor, p, dataset) {
   const kind = String(p.kind || "");
   if (!DELETE_KINDS.includes(kind)) throw new GestionError("Type de suppression inconnu.");
   const ids = selectionIds(p);
   const deleted = []; const blocked = [];
+  const backup = verifiedBackup(dataset, `${kind}-selection`);
   for (const id of ids) {
     const plan = planSafe(store, kind, id);
     if (plan.blockers.length) { blocked.push({ label: plan.label, reasons: plan.blockers }); continue; }
     applyDelete(store, actor, kind, id);
     deleted.push(plan.label);
   }
-  if (ids.length > 1) audit(store, actor, "suppression.selection", kind, `${deleted.length} supprimé(s), ${blocked.length} conservé(s) (protégés)`);
-  return { kind, deleted: deleted.length, labels: deleted, blocked };
+  if (ids.length > 1) audit(store, actor, "suppression.selection", kind, `${deleted.length} supprimé(s), ${blocked.length} conservé(s) (protégés)${backup ? ` ; sauvegarde ${backup}` : ""}`);
+  return { kind, deleted: deleted.length, labels: deleted, blocked, backup };
 }
 export const DELETE_ALL_PHRASE = "je supprime tout";
 /** « Tout supprimer » : phrase exacte + mot de passe (route) ; les éléments protégés sont conservés et listés. */
-function deleteAll(store, actor, p) {
+function deleteAll(store, actor, p, dataset) {
   const kind = String(p.kind || "");
   if (!DELETE_KINDS.includes(kind)) throw new GestionError("Type de suppression inconnu.");
   if (String(p.phrase || "").trim().toLowerCase() !== DELETE_ALL_PHRASE) throw new GestionError(`Confirmation refusée : saisissez exactement « ${DELETE_ALL_PHRASE} ».`, 400);
@@ -2893,14 +2912,15 @@ function deleteAll(store, actor, p) {
   const ids = idsOfKind(store, kind);
   delete store._onlyArchived; delete store._harvestId; delete store._seriesId;
   const deleted = []; const blocked = [];
+  const backup = ids.length ? verifiedBackup(dataset, `${kind}-tout`) : null;
   for (const id of ids) {
     const plan = planOne(store, kind, id);
     if (plan.blockers.length) { blocked.push({ label: plan.label, reasons: plan.blockers }); continue; }
     applyDelete(store, actor, kind, id);
     deleted.push(plan.label);
   }
-  audit(store, actor, "suppression.totale", kind, `${deleted.length} supprimé(s), ${blocked.length} conservé(s) (protégés)`);
-  return { kind, deleted: deleted.length, blocked };
+  audit(store, actor, "suppression.totale", kind, `${deleted.length} supprimé(s), ${blocked.length} conservé(s) (protégés)${backup ? ` ; sauvegarde ${backup}` : ""}`);
+  return { kind, deleted: deleted.length, blocked, backup };
 }
 
 // ── Aiguillage des actions ────────────────────────────────────────────────
