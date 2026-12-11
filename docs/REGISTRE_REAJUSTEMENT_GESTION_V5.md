@@ -20,11 +20,31 @@
 - « Historique, Paramètres et Espace client doivent s'ouvrir en cliquant sur la flèche » : les liens du tableau de bord utilisent désormais une navigation complète, comme « Gestion → ». Zone cliquable de 44 px de haut. Vérifié dans le navigateur pour les trois liens.
 - « Boîte : taille à diviser par 2 » (Espace confidentiel / mot de passe oublié) : voir V5.2.
 
+## § 49 — Rectification graphique « Endemic Cinnamon Honey » (11/12/2026)
+
+- Le titre « A UNIQUE EXCEPTIONAL HONEY » faisait partie de l'image elle-même. Le propriétaire l'a retiré de l'image, qu'il a fournie corrigée ; elle n'a été ni recréée ni retouchée. Le titre n'était donc pas à rechercher dans le code, le CSS ou les traductions.
+- Image : `public/images/endemic-cinammon/Endemic-Cinnamon-Honey-.png`.
+
+  | Version | Dimensions | Taille | SHA-256 (début) | Contenu |
+  |---|---|---|---|---|
+  | Ancienne | 2560 × 2560 | 1 108 092 o | `5A34BEF737DC4988` | avec le bandeau |
+  | Nouvelle | 2560 × 2086 | 988 868 o | `B98B5727C07D033B` | titre « Endemic Cinnamon Honey », pot, fond noir |
+- Utilisation : une seule référence, dans `src/app/[locale]/signature-du-terroir/collections-millesimes/page.js`, commune aux six langues. Aucune autre copie dans `public/`. Aucune modification de code n'a été nécessaire.
+- Contrôle navigateur sur le build de production local : 18/18.
+  - Langues et largeurs : FR, EN, AR, ZH, JA, KO, à 1440, 390 et 320 px.
+  - Chaque page renvoie HTTP 200 et la nouvelle image est bien servie (2560 × 2086).
+  - Le titre « Cannelle Blanche » (et ses traductions) est centré sous l'image, à 40 px. L'image étant moins haute, il remonte d'environ 50 px sur ordinateur.
+  - Aucun débordement horizontal et aucune erreur JavaScript.
+- **Au déploiement** : le dossier racine du domaine o2switch peut contenir une ancienne copie de juin, servie avant l'application. Il faut :
+  1. y recopier l'image si une copie de même nom existe ;
+  2. vérifier avec `curl -sI` la taille servie (988 868 o) ;
+  3. vérifier le SHA-256 de l'image servie, en contournant les caches.
+
 ## Restant (lots suivants)
 
 - Lot 6 : sommaire « VOS MIELS », carte unique aux points dédoublonnés, « LIEU DE RÉCOLTE ».
 - Lot 7 : éditeur par blocs (multilingue selon V5.3).
-- § 49 : collections-millésimes.
+- § 49 : collections-millésimes — image corrigée intégrée et vérifiée (voir plus haut) ; reste le contrôle après déploiement.
 - Lot 8 : contrôle responsive complet (11 largeurs).
 - § 53 : audit de sécurité. En particulier, `codeSecret()` doit refuser l'absence de secret en production.
 - Déploiement o2switch : avec la double vérification **désactivée**.
@@ -42,6 +62,11 @@
   - removal of the "Ouvrir l'espace client" button;
   - full-navigation dashboard links.
 - Tests: unit 33/33, auth 14/14, browser 58/58.
+- § 49 (11/12/2026):
+  - the owner removed the "A UNIQUE EXCEPTIONAL HONEY" title from the Endemic Cinnamon image itself; the new image is 2560×2086 and was used as supplied, without retouching;
+  - it is referenced once and shared by all six languages;
+  - verified in 6 languages at 1440, 390 and 320 px (18/18);
+  - at deployment, check the o2switch docroot for a stale copy and verify the served size and hash.
 - Remaining:
   - honey summary and single map;
   - block editor;
