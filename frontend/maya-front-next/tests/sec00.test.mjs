@@ -32,3 +32,15 @@ test("SEC-00 — rapport CSP résumé sans paramètres d'URL ni données personn
   assert.deepEqual(modern, [{ page: "/admin", directive: "script-src-elem", blocked: "inline" }]);
   assert.deepEqual(summarize({}), []);
 });
+
+test("SEC-00 étape 2 — HTTP → HTTPS : même hôte, chemin et paramètres conservés ; jamais en local ni vers un hôte inconnu", async () => {
+  const { httpsRedirectTarget, protoTag } = await import("../src/lib/httpsRedirect.mjs");
+  const req = (url, headers) => ({ url, headers: new Headers(headers) });
+  assert.equal(httpsRedirectTarget(req("http://mayalabdel.com/fr/heritage?a=1", { host: "mayalabdel.com", "x-forwarded-proto": "http" })), "https://mayalabdel.com/fr/heritage?a=1");
+  assert.equal(httpsRedirectTarget(req("http://www.mayalabdel.com/admin/login", { host: "www.mayalabdel.com", "x-forwarded-proto": "http" })), "https://www.mayalabdel.com/admin/login", "www conservé");
+  assert.equal(httpsRedirectTarget(req("https://mayalabdel.com/", { host: "mayalabdel.com", "x-forwarded-proto": "https" })), null, "déjà en HTTPS : pas de boucle");
+  assert.equal(httpsRedirectTarget(req("http://mayalabdel.com/", { host: "mayalabdel.com" })), null, "en-tête absent : prudence");
+  assert.equal(httpsRedirectTarget(req("http://localhost:3150/", { host: "localhost:3150", "x-forwarded-proto": "http" })), null, "local");
+  assert.equal(httpsRedirectTarget(req("http://evil.example/", { host: "evil.example", "x-forwarded-proto": "http" })), null, "pas de redirection ouverte");
+  assert.equal(protoTag(req("http://x/", { "x-forwarded-proto": "HTTPS, http" })), "https");
+});

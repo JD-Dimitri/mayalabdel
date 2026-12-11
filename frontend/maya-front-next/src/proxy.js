@@ -1,5 +1,6 @@
 import { getMaintenanceState } from "@/lib/maintenance";
 import { NextResponse } from "next/server";
+import { protoTag, httpsRedirectTarget } from "@/lib/httpsRedirect.mjs";
 import createIntlMiddleware from "next-intl/middleware";
 import { routing } from "@/i18n/routing";
 import { COOKIE_NAME, refreshSession, cookieOptions } from "@/lib/admin-session.mjs";
@@ -169,16 +170,11 @@ async function handleLocaleRouted(request, pathname) {
   return response;
 }
 
-// SEC-00 (V6.5), étape 1 : diagnostic du protocole transmis par o2switch (Passenger), AVANT
-// d'activer la redirection HTTP → HTTPS (une hypothèse fausse provoquerait une boucle).
-// Valeur exposée : « http », « https » ou « absent » — aucune donnée sensible.
-function protoTag(request) {
-  const v = (request.headers.get("x-forwarded-proto") || "").split(",")[0].trim().toLowerCase();
-  return v === "http" || v === "https" ? v : "absent";
-}
-
 export async function proxy(request) {
   const { pathname } = request.nextUrl;
+
+  const secure = httpsRedirectTarget(request);
+  if (secure) return NextResponse.redirect(secure, 308);
 
   const response = isExcludedFromLocale(pathname)
     ? await handleExcludedFromLocale(request, pathname)
