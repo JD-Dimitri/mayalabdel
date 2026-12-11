@@ -7,7 +7,7 @@
 //   1. GPS (point exact interne, nom du point, nom du rucher, commune, secteur, lieu-dit) ;
 //   2. données géologiques (relief, forêt et environnement, chemins et accès) ;
 //   3. observations météo (entités datées, modifiables, supprimables ; une
-//      récolte en choisit une explicitement dans « 2. Descriptions des récoltes »).
+//      récolte en choisit une explicitement dans « 2. Descriptions des récoltes, fiches/codes produits »).
 import { useEffect, useRef, useState } from "react";
 import { GpsgmMap, GpsgmPointForm, CONDITIONS, SEASONS } from "./HarvestFlow";
 import { DeleteButton, DeleteAllButton, SelectionBar, RowCheck, useSelection } from "./Deletion";

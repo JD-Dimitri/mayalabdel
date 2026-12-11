@@ -35,7 +35,7 @@ const officialCode = (start, end, total) => { const w = Math.max(3, String(Math.
 const TABS = [
   ["dashboard", "Tableau de bord"],
   ["terrestres", "1. Données GPS-géo-météorologiques du lieu de récolte"],
-  ["descriptions", "2. Descriptions des récoltes"],
+  ["descriptions", "2. Descriptions des récoltes, fiches/codes produits"],
   ["varietes", "3. Description des miels"],
   ["analyses", "4. Documents des analyses Eurofins"],
 ];
@@ -1729,7 +1729,7 @@ export function GestionAdminSection({ section }) {
       {section === "espace" && (
         <div style={serif}>
           <ClientSpaceAdmin snap={snap} dataset={dataset} run={run} del={del} openMail={(items, detail) => setSpaceMail({ items, detail })} />
-          <p className="pcms-hint" style={{ textAlign: "center" }}>La publication des fiches se fait dans Gestion → 2. Descriptions des récoltes → 4. Fiches de miel.</p>
+          <p className="pcms-hint" style={{ textAlign: "center" }}>La publication des fiches se fait dans Gestion → 2. Descriptions des récoltes, fiches/codes produits → 4. Fiches de miel.</p>
         </div>
       )}
       {spaceMail && <MailModal dataset={dataset} items={spaceMail.items} variety={spaceMail.detail?.variety} harvest={spaceMail.detail?.harvest} documents={snap.documents} onClose={() => setSpaceMail(null)} onSent={async (m) => { setSpaceMail(null); setNotice(m); await reload(); }} />}

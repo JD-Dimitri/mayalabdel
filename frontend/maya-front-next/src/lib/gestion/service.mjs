@@ -2640,7 +2640,7 @@ function planOne(store, kind, id) {
     const fs = fiches.filter((f) => f.siteId === s.id);
     const obs = observationsOf(store).filter((o) => o.siteId === s.id);
     const usedObs = obs.filter((o) => harvestsUsingObservation(store, o.id).length);
-    if (hs.length) blockers.push(`${hs.length} récolte(s) utilisent ce point : changez-le d'abord dans « Descriptions des récoltes ».`);
+    if (hs.length) blockers.push(`${hs.length} récolte(s) utilisent ce point : changez-le d'abord dans « Descriptions des récoltes, fiches/codes produits ».`);
     if (fs.length) blockers.push(`${fs.length} fiche(s) de miel affichent ce point.`);
     if (usedObs.length) blockers.push(`${usedObs.length} observation(s) météo de ce point sont choisies par une récolte.`);
     if (obs.length) effects.push(`${obs.length} observation(s) météo de ce point`);

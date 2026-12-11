@@ -716,7 +716,7 @@ export default function HarvestFlow({ snap, dataset, run, reload, setError, setN
   }
   return (
     <section className="pcms-panel">
-      <p className="pcms-panel-title">2. Descriptions des récoltes</p>
+      <p className="pcms-panel-title">2. Descriptions des récoltes, fiches/codes produits</p>
       <div className="pcms-actions" style={{ marginBottom: 18 }}>
         <button type="button" className="pcms-btn pcms-btn-primary" onClick={() => setEditing("new")}>+ Créer une récolte</button>
         <a className="pcms-btn" href="/client/informations-gestion?apercu=1" target="_blank" rel="noopener noreferrer">Espace client (aperçu administrateur)</a>

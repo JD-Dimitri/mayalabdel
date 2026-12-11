@@ -313,3 +313,8 @@ test("HÉRITAGE : paragraphe « Au-delà… environnemental » en 6 lignes équi
   const n = b.map((l) => l.length);
   assert.ok(Math.max(...n) - Math.min(...n) <= 12, `longueurs ${n}`);
 });
+
+test("ONGLET 2 : intitulé « Descriptions des récoltes, fiches/codes produits »", () => {
+  assert.match(src("GestionModule.jsx"), /\["descriptions", "2\. Descriptions des récoltes, fiches\/codes produits"\]/);
+  assert.match(src("HarvestFlow.jsx"), />2\. Descriptions des récoltes, fiches\/codes produits</);
+});
