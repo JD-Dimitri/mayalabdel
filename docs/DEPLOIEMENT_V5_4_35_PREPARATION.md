@@ -89,6 +89,63 @@ Remarques :
 - `~/public_html/.htaccess` est vide (0 octet). Le docroot réel du domaine est `~/mayalabdel-public/`.
 - Aucune copie de `Endemic-Cinnamon-Honey*` dans le docroot réel : pas d'ancienne copie qui masquerait la nouvelle image.
 
+## Contrôle complémentaire avant autorisation — 11/12/2026 (après-midi)
+
+Les étapes 1 à 12 n'ont pas été refaites. Rien n'a été installé en production.
+
+### Correspondance des versions
+
+| Comparaison | Résultat |
+|---|---|
+| Local Windows ↔ GitHub | `HEAD` = `origin/gestion-recoltes-codes-2026-12-04` = `84ad8bd` (après `git fetch`) |
+| `84ad8bd` ↔ candidat `6a7f282` | aucune différence dans `frontend/` (`84ad8bd` ne contient que de la documentation) |
+| Fichiers locaux ↔ `HEAD` (les 7 fichiers du patch) | identiques (`git diff` vide) |
+| ZIP d'origine (`7b7e0e0c…`) ↔ `6a7f282` | 7 fichiers, SHA-256 identiques un à un ; aucun fichier interdit |
+| Copie de `491d69e` + ZIP d'origine ↔ arborescence complète de `6a7f282` | identiques (`diff -r`, hors `node_modules/`, `.next/` et `next-env.d.ts` généré) |
+| Extrait sur le serveur ↔ `6a7f282` | contrôlé à l'étape 10 ; **non recontrôlé** : le SSH est bloqué (voir plus bas) |
+| Production ↔ `491d69e` | contrôlé lors de la préparation ; **non recontrôlé** pour la même raison |
+
+Un ZIP refait aujourd'hui avec la même commande n'a pas le même SHA-256 global, mais son contenu est identique. Cause : `git archive` d'un sous-arbre (`6a7f282:chemin`) horodate les entrées à l'heure de création. C'est donc le ZIP d'origine qui fait foi.
+
+### Le bug existait-il dans `491d69e` ? Oui.
+
+- Introduit par `565dffc` (Gestion V5.3, 09/12/2026) : `ManualGpsForm` est une fonction définie au niveau du module et utilise `<Field>`. Or `Field` n'existe que dans la portée de `TerrainTab` (`const { Field } = ui`).
+- Un clic sur la carte crée un point sans identifiant. Le point passe en mode création, ce qui affiche `ManualGpsForm` et lève `ReferenceError: Field is not defined`.
+- Le même chemin est emprunté avec « Modifier le point ».
+- Le bug est présent sans interruption de `565dffc` à `491d69e`. Le correctif est `b40db32`.
+
+### Reproduction locale (copie isolée, `npm ci`, sans lien vers `node_modules`, données temporaires)
+
+| Version | Mode | Clic sur la carte |
+|---|---|---|
+| `491d69e` | `next dev` (Turbopack) | **erreur** « Runtime ReferenceError — Field is not defined », `TerrainTab.jsx (53:10) @ ManualGpsForm` |
+| `491d69e` | `next build --webpack` puis `next start` | **erreur** `Field is not defined` ; page « This page couldn't load » |
+| `491d69e` + ZIP d'origine (= `6a7f282`) | `next build --webpack` puis `next start` | **aucune erreur** ; formulaire ouvert, coordonnées remplies, repère « + », iframe Google |
+
+Conclusion : la différence entre développement et production **n'explique pas** le fonctionnement apparent dans VS Code, car le bug se reproduit dans les deux modes. Les preuves historiques ne permettent pas de dire ce qui avait été testé dans VS Code avant le déploiement. Hypothèses compatibles, non démontrées :
+- clic sur la carte jamais fait en mode création ;
+- serveur de développement resté sur un état antérieur à `565dffc`.
+
+À noter aussi : ESLint signalait 8 erreurs `no-undef` sur ce fichier, et aucun test ne couvrait ce clic avant `b40db32`.
+
+### Mode des tests
+
+- La recette GPSGM 33/33 du matin avait été faite avec `next dev` (port 3123).
+- Le contrôle Cinnamon 18/18 avait été fait avec `next start`.
+- Refaits aujourd'hui sur le **build de production** du candidat, obtenu en appliquant le ZIP d'origine sur `491d69e` (BUILD_ID local `r_nNNO0imdW6SEpt1DPrn`) :
+  - tests automatiques : **102/102** ;
+  - recette GPSGM : **33/33**. Elle couvre le clic, le formulaire, le repère, la saisie manuelle, Google, le zoom, le calque Windy à 50 %, l'enregistrement, la réouverture, la modification, la suppression, une erreur d'API, mobile et les largeurs 320 à 1920 px, sans erreur JavaScript ;
+  - image Cinnamon : **18/18** (6 langues × 1440, 390 et 320 px). Image servie : 988 868 octets, SHA-256 `b98b5727…`.
+- Le build ne contient plus le texte de l'ancien `ManualGpsForm`.
+
+### Blocage constaté : SSH
+
+Le port 22 du serveur ne répond plus depuis le poste (délai dépassé), alors que HTTPS répond (200). L'adresse IP publique du poste a changé depuis l'autorisation SSH donnée à o2switch.
+
+Avant l'étape 13 :
+1. Autoriser la nouvelle adresse dans cPanel (accès SSH).
+2. Recontrôler l'extrait et les empreintes protégées.
+
 ## Après autorisation (étapes 14 à 19)
 
 1. Recontrôler les empreintes protégées (aucun changement depuis la préparation).
@@ -149,6 +206,12 @@ Le `.next/cache` n'est pas dans la sauvegarde. Ce n'est pas nécessaire pour ser
 - **Protected files:** their fingerprints were saved in `~/deployments/V5435/protege_AVANT.txt`.
   - The real docroot is `~/mayalabdel-public/`.
   - It holds no stale Cinnamon image copy.
+- **Extra check (same afternoon), steps 1–12 not redone:**
+  - Local, GitHub and candidate code match. The original ZIP's 7 files match `6a7f282` byte for byte. A `491d69e` copy with that ZIP applied equals the full `6a7f282` tree.
+  - The bug was present in `491d69e`: it was introduced by `565dffc`, where `ManualGpsForm` uses `Field` outside its scope.
+  - It reproduces in both `next dev` and `next start`, so dev vs prod does not explain why it seemed to work in VS Code. The history is not enough to prove the cause.
+  - The candidate was tested as a production build: tests 102/102, GPSGM browser check 33/33, Cinnamon check 18/18.
+  - SSH is now blocked because the workstation's public IP changed. Authorize the new IP in cPanel, then re-check the server extract before step 13.
 - **Rollback:**
   1. Restore the 5 files and `./.next` from the backup.
   2. Move the 2 new files aside.
