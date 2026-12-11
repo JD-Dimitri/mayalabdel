@@ -289,3 +289,9 @@ test("GPSGM-RECHERCHE RÉUNION : combinaisons de mots, résultats limités à l'
   assert.deepEqual(pt.searchSites(sites, "ruche saint pierre").map((x) => x.siteId), ["sp", "sl"]);
   assert.match(src("HarvestFlow.jsx"), /!inReunion\(gps\.lat, gps\.lon\)/, "coordonnées saisies hors île refusées à l'écran");
 });
+
+test("ONGLET 1 : intitulé « Données GPS-géo-météorologiques du lieu de récolte »", () => {
+  const gm = src("GestionModule.jsx");
+  assert.match(gm, /\["terrestres", "1\. Données GPS-géo-météorologiques du lieu de récolte"\]/);
+  assert.doesNotMatch(gm, /GPS géo météorologiques des récoltes/);
+});

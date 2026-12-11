@@ -34,7 +34,7 @@ const officialCode = (start, end, total) => { const w = Math.max(3, String(Math.
 // détaillée par année reste disponible en bas de l'onglet 2.
 const TABS = [
   ["dashboard", "Tableau de bord"],
-  ["terrestres", "1. Données GPS géo météorologiques des récoltes"],
+  ["terrestres", "1. Données GPS-géo-météorologiques du lieu de récolte"],
   ["descriptions", "2. Descriptions des récoltes"],
   ["varietes", "3. Description des miels"],
   ["analyses", "4. Documents des analyses Eurofins"],
@@ -1012,7 +1012,7 @@ function WeatherCapture({ snap, dataset, run, onChanged }) {
   };
   return (
     <section className="pcms-panel gm-weather" style={serif}>
-      <p className="pcms-panel-title">1. Données GPS géo météorologiques des récoltes du jour de la récolte</p>
+      <p className="pcms-panel-title">1. Données GPS-géo-météorologiques du lieu de récolte, le jour de la récolte</p>
       <p className="pcms-section-title">A. Données météo</p>
       <p className="gm-weather-help">Le jour de la récolte, <b>sur place et au moment même de la récolte</b>, cliquez (ou touchez sur le téléphone) le bouton <b>« Enregistrer les informations météo »</b>. La météo est relevée en direct (service Open-Meteo) au point GPS du lieu de récolte, puis <b>consignée avec la date et l&apos;heure</b>. Si la récolte a eu lieu plus tôt, indiquez son <b>moment (date et heure, heure de La Réunion)</b> : la météo enregistrée est alors celle de <b>ce moment même</b> (valeurs horaires interpolées à la minute), pas celle du moment du clic. Choisissez la récolte concernée pour y rattacher directement le relevé.</p>
       <div className="gm-weather-row">
