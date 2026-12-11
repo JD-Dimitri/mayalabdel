@@ -163,7 +163,7 @@ export default function Header() {
           </Link>
 
           <nav className="flex h-full flex-1 items-stretch">
-            {translatedNav.map((item) => {
+            {translatedNav.map((item, index) => {
               const hasChildren = Boolean(item.children?.length);
               const isOpen = openKey === item.key;
 
@@ -194,7 +194,8 @@ export default function Header() {
                   {hasChildren && (
                     <div
                       className={[
-                        "absolute left-0 top-full z-[120] min-w-[300px]",
+                        // Dernier élément (Accès privé) : sous-menu aligné à droite pour ne pas sortir de l'écran.
+                        index === translatedNav.length - 1 ? "absolute right-0 top-full z-[120] min-w-[300px]" : "absolute left-0 top-full z-[120] min-w-[300px]",
                         "border-l border-[#b8894d]/60 bg-black/98 px-4 py-5",
                         "shadow-[0_18px_35px_rgba(0,0,0,0.75)]",
                         "transition-all duration-[1200ms]",

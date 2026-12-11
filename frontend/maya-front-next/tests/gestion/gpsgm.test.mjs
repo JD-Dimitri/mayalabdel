@@ -295,3 +295,12 @@ test("ONGLET 1 : intitulé « Données GPS-géo-météorologiques du lieu de ré
   assert.match(gm, /\["terrestres", "1\. Données GPS-géo-météorologiques du lieu de récolte"\]/);
   assert.doesNotMatch(gm, /GPS géo météorologiques des récoltes/);
 });
+
+test("MENU : « Espace client » accessible depuis ACCÈS PRIVÉ, 6 langues, sous-menu dans l'écran", async () => {
+  const { navigation } = await import("../../src/data/navigation.js");
+  const acc = navigation.find((x) => x.key === "accesPrivé");
+  assert.deepEqual(acc.children.map((c) => c.href), ["/correspondance-privee", "/client/informations-gestion"]);
+  const { translations } = await import("../../src/data/translations.js");
+  for (const l of ["fr", "en", "ar", "zh", "ja", "ko"]) assert.ok(translations[l].nav.espaceClient && translations[l].nav.correspondancePrivee, l);
+  assert.match(readFileSync(join(ROOT, "src", "components", "layout", "Header.jsx"), "utf8"), /index === translatedNav\.length - 1 \? "absolute right-0/);
+});

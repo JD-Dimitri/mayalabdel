@@ -21,5 +21,12 @@ export const navigation = [
     ],
   },
   { key: "heritage", href: "/heritage" },
-  { key: "accesPrivé", href: "/correspondance-privee" },
+  {
+    key: "accesPrivé",
+    href: "/correspondance-privee",
+    children: [
+      { key: "correspondancePrivee", href: "/correspondance-privee" },
+      { key: "espaceClient", href: "/client/informations-gestion" },
+    ],
+  },
 ];

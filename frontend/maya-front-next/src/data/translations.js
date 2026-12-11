@@ -14,6 +14,8 @@ export const translations = {
       extractionHolistique: "Extraction Holistique",
       excellencePurete: "Excellence & Pureté",
       elixirsException: "Élixirs d'exception, Hors Standards",
+      correspondancePrivee: "Correspondance Privée",
+      espaceClient: "Espace client",
     },
     footer: {
       tagline: "Le trésor secret de l'apiculture de luxe",
@@ -599,6 +601,8 @@ export const translations = {
       extractionHolistique: "Holistic Extraction",
       excellencePurete: "Excellence & Purity",
       elixirsException: "Exceptional Elixirs, Beyond Standards",
+      correspondancePrivee: "Private Correspondence",
+      espaceClient: "Client area",
     },
     footer: {
       tagline: "The secret treasure of luxury apiculture",
@@ -1179,6 +1183,8 @@ export const translations = {
       extractionHolistique: "الاستخراج الكلّي",
       excellencePurete: "التميز والنقاء",
       elixirsException: "إكسير الاستثناء، فوق المعايير",
+      correspondancePrivee: "المراسلة الخاصة",
+      espaceClient: "فضاء العميل",
     },
     footer: {
       tagline: "الكنز الخفي لتربية نحل الفاخرة",
@@ -1759,6 +1765,8 @@ export const translations = {
       extractionHolistique: "整体萃取",
       excellencePurete: "卓越与纯粹",
       elixirsException: "臻品佳酿，超越标准",
+      correspondancePrivee: "私人通信",
+      espaceClient: "客户专区",
     },
     footer: {
       tagline: "奢华养蜂之秘藏珍宝",
@@ -2336,6 +2344,8 @@ export const translations = {
       extractionHolistique: "ホリスティック抽出",
       excellencePurete: "卓越と純粋",
       elixirsException: "至高のエリクサー、枠を超えて",
+      correspondancePrivee: "プライベート・コレスポンデンス",
+      espaceClient: "お客様専用ページ",
     },
     footer: {
       tagline: "高級養蜂の秘められた至宝",
@@ -2916,6 +2926,8 @@ export const translations = {
       extractionHolistique: "홀리스틱 추출",
       excellencePurete: "탁월함과 순수함",
       elixirsException: "특별한 엘릭서, 기준을 초월하여",
+      correspondancePrivee: "프라이빗 서신",
+      espaceClient: "고객 전용 공간",
     },
     footer: {
       tagline: "고급 양봉의 비밀스러운 보물",
