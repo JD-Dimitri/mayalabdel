@@ -61,6 +61,45 @@ Relever `x-maya-proto` sur `http://` et `https://` :
 
 Puis allonger HSTS et lire les rapports CSP.
 
+
+## MISE EN LIGNE RÉALISÉE (11/12/2026)
+
+### V5.4.40 — SEC-00 (commit `c393625`), BUILD_ID `tZULhEj6DqPr4XU9sDW2L`, redémarrage à 21:40:58
+
+1. **Deuxième échec de build** (21:35) : `Cannot find module '@tailwindcss/postcss'`. **Vraie cause, y compris du premier échec** : l'environnement Node de cPanel impose `omit=dev` à npm, ce qui retire les dépendances de développement nécessaires au build. Le message glibc n'était qu'un avertissement, compensé par le compilateur WebAssembly.
+2. Retour arrière immédiat. Une page (`/`) a renvoyé une erreur 500 transitoire pendant le build raté et la restauration (dossier `.next` vide) ; tout est revenu à 200 en quelques secondes.
+3. **Correction** : `npm install --include=dev`, puis contrôle « dépendances complètes » **avant** le build. Build réussi (157 pages).
+4. **Contrôles en ligne** :
+   - 6 langues et pages principales en 200 ; admin 307 ; API protégée 401 ;
+   - nouveau `_buildManifest` en 200, ancien en 404 ;
+   - 6 en-têtes de sécurité présents ;
+   - vidéo (206), images, scripts, `/api/csp-report` (204) ;
+   - fichiers protégés inchangés (seuls `package*.json`, `node_modules`, `restart.txt` et BUILD_ID changent, comme prévu).
+5. **Relevé du protocole** (`x-maya-proto`) : **`https` en HTTPS, `http` en HTTP**. L'en-tête est fiable.
+
+### V5.4.41 — SEC-00 étape 2 (commit `40c0f02`), BUILD_ID `F2XlVjY6n55I40TOB_bEq`, redémarrage à 21:45:03
+
+- Redirection **308** de HTTP vers HTTPS, sur le même hôte, avec le chemin et les paramètres conservés.
+- **Vérifié en ligne** : `http://mayalabdel.com/` → `https://mayalabdel.com/` ; `http://mayalabdel.com/admin/login` → HTTPS ; `http://www.mayalabdel.com/heritage?x=1` → `https://www.mayalabdel.com/heritage?x=1` (www conservé).
+- Les pages HTTPS sont toutes en 200.
+- Tests : 127/127. Sauvegarde : `maya-front-next_AVANT_V5441_20261211-214420.tar.gz`.
+
+### Nettoyage
+
+Les copies de dépendances ratées et la copie d'essai (qui contenait un double de `products.json`) ont été supprimées sur le serveur.
+
+### Pièges désormais documentés
+
+- Sur o2switch, `npm install` doit toujours être lancé avec `--include=dev`, suivi d'un contrôle `npm ls --include=dev`.
+- Avec l'environnement cPanel activé, npm écrit dans les `node_modules` de production, quel que soit le dossier courant.
+- Sous Windows, l'arrêt d'une tâche ne tue pas forcément le serveur Node local qu'elle a lancé. Il faut vérifier le port.
+
+### Restant
+
+- HSTS à allonger après quelques jours (1 jour → 6 mois).
+- Lire `data/csp-reports.log` avant d'appliquer la CSP (SEC-04).
+- Contrôles visuels de Google Maps et Windy dans la Gestion par Dimitri (CSP en simple observation, donc rien n'est bloqué).
+
 ---
 
 ## English summary
@@ -69,4 +108,4 @@ Puis allonger HSTS et lire les rapports CSP.
 - **New protections:** security headers, CSP in report-only mode with a report endpoint, and rate limits on admin login, password reset and contact. HTTPS redirect is staged: a diagnostic header first, then the redirect once the server's real behaviour is known.
 - **Tests:** 126/126 unit tests; local and isolated-server production builds pass.
 - **Incidents:** the first live attempt failed because Next 16.5.1's native SWC needs glibc 2.29 while o2switch has 2.28. Production was rolled back from verified backups with no downtime. The fix is the official WASM SWC package.
-- **Status:** deployment is ready and awaiting authorization.
+- **Status:** deployed 11 Dec 2026 as V5.4.40, then V5.4.41 (HTTP→HTTPS 308 redirect, www kept). The real cause of the build failures was cPanel's npm `omit=dev`, fixed with `--include=dev`. Live checks passed.
