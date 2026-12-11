@@ -1700,6 +1700,9 @@ export function GestionAdminSection({ section }) {
     setError(""); setNotice("");
     try { const r = await api(dataset, action, payload, extra); if (msg) setNotice(msg); await reload(); return r; } catch (e) { setError(e.message); return null; }
   }
+  // 11/12 — contexte de suppression (blocs et images de l'espace client) : il manquait ici,
+  // ce qui faisait planter /admin/espace-client (« del is not defined »).
+  const del = { dataset, done: async (m) => { setError(""); setNotice(m); await reload(); }, fail: (m) => { setNotice(""); setError(m); } };
   if (!snap) return <p style={{ ...serif, color: "rgba(255,255,255,.4)", textAlign: "center" }}>{error || "Chargement…"}</p>;
   const audit = q ? snap.audit.filter((a) => `${a.action} ${a.target} ${a.details}`.toLowerCase().includes(q.toLowerCase())) : snap.audit;
   return (

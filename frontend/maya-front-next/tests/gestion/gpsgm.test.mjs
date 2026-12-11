@@ -253,3 +253,10 @@ test("GPSGM-CAPTAGE : le clic déclenche le captage sans bloquer le formulaire (
   assert.match(src("GestionModule.jsx"), /function ApiarySheet\(\{ value, onChange, omit = \[\] \}\)/);
   assert.doesNotMatch(src("GestionModule.jsx"), /accès détaillés \(internes — jamais montrés au client\)/);
 });
+
+test("ESPACE CLIENT (admin) : la section définit le contexte de suppression qu'elle transmet", () => {
+  const gm = src("GestionModule.jsx");
+  const sec = gm.slice(gm.indexOf("export function GestionAdminSection"), gm.indexOf("export function GestionAdminSection") + 6000);
+  assert.match(sec, /del=\{del\}/, "la section transmet del");
+  assert.match(sec, /const del = \{ dataset,/, "del défini dans la section (sinon « del is not defined » sur /admin/espace-client)");
+});
