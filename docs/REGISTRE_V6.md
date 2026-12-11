@@ -107,6 +107,31 @@ Détail : `CDC_V6_3_AUTHENTIFICATION_CLIENTS_COLLABORATION.md`.
 | V63-16 | Droit de 6 mois au millésime et codes `MLC` historiques conservés | — | ✅ existant, à garder |
 | V63-T | 25 tests de sécurité et 10 scénarios de parcours, en environnement isolé | S1–S7 | ⬜ |
 
+## C quater. Complément V6.5 — sécurité globale (V6.4 non reçu)
+
+Détail : `CDC_V6_5_SECURITE_WEBAUTHN.md`. Décisions validées par Dimitri : D12, D13 (32 signes), D14, récupération de l'Admin par codes de secours et SSH.
+
+| Réf. | Exigence | Lot | État |
+|---|---|---|---|
+| V65-01 | Mise à jour de Next (16.2.7, 1 critique et 25 avis) vers 16.5.1 | SEC-00 | ⬜ **urgent** |
+| V65-02 | HTTP → HTTPS forcé, `www` → domaine principal, HSTS progressif | SEC-00 / SEC-04 | ⬜ **urgent** (HTTP répond 200 sur /admin/login) |
+| V65-03 | En-têtes de sécurité ; CSP d'abord en mode observation (Maps, Windy, vidéos, PDF) | SEC-00 / SEC-04 | ⬜ (aucun en-tête aujourd'hui) |
+| V65-04 | Limitation des requêtes : connexion Admin, réinitialisation, contact | SEC-00 | ⬜ |
+| V65-05 | Moteur d'authentification commun, sessions multiples, step-up, garde et portées, Origin | SEC-01 | ⬜ ⏸ D2 |
+| V65-06 | Argon2id (re-hachage transparent du compte Admin) | SEC-01 | ⬜ (essai d'installation sur o2switch) |
+| V65-07 | WebAuthn, passkeys, FIDO2 (`@simplewebauthn`), sans aucune donnée biométrique | SEC-03 | ⬜ |
+| V65-08 | TOTP (`otpauth`), secret chiffré, anti-rejeu, codes de secours | SEC-03 | ⬜ |
+| V65-09 | Mon compte > Sécurité (passkeys, TOTP, sessions) | SEC-03 | ⬜ |
+| V65-10 | Réauthentification des opérations sensibles (dont « Tout supprimer ») | SEC-04 | ⬜ |
+| V65-11 | Récupération sans contournement ; Admin jamais bloqué | SEC-03 / SEC-04 | ⬜ |
+| V65-12 | Règles de risque documentées, sans géolocalisation ni empreinte d'appareil | SEC-04 | ⬜ |
+| V65-13 | Tableau Sécurité et authentification (SMTP, SMS, passkeys, événements ; aucun secret) | SEC-04 | ⬜ |
+| V65-14 | nodemailer 10.6.6 ; e-mail de sécurité en 6 langues | SEC-02 | ⬜ |
+| V65-15 | SMS international avec protections contre le pompage (pays, plafonds), désactivé jusqu'au contrat | SEC-02 | 🔒 ⏸ D18, D20 |
+| V65-16 | RGPD : registre des traitements (WebAuthn sans biométrie), conservation, prestataires | SEC-04 | ⬜ ⏸ D16 |
+| V65-17 | Audit OWASP ASVS niveau 2 avec preuves (aucune certification revendiquée) | SEC-05 | ⬜ |
+| V65-18 | Critères d'ouverture réelle (10 critères, §25 du document V6.5) | — | 0/10 |
+
 ## D. Tests V6.1 (section 22)
 
 | Réf. | Test | Type | État |
@@ -129,7 +154,7 @@ Détail : `CDC_V6_3_AUTHENTIFICATION_CLIENTS_COLLABORATION.md`.
 
 ## E. Décisions attendues
 
-D1 architecture et routes · D2 SQLite ou verrou de fichier · D3 collaboration pendant la maintenance · D4 photo JPEG · D5 copie web de la vidéo · D6 ordre de démarrage · D7 installation de la V5.4.39 · D8 place des intérêts dans les besoins · D9 qui confirme une réservation · D10 commande = état de la demande ou entité séparée · D11 routes client et collaboration · D12 TOTP puis WebAuthn · D13 alphabet des codes · D14 paramètres des codes · D15 commande directe par le client · D16 durées de conservation · D17 test réel de réception SMTP.
+D1 architecture et routes · D2 SQLite ou verrou de fichier · D3 collaboration pendant la maintenance · D4 photo JPEG · D5 copie web de la vidéo · D6 ordre de démarrage · D7 installation de la V5.4.39 · D8 place des intérêts dans les besoins · D9 qui confirme une réservation · D10 commande = état de la demande ou entité séparée · D11 routes client et collaboration · D12 TOTP puis WebAuthn · D13 alphabet des codes · D14 paramètres des codes · D15 commande directe par le client · D16 durées de conservation · D17 test réel de réception SMTP · D18 fournisseur SMS · D19 mots de passe compromis · D20 pays SMS · D21 www → mayalabdel.com. Validées le 11/12 : D12, D13, D14.
 
 ---
 
