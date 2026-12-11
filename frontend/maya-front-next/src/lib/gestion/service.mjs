@@ -563,7 +563,11 @@ export async function saveTerrainPoint(dataset, actor, p = {}) {
 }
 function deleteHarvestSite(store, actor, p) {
   const site = need((store.harvestSites || []).find((x) => x.id === p.id), "Lieu de récolte");
-  if (store.harvests.some((h) => h.siteId === site.id)) throw new GestionError("Des récoltes sont rattachées à ce lieu : changez-les d'abord.", 409);
+  // V5.4.34.8 : même contrôle des dépendances que la suppression contrôlée (récoltes, fiches, météo figée, observations choisies).
+  const { blockers } = planOne(store, "site", site.id);
+  if (blockers.length) throw new GestionError(`Suppression refusée : des récoltes ou des fiches sont rattachées à ce lieu. ${blockers.join(" ")}`, 409);
+  store.observations = observationsOf(store).filter((o) => o.siteId !== site.id);
+  for (const r of store.weatherReadings || []) if (r.siteId === site.id) r.siteId = null;
   store.harvestSites = store.harvestSites.filter((x) => x.id !== site.id);
   audit(store, actor, "lieu.suppression", site.name);
   return { ok: true };
@@ -2625,7 +2629,8 @@ function planOne(store, kind, id) {
   const fiches = fichesOf(store);
   if (kind === "site") {
     const s = need((store.harvestSites || []).find((x) => x.id === id), "Point GPSGM");
-    const hs = store.harvests.filter((h) => h.siteId === s.id || (h.form?.varieties || []).some((r) => r.siteId === s.id) || h.form?.siteId === s.id);
+    // V5.4.34.8 : une récolte qui conserve la météo figée de ce point (gpsgmWeather[siteId]) en dépend aussi.
+    const hs = store.harvests.filter((h) => h.siteId === s.id || (h.form?.varieties || []).some((r) => r.siteId === s.id) || h.form?.siteId === s.id || Object.prototype.hasOwnProperty.call(h.gpsgmWeather || {}, s.id));
     const fs = fiches.filter((f) => f.siteId === s.id);
     const obs = observationsOf(store).filter((o) => o.siteId === s.id);
     const usedObs = obs.filter((o) => harvestsUsingObservation(store, o.id).length);

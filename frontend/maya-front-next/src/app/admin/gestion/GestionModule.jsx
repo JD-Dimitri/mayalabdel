@@ -5,7 +5,7 @@
 // (src/lib/gestion/service.mjs) ; cet écran ne fait qu'afficher et appeler
 // /api/admin/gestion. Navigation V4 : 5 onglets métier (voir TABS).
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { serif, pcmsStyleSheet } from "@/cms/components/ProductForm/formStyles";
 import PointCapture, { reliefText, climateText } from "./PointCapture";
@@ -177,6 +177,9 @@ const css = `
   /* V5 §11 — libellés en gras, blancs ; champ obligatoire signalé par un astérisque doré + texte accessible. */
   .gm-root .pcms-label { font-weight:700; color:#fff; }
   .gm-root .gm-req { color:#f4c77c; margin-left:3px; }
+  /* V5.4.34.8 — champ obligatoire : libellé extra-gras et cadre épaissi (repérable sans la couleur). */
+  .gm-root .pcms-field.is-required > .pcms-label { font-weight:800; text-decoration:underline; text-decoration-color:#d9a35f; text-underline-offset:3px; }
+  .gm-root .pcms-field.is-required > :is(.pcms-input, .pcms-select) { border-width:2px; }
   .hf-row-actions { white-space:nowrap; } .hf-row-actions .gm-mini { margin:2px 4px 2px 0; }
   .gm-cards tr[aria-selected=true] td { background:rgba(217,163,95,.12); }
   @media (max-width:760px) {
@@ -211,7 +214,7 @@ function downloadCsv(name, rows) {
 
 function Field({ label, children, required }) {
   return (
-    <label className="pcms-field" style={serif}>
+    <label className={`pcms-field${required ? " is-required" : ""}`} style={serif}>
       <span className="pcms-label">{label}{required && <><span className="gm-req" aria-hidden="true">*</span><span className="sr-only"> (obligatoire)</span></>}</span>
       {children}
     </label>
@@ -1283,15 +1286,19 @@ export default function GestionModule() {
     if (to && to.startsWith("/")) window.location.replace(to);
   }, []);
 
-  async function run(action, payload, msg, extra) {
+  // `onError` (facultatif) : affiche aussi l'erreur près du formulaire concerné (ex. sous la carte GPSGM).
+  async function run(action, payload, msg, extra, onError) {
     setError(""); setNotice("");
     try {
       const r = await api(dataset, action, payload, extra);
       if (msg) setNotice(msg);
       await reload();
       return r;
-    } catch (e) { setError(e.message); return null; }
+    } catch (e) { setError(e.message); onError?.(e.message); return null; }
   }
+  // Modifications non enregistrées de l'onglet « Données terrestres » : confirmées avant de changer d'onglet.
+  const terrainDirty = useRef(false);
+  const setTerrainDirty = useCallback((v) => { terrainDirty.current = Boolean(v); }, []);
 
   const [yearF, , bindYear] = useForm({ year: "" });
   const [hF, setHF, bindH] = useForm({ yearId: "", number: "", date: "", startTime: "", endTime: "", weather: "", temperatureC: "", humidityPct: "", title: "" });
@@ -1381,7 +1388,11 @@ export default function GestionModule() {
           se ferme par « ← Retour au tableau des récoltes », en haut et en bas de l'éditeur. */}
       {!(tab === "descriptions" && editing !== null) && (
       <div className="gm-tabs" role="tablist" style={serif}>
-        {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className="gm-tab" onClick={() => { setTab(id); setEditing(null); }}>{label}</button>)}
+        {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className="gm-tab" onClick={() => {
+          if (id !== tab && terrainDirty.current && !window.confirm("Des modifications du point GPSGM ne sont pas enregistrées. Changer d'onglet sans enregistrer ?")) return;
+          if (id !== tab) terrainDirty.current = false;
+          setTab(id); setEditing(null);
+        }}>{label}</button>)}
       </div>
       )}
       {SHOW_DEMO && (
@@ -1429,7 +1440,7 @@ export default function GestionModule() {
 
       {tab === "terrestres" && (
         <div style={serif}>
-          <TerrainTab snap={snap} run={run} ui={{ Field, ApiarySheet, del }} />
+          <TerrainTab snap={snap} run={run} ui={{ Field, ApiarySheet, del, setDirty: setTerrainDirty }} />
         </div>
       )}
       {tab === "descriptions" && (

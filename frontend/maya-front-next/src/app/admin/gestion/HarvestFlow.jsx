@@ -143,6 +143,17 @@ export function GpsgmMap({ sites, selectedId, draft, onPick, onSelect }) {
   // Le repère suit les coordonnées saisies dans la fiche du point (latitude et longitude modifiables).
   const dLat = Number(String(draft?.lat ?? "").replace(",", ".")), dLon = Number(String(draft?.lon ?? "").replace(",", "."));
   const draftOk = draft && String(draft.lat ?? "") !== "" && String(draft.lon ?? "") !== "" && Number.isFinite(dLat) && Number.isFinite(dLon) && Math.abs(dLat) <= 90 && Math.abs(dLon) <= 180;
+  // V5.4.34.8 — coordonnées saisies dans le formulaire : si le repère sort du cadre, la carte se recentre
+  // sur lui (le zoom est conservé). Un clic sur la carte place le repère dans le cadre : pas de saut.
+  const draftKey = draftOk ? `${dLat},${dLon}` : "";
+  const [seenDraft, setSeenDraft] = useState(draftKey);
+  if (seenDraft !== draftKey) {
+    setSeenDraft(draftKey);
+    if (draftKey && size.w > 0) {
+      const q = toPx({ lat: dLat, lon: dLon });
+      if (q.x < 12 || q.y < 12 || q.x > size.w - 12 || q.y > size.h - 12) setCenter({ lat: dLat, lon: dLon });
+    }
+  }
   const pins = [...sites.filter((s) => Number.isFinite(s.lat)).map((s) => (draftOk && s.id === draft.id ? { ...s, lat: dLat, lon: dLon } : s)), ...(draftOk && !draft.id ? [{ ...draft, lat: dLat, lon: dLon, id: "__new" }] : [])];
   // Synchronisation : les deux calques suivent le même centre et le même zoom, pilotés par la couche
   // de captage. En navigation libre, la carte Google se déplace seule (aucune API de synchronisation
@@ -677,6 +688,7 @@ export default function HarvestFlow({ snap, dataset, run, reload, setError, setN
 
 export const harvestFlowCss = `
   .hf-map-tools { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 8px; }
+  .hf-map-tools #hf-windy-state { white-space:nowrap; }
   .hf-map-tools .is-on, .pcms-actions .is-on { background:rgba(217,163,95,.22); border-color:#d9a35f; color:#f4c77c; }
   .hf-zoom { display:inline-flex; gap:6px; align-items:center; color:rgba(255,255,255,.7); font-size:14px; }
   .hf-zoom .gm-mini { margin-left:0; min-width:38px; min-height:38px; font-size:18px; }
