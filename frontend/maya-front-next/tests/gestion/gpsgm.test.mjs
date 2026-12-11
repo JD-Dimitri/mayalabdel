@@ -296,12 +296,14 @@ test("ONGLET 1 : intitulé « Données GPS-géo-météorologiques du lieu de ré
   assert.doesNotMatch(gm, /GPS géo météorologiques des récoltes/);
 });
 
-test("MENU : « Espace client » accessible depuis ACCÈS PRIVÉ, 6 langues, sous-menu dans l'écran", async () => {
+test("MENU V6.6 : ACCÈS PRIVÉ = correspondance privée ; l'espace client commercial n'y est plus intégré", async () => {
   const { navigation } = await import("../../src/data/navigation.js");
   const acc = navigation.find((x) => x.key === "accesPrivé");
-  assert.deepEqual(acc.children.map((c) => c.href), ["/correspondance-privee", "/client/informations-gestion"]);
+  assert.equal(acc.href, "/correspondance-privee");
+  assert.equal(acc.children, undefined, "pas de sous-menu Espace client");
+  assert.ok(!JSON.stringify(navigation).includes("/client/informations-gestion"), "la fiche du coffret reste la destination du parcours Eurofins");
   const { translations } = await import("../../src/data/translations.js");
-  for (const l of ["fr", "en", "ar", "zh", "ja", "ko"]) assert.ok(translations[l].nav.espaceClient && translations[l].nav.correspondancePrivee, l);
+  for (const l of ["fr", "en", "ar", "zh", "ja", "ko"]) assert.ok(translations[l].nav.accesPrivé && translations[l].nav.correspondancePrivee, l);
   assert.match(readFileSync(join(ROOT, "src", "components", "layout", "Header.jsx"), "utf8"), /index === translatedNav\.length - 1 \? "absolute right-0/);
 });
 

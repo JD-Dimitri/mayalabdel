@@ -152,9 +152,25 @@ Détail : `CDC_V6_5_SECURITE_WEBAUTHN.md`. Décisions validées par Dimitri : D1
 | V61-T18 / T19 | 6 langues et français ; responsive | navigateur | ⬜ |
 | V61-T20 | Non-régression (117 tests actuels) | unitaire | ✅ 117/117 au 11/12 |
 
+## V6.6 — Accès publics et privés (11/12/2026)
+
+Détail : `CDC_V6_6_ACCES_PUBLICS_PRIVES.md`.
+
+| Réf. | Élément | Lot | État |
+|---|---|---|---|
+| V66-01 | Audit des routes, sessions, codes et liens | A | ✅ |
+| V66-02 | Retrait de l'entrée « Espace client » erronée d'ACCÈS PRIVÉ (b5e56b9), test réécrit | A | ✅ local, pas en ligne |
+| V66-03 | Socle commun identités, rôles, sessions, challenges (une seule base de comptes) | B (SEC-01) | ⬜ ⏸ D2 |
+| V66-04 | Pages `/acces-collaborateur` et `/acces-espace-client` (6 langues, rond-drapeau) | C | ⬜ ⏸ D23, D24 |
+| V66-05 | Vérification du droit Eurofins au-delà de la référence gravée | D | ⬜ ⏸ D22, D17 |
+| V66-06 | Espaces `/collaboration` et `/espace-client` | E | ⬜ |
+| V66-07 | Réservations et commandes partagées, Suivi de production | F | ⬜ ⏸ D9, D10, D15 |
+| V66-08 | Placement dans la navigation | C | ⬜ ⏸ D25 |
+| V66-09 | Tests 01 à 30 de V6.6 | G | ⬜ |
+
 ## E. Décisions attendues
 
-D1 architecture et routes · D2 SQLite ou verrou de fichier · D3 collaboration pendant la maintenance · D4 photo JPEG · D5 copie web de la vidéo · D6 ordre de démarrage · D7 installation de la V5.4.39 · D8 place des intérêts dans les besoins · D9 qui confirme une réservation · D10 commande = état de la demande ou entité séparée · D11 routes client et collaboration · D12 TOTP puis WebAuthn · D13 alphabet des codes · D14 paramètres des codes · D15 commande directe par le client · D16 durées de conservation · D17 test réel de réception SMTP · D18 fournisseur SMS · D19 mots de passe compromis · D20 pays SMS · D21 www → mayalabdel.com. Validées le 11/12 : D12, D13, D14.
+D1 architecture et routes · D2 SQLite ou verrou de fichier · D3 collaboration pendant la maintenance · D4 photo JPEG · D5 copie web de la vidéo · D6 ordre de démarrage · D7 installation de la V5.4.39 · D8 place des intérêts dans les besoins · D9 qui confirme une réservation · D10 commande = état de la demande ou entité séparée · D11 routes client et collaboration · D12 TOTP puis WebAuthn · D13 alphabet des codes · D14 paramètres des codes · D15 commande directe par le client · D16 durées de conservation · D17 test réel de réception SMTP · D18 fournisseur SMS · D19 mots de passe compromis · D20 pays SMS · D21 www → mayalabdel.com · D22 vérification du droit Eurofins · D23 connexion client · D24 format du code client · D25 placement dans la navigation. Validées le 11/12 : D12, D13, D14.
 
 ---
 
