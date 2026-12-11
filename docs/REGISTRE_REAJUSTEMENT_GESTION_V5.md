@@ -48,6 +48,17 @@
 - Lot 8 : contrôle responsive complet (11 largeurs).
 - § 53 : audit de sécurité. En particulier, `codeSecret()` doit refuser l'absence de secret en production.
 - Déploiement o2switch : avec la double vérification **désactivée**.
+  - V5.4.35 (`b40db32` GPSGM et `334746a` image) : préparation faite le 11/12/2026 (étapes 1 à 12, voir `docs/DEPLOIEMENT_V5_4_35_PREPARATION.md`).
+  - En attente de l'autorisation du propriétaire (étape 13).
+- **Prochaine intervention — lien « Accéder à mon accès privé »** (Espace client, `src/app/[locale]/client/informations-gestion/page.js`).
+  - Ébauche locale non commitée : libellé `privateAccess` ajouté en FR, EN, AR, ZH et JA.
+  - À faire :
+    1. traduction KO ;
+    2. lien branché dans la page ;
+    3. cible du lien à confirmer ;
+    4. tests et contrôle navigateur dans les 6 langues.
+  - Volontairement hors du déploiement V5.4.35.
+- **Données de test locales** : `data/products.json` contient le produit fictif « Miel de Tamarin des Hauts — TEST » (MLT-0999). Il ne doit être ni commité ni déployé.
 
 ---
 
@@ -73,4 +84,6 @@
   - collections-millésimes;
   - full responsive pass;
   - security audit;
-  - deployment.
+  - deployment: V5.4.35 (`b40db32` and `334746a`) was prepared on 11/12/2026 and awaits the owner's approval (step 13);
+  - next intervention: the client-area "Access my private area" link. The local draft has labels in FR, EN, AR, ZH and JA; KO, the link wiring, the target and tests remain. It is kept out of V5.4.35.
+- The fake test product MLT-0999 in the local `data/products.json` must never be committed or deployed.
