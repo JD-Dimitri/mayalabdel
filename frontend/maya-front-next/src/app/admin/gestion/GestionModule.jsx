@@ -65,7 +65,7 @@ const css = `
   .gm-sw { display:inline-block; width:12px; height:12px; margin-right:8px; vertical-align:middle; border-radius:2px; }
   .gm-bar { display:flex; gap:2px; height:26px; margin:8px 0 22px; }
   .gm-bar div { height:100%; border-radius:2px; min-width:2px; }
-  .gm-pill { font-family:monospace; color:#f4c77c; }
+  .gm-pill { font-family:inherit; font-variant-numeric:lining-nums tabular-nums; letter-spacing:.04em; color:#f4c77c; }
   .gm-tip { position:fixed; pointer-events:none; background:#161109; border:1px solid rgba(217,163,95,.5); color:#fff; padding:6px 10px; font-size:13px; z-index:400; }
   .gm-langs { display:flex; align-items:center; gap:10px; margin:0 0 6px; min-height:28px; }
   .gm-flag { width:30px; height:30px; padding:0; border-radius:9999px; overflow:hidden; border:1px solid rgba(217,163,95,.55); background:#000; box-shadow:0 0 8px rgba(217,163,95,.3); cursor:pointer; opacity:.55; transition:transform .3s, opacity .3s; }
@@ -78,7 +78,7 @@ const css = `
   .gm-hw { margin:8px 0 0; padding:6px 10px; border-left:2px solid rgba(217,163,95,.5); font-size:15px; display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
   .gm-hw-label { color:#d9a35f; }
   .gm-used { display:inline-block; margin-inline-start:8px; padding:0 8px; border:1px solid rgba(224,120,90,.7); border-radius:9999px; color:#f0a085; font-size:12px; letter-spacing:.08em; text-transform:uppercase; }
-  .gm-codes { background:rgba(217,163,95,.06); border:1px solid rgba(217,163,95,.4); padding:14px; margin:12px 0; font-family:monospace; font-size:14px; color:#f4c77c; max-height:260px; overflow:auto; }
+  .gm-codes { background:rgba(217,163,95,.06); border:1px solid rgba(217,163,95,.4); padding:14px; margin:12px 0; font-family:inherit; font-variant-numeric:lining-nums tabular-nums; letter-spacing:.04em; font-size:14px; color:#f4c77c; max-height:260px; overflow:auto; }
   .gm-sci { display:block; font-style:italic; font-size:13px; color:rgba(255,255,255,.55); margin-left:20px; }
   .gm-cc { display:inline-block; margin-left:8px; font-size:11px; letter-spacing:.08em; border:1px solid rgba(217,163,95,.45); color:#f4c77c; padding:0 5px; border-radius:3px; vertical-align:middle; }
   .gm-steps { display:flex; flex-wrap:wrap; gap:6px 14px; list-style:none; padding:0; margin:0 0 14px; font-size:14px; color:rgba(255,255,255,.45); }
@@ -130,7 +130,7 @@ const css = `
   .gm-cl-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 10px; }
   .gm-cl-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:7px 4px; border-bottom:1px solid rgba(217,163,95,.12); }
   .gm-cl-row.is-off { opacity:.45; } .gm-cl-row.is-off .gm-cl-ref { text-decoration:line-through; }
-  .gm-cl-ref { font-family:monospace; color:#f4c77c; font-size:16px; min-width:150px; }
+  .gm-cl-ref { font-family:inherit; font-variant-numeric:lining-nums tabular-nums; letter-spacing:.04em; color:#f4c77c; font-size:16px; min-width:150px; }
   .gm-cl-meta { flex:1 1 160px; font-size:13px; color:rgba(255,255,255,.55); }
   .gm-cl-state { display:inline-flex; flex-direction:column; gap:2px; }
   .gm-cl-state b { display:inline-block; width:max-content; max-width:100%; border:1px solid; padding:1px 8px; font-size:11px; letter-spacing:.1em; font-weight:700; }
@@ -153,6 +153,11 @@ const css = `
     .gm-rec > tbody > tr > td { padding:4px 8px !important; border:0; } .gm-rec > tbody > tr > td:empty { display:none; }
     .gm-rec > tbody > tr.gm-harvest { padding:8px 0; border-top:1px solid rgba(217,163,95,.3); }
     .gm-harvest-form { max-width:100% !important; } .gm-codes { grid-template-columns:repeat(auto-fill,minmax(128px,1fr)) !important; font-size:12px; } }
+
+  /* 11/12 — une seule police dans tout l'espace Gestion : celle du site (Cormorant Garamond).
+     Les majuscules existantes sont conservées ; les codes gardent des chiffres alignés. */
+  .gm-root, .gm-root :is(input, select, textarea, button, option, optgroup, table, th, td, code, pre, kbd, samp) { font-family:var(--font-cormorant), Georgia, serif; }
+  .gm-root .pcms-code-pill, .gm-root .gm-num { font-family:inherit; font-variant-numeric:lining-nums tabular-nums; letter-spacing:.04em; }
 
   /* V4 — champs de formulaire lisibles (portée : Gestion et pages d'administration qui la reprennent,
      jamais les pages publiques) : fond blanc, texte et curseur noirs, bordure visible. */
@@ -1746,7 +1751,7 @@ function HarvestSites({ sites, harvests, run }) {
       {sites.length > 0 && (
         <div className="gm-scroll"><table className="gm-table"><thead><tr><th>Lieu</th><th>Adresse</th><th>Point GPS</th><th>Altitude</th><th>Récoltes</th><th /></tr></thead><tbody>
           {sites.map((x) => (
-            <tr key={x.id}><td>{x.name}</td><td>{x.address}</td><td style={{ fontFamily: "monospace" }}>{x.lat}, {x.lon} <a className="pcms-hint" href={`https://www.openstreetmap.org/?mlat=${x.lat}&mlon=${x.lon}#map=15/${x.lat}/${x.lon}`} target="_blank" rel="noopener noreferrer">carte ↗</a></td><td>{x.altitudeM ?? "—"}{x.altitudeM !== null && x.altitudeM !== undefined ? " m" : ""}</td><td>{harvests.filter((h) => h.siteId === x.id).length}</td>
+            <tr key={x.id}><td>{x.name}</td><td>{x.address}</td><td className="gm-num">{x.lat}, {x.lon} <a className="pcms-hint" href={`https://www.openstreetmap.org/?mlat=${x.lat}&mlon=${x.lon}#map=15/${x.lat}/${x.lon}`} target="_blank" rel="noopener noreferrer">carte ↗</a></td><td>{x.altitudeM ?? "—"}{x.altitudeM !== null && x.altitudeM !== undefined ? " m" : ""}</td><td>{harvests.filter((h) => h.siteId === x.id).length}</td>
               <td><button type="button" className="pcms-btn gm-mini" onClick={() => { setF({ ...empty, ...x, altitudeM: x.altitudeM ?? "", apiary: x.apiary || {} }); setSheet(true); }}>Modifier</button>
                 <button type="button" className="pcms-btn gm-mini" onClick={() => { if (window.confirm(`Supprimer le lieu « ${x.name} » ?`)) run("deleteHarvestSite", { id: x.id }, "Lieu supprimé."); }}>Supprimer</button></td></tr>
           ))}

@@ -61,11 +61,13 @@ export default function RemiseInternationaleHauteAttentionPage() {
           margin: 0 0 8px;
         }
 
+        /* 11/12 : « Since 2007 » écrit comme le texte du site (italique, sans majuscules forcées). */
         .wg-since {
-          font-size: 12px;
-          letter-spacing: 0.2em;
+          font-style: italic;
+          font-weight: 400;
+          font-size: clamp(14px, 3.2vw, 18px);
+          line-height: 2;
           color: rgba(248, 244, 236, 0.78);
-          text-transform: uppercase;
           margin: 0 0 48px;
         }
 
@@ -96,7 +98,7 @@ export default function RemiseInternationaleHauteAttentionPage() {
           font-size: clamp(13.13px, 3vw, 16.88px);
         }
         :lang(zh) .wg-since {
-          font-size: 11.25px;
+          font-size: clamp(13.13px, 3vw, 16.88px);
         }
         :lang(zh) .wg-video-btn {
           font-size: 8.44px;
@@ -111,7 +113,7 @@ export default function RemiseInternationaleHauteAttentionPage() {
           font-size: clamp(12.4px, 2.83vw, 15.94px);
         }
         :lang(ko) .wg-since, :lang(ja) .wg-since {
-          font-size: 10.63px;
+          font-size: clamp(12.4px, 2.83vw, 15.94px);
         }
         :lang(ko) .wg-video-btn, :lang(ja) .wg-video-btn {
           font-size: 7.97px;

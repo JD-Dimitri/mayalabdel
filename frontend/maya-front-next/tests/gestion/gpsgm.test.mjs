@@ -110,3 +110,60 @@ test("MAYA-BUG-023 : suppression contrôlée — la météo figée d'une récolt
   assert.ok(!store.readStore(D).harvestSites.some((x) => x.id === libre.id));
   await store.withStore(D, (st) => { st.harvests = st.harvests.filter((h) => h.id !== "h-gpsgm-test"); });
 });
+
+test("GPSGM-RECHERCHE : coordonnées GPS saisies dans la barre de recherche", () => {
+  assert.deepEqual(pt.parseGpsQuery("-21.1386, 55.6297"), { lat: -21.1386, lon: 55.6297 });
+  assert.deepEqual(pt.parseGpsQuery("-21,1386; 55,6297"), { lat: -21.1386, lon: 55.6297 }, "virgule décimale et point-virgule");
+  assert.deepEqual(pt.parseGpsQuery("0 0"), { lat: 0, lon: 0 }, "zéro accepté");
+  assert.equal(pt.parseGpsQuery("95, 10"), null, "latitude hors limites");
+  assert.equal(pt.parseGpsQuery("Saint-Joseph"), null, "texte : recherche de lieu, pas de GPS");
+  assert.equal(pt.parseGpsQuery(""), null);
+});
+
+test("GPSGM-RECHERCHE : points enregistrés trouvés par nom, rucher, commune ou lieu-dit (accents, tirets, casse)", () => {
+  const sites = [
+    { id: "a", name: "Rucher des Hauts", lat: -21.13, lon: 55.62, apiary: { commune: "La Plaine-des-Palmistes", place: "Petite Plaine", displayName: "Rucher Él" } },
+    { id: "b", name: "Vincendo", lat: "-21.36", lon: "55.68", apiary: { commune: "Saint-Joseph" } },
+    { id: "z", name: "Point zéro", lat: 0, lon: 0 },
+    { id: "n", name: "Point sans GPS", lat: null, lon: null },
+    null,
+  ];
+  const ids = (q) => pt.searchSites(sites, q).map((x) => x.siteId);
+  assert.deepEqual(ids("plaine des palmistes"), ["a"]);
+  assert.deepEqual(ids("SAINT JOSEPH"), ["b"]);
+  assert.deepEqual(ids("petite-plaine"), ["a"]);
+  assert.deepEqual(ids("rucher el"), ["a"], "accents ignorés");
+  assert.deepEqual(ids("point"), ["z"], "un point à 0, 0 est valide ; un point sans GPS est exclu");
+  assert.deepEqual(ids("x"), [], "au moins 2 caractères");
+  assert.deepEqual(pt.searchSites(undefined, "abc"), []);
+  const [first] = pt.searchSites(sites, "vincendo");
+  assert.equal(typeof first.lat, "number", "coordonnées converties en nombres");
+});
+
+test("GPSGM-RECHERCHE : barre « Rechercher un point de récolte » au-dessus de la carte, recentrage prêt au clic", () => {
+  const hf = src("HarvestFlow.jsx");
+  const map = hf.slice(hf.indexOf("export function GpsgmMap"), hf.indexOf("export function GpsgmPointForm"));
+  assert.match(map, /Rechercher un point de récolte/);
+  assert.ok(map.indexOf('className="hf-search"') < map.indexOf('className="hf-map-tools"'), "la barre est au-dessus des outils et de la carte");
+  assert.match(map, /parseGpsQuery\(text\)/, "coordonnées GPS : sans appel réseau");
+  assert.match(map, /searchSites\(sites, text\)/, "points enregistrés");
+  assert.match(map, /mode: "search"/, "adresse : recherche existante du serveur");
+  assert.match(map, /setCapture\(true\)/, "le captage est activé : un clic place le point");
+});
+
+test("POLICE : une seule police (celle du site) dans l'espace Gestion, majuscules conservées", () => {
+  for (const f of ["GestionModule.jsx", "TerrainTab.jsx", "HarvestFlow.jsx"]) {
+    assert.doesNotMatch(src(f), /monospace/, `${f} : plus de police à chasse fixe`);
+  }
+  const gm = src("GestionModule.jsx");
+  assert.match(gm, /\.gm-root, \.gm-root :is\(input, select, textarea, button[^)]*\) \{ font-family:var\(--font-cormorant\)/);
+  assert.match(gm, /\.pcms-panel-title|text-transform:uppercase/, "les majuscules existantes restent");
+});
+
+test("SINCE 2007 : écrit comme le texte du site (sans majuscules forcées) sur la page Remise internationale", () => {
+  const page = readFileSync(join(ROOT, "src", "app", "[locale]", "remise-internationale", "page.js"), "utf8");
+  const rule = page.slice(page.indexOf(".wg-since {"), page.indexOf("}", page.indexOf(".wg-since {")));
+  assert.doesNotMatch(rule, /text-transform:\s*uppercase/);
+  assert.match(rule, /font-style:\s*italic/);
+  assert.match(rule, /font-size:\s*clamp\(14px, 3\.2vw, 18px\)/, "même taille que la signature");
+});

@@ -163,7 +163,7 @@ export default function TerrainTab({ snap, run, ui }) {
               <td data-label="Sélection"><RowCheck s={siteSel} id={s.id} label={s.name} /></td>
               <td data-label="N°">{i + 1}</td>
               <td data-label="Point"><b>{s.name}</b>{s.apiary?.displayName ? <div className="pcms-hint">{s.apiary.displayName}</div> : null}</td>
-              <td data-label="GPS" dir="ltr" style={{ fontFamily: "monospace" }}>{s.lat}, {s.lon}</td>
+              <td data-label="GPS" dir="ltr" className="gm-num">{s.lat}, {s.lon}</td>
               <td data-label="Altitude">{s.altitudeM != null ? `${s.altitudeM} m` : "—"}</td>
               <td data-label="Commune">{[s.apiary?.commune, s.apiary?.place].filter(Boolean).join(" · ") || "—"}</td>
               <td data-label="Observations">{observations.filter((o) => o.siteId === s.id).length}</td>

@@ -17,6 +17,7 @@ import { SECTORS } from "@/lib/gestion/apiary.mjs";
 import { DeleteButton, DeleteAllButton, DeleteSelectionButton, SelectionBar, RowCheck, useSelection } from "./Deletion";
 import { ModeBar, ModeFieldset, useEditMode } from "./EditMode";
 import { FilePicker } from "./Uploads";
+import { parseGpsQuery, searchSites } from "./gpsgmPoint.mjs";
 
 const COMPLEMENT_TYPES = [["rapport-complementaire", "Rapport complémentaire"], ["analyse-pollinique", "Analyse pollinique"], ["certificat", "Certificat"], ["fiche-technique", "Fiche technique"], ["autre", "Autre document"]];
 const DOC_TYPE_LABEL = Object.fromEntries([["analyse-eurofins", "Analyse principale Eurofins"], ...COMPLEMENT_TYPES]);
@@ -158,10 +159,71 @@ export function GpsgmMap({ sites, selectedId, draft, onPick, onSelect }) {
   // Synchronisation : les deux calques suivent le même centre et le même zoom, pilotés par la couche
   // de captage. En navigation libre, la carte Google se déplace seule (aucune API de synchronisation
   // gratuite) : le calque Windy est alors masqué pour ne jamais afficher deux vues décalées.
+  // 11/12 — barre « Rechercher un point de récolte » : la carte se centre directement sur la région
+  // cherchée (zoom 15, captage activé), prête pour le clic qui place le point. Ordre : coordonnées GPS
+  // saisies (aucun appel réseau), points GPSGM enregistrés (nom, rucher, commune, lieu-dit), puis adresse.
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState([]);
+  const [searching, setSearching] = useState(false);
+  const [searchMsg, setSearchMsg] = useState("");
+  const goTo = (r) => {
+    setCenter({ lat: r.lat, lon: r.lon });
+    setZoom(r.kind === "point" ? 16 : 15);
+    setCapture(true);
+    setFound([]);
+    setSearchMsg(r.kind === "point" ? `Carte centrée sur le point « ${r.label} ».` : `Carte centrée sur ${r.label}. Cliquez sur la carte pour placer le point de récolte.`);
+    if (r.kind === "point" && onSelect) onSelect(r.siteId);
+    requestAnimationFrame(() => { box.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); layerRef.current?.focus?.({ preventScroll: true }); });
+  };
+  const runSearch = async (e) => {
+    e?.preventDefault();
+    const text = query.trim();
+    setFound([]); setSearchMsg("");
+    if (!text) { setSearchMsg("Saisissez une commune, un lieu-dit, le nom d'un point GPSGM ou des coordonnées GPS (ex. -21.1386, 55.6297)."); return; }
+    const gps = parseGpsQuery(text);
+    if (gps) { goTo({ kind: "gps", lat: gps.lat, lon: gps.lon, label: `le point GPS ${gps.lat}, ${gps.lon}` }); return; }
+    const local = searchSites(sites, text);
+    let places = [], err = "";
+    setSearching(true);
+    try {
+      const res = await fetch("/api/admin/gestion/terrain", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "search", q: text }) });
+      const j = await res.json().catch(() => ({}));
+      if (res.ok) places = (Array.isArray(j.results) ? j.results : []).filter((x) => Number.isFinite(x?.lat) && Number.isFinite(x?.lon)).map((x) => ({ kind: "lieu", lat: x.lat, lon: x.lon, label: x.label || `${x.lat}, ${x.lon}` }));
+      else err = j.error || "Recherche d'adresse indisponible.";
+    } catch { err = "Recherche d'adresse indisponible (connexion)."; }
+    finally { setSearching(false); }
+    const all = [...local, ...places];
+    if (!all.length) { setSearchMsg(err ? `${err} Aucun point GPSGM enregistré ne correspond à « ${text} ».` : `Aucun résultat pour « ${text} ».`); return; }
+    if (all.length === 1) { goTo(all[0]); return; }
+    setFound(all);
+    setSearchMsg(`${all.length} résultats : choisissez la région récoltée.${err ? ` (${err})` : ""}`);
+  };
   const windyOn = windy > 0 && zoom <= WINDY_MAX_Z && capture;
   const windyBlocked = windy > 0 && !windyOn ? (zoom > WINDY_MAX_Z ? `Calque météo indisponible au zoom ${zoom} (maximum ${WINDY_MAX_Z}) : dézoomez pour l'afficher.` : "Calque météo masqué en navigation libre.") : "";
   return (
     <div className="hf-map">
+      <form className="hf-search" role="search" onSubmit={runSearch}>
+        <label className="hf-search-label" htmlFor="hf-search-q">Rechercher un point de récolte</label>
+        <div className="hf-search-row">
+          <input id="hf-search-q" type="search" className="pcms-input" value={query} placeholder="Rechercher un point de récolte : commune, lieu-dit, point GPSGM ou « -21.14, 55.63 »"
+            autoComplete="off" aria-describedby="hf-search-msg" onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Escape") { setFound([]); setSearchMsg(""); } }} />
+          <button type="submit" className="pcms-btn pcms-btn-primary" disabled={searching}>{searching ? "Recherche…" : "Rechercher"}</button>
+        </div>
+        <p id="hf-search-msg" className="pcms-hint" role="status" aria-live="polite">{searchMsg}</p>
+        {found.length > 0 && (
+          <ul className="hf-found" aria-label="Résultats de la recherche">
+            {found.map((r, i) => (
+              <li key={`${r.kind}-${r.siteId || i}`}>
+                <button type="button" onClick={() => goTo(r)}>
+                  <span className="hf-found-kind">{r.kind === "point" ? "Point GPSGM" : "Lieu"}</span>
+                  <span className="hf-found-label">{r.label}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </form>
       <div className="hf-map-tools">
         <span className="hf-zoom"><button type="button" className="pcms-btn gm-mini" aria-label="Dézoomer" onClick={() => zoomBy(-1)}>−</button><span>Zoom {zoom}</span><button type="button" className="pcms-btn gm-mini" aria-label="Zoomer" onClick={() => zoomBy(1)}>+</button></span>
         {[["k", "Satellite"], ["p", "Relief"], ["m", "Plan"]].map(([k, l]) => <button key={k} type="button" className={`pcms-btn gm-mini${layer === k ? " is-on" : ""}`} onClick={() => setLayer(k)}>{l}</button>)}
@@ -687,6 +749,18 @@ export default function HarvestFlow({ snap, dataset, run, reload, setError, setN
 }
 
 export const harvestFlowCss = `
+  .hf-search { margin:0 0 10px; }
+  .hf-search-label { display:block; margin:0 0 6px; font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:#fff; font-weight:700; }
+  .hf-search-row { display:flex; flex-wrap:wrap; gap:8px; }
+  .hf-search-row input { flex:1 1 240px; min-width:0; min-height:44px; font-size:16px; }
+  .hf-search-row button { min-height:44px; }
+  .hf-search .pcms-hint:empty { display:none; }
+  .hf-found { list-style:none; margin:6px 0 0; padding:0; border:1px solid rgba(217,163,95,.45); max-height:260px; overflow:auto; }
+  .hf-found li + li { border-top:1px solid rgba(217,163,95,.18); }
+  .hf-found button { display:flex; gap:10px; align-items:baseline; width:100%; min-height:44px; padding:8px 12px; background:transparent; border:0; color:#fff; text-align:left; cursor:pointer; font:inherit; font-size:16px; }
+  .hf-found button:hover, .hf-found button:focus-visible { background:rgba(217,163,95,.16); outline:none; }
+  .hf-found-kind { flex:0 0 auto; font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:#d9a35f; }
+  .hf-found-label { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }
   .hf-map-tools { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 8px; }
   .hf-map-tools #hf-windy-state { white-space:nowrap; }
   .hf-map-tools .is-on, .pcms-actions .is-on { background:rgba(217,163,95,.22); border-color:#d9a35f; color:#f4c77c; }
