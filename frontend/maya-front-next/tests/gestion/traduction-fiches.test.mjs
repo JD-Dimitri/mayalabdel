@@ -65,6 +65,7 @@ test("Dictionnaire métier : variétés, périodes, listes, territoires, majuscu
   assert.equal(C.policyOf(["documents", "label"], "MAYA_CAHIER_DES_CHARGES_LOGO_SITE"), "conserve", "nom de fichier conservé");
   assert.equal(C.policyOf(["documents", "label"], "document-de-synthese-MAYALABDEL"), "conserve");
   assert.equal(C.policyOf(["documents", "label"], "Rapport d'analyse"), "externe");
+  assert.equal(C.policyOf(["documents", "title"], "MAYA_CAHIER_DES_CHARGES_LOGO_SITE"), "conserve", "titre de document = nom de fichier");
   assert.equal(dictionaryLookup("difficile attention", "en"), null);
   assert.equal(dictionaryLookup("Rubus alceifolius", "en"), null);
 });

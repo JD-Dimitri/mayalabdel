@@ -36,7 +36,7 @@ const looksLikeIdentifier = (text) => /^[\p{L}\p{N}._-]+$/u.test(text) && /[_.\-
 /** Politique d'un champ d'après son chemin (clés seules) et, pour les titres, son texte. */
 export function policyOf(path, text = "") {
   const k = path[path.length - 1];
-  if (k === "label" && looksLikeIdentifier(text)) return POLICY.PRESERVE;
+  if ((k === "label" || k === "title") && looksLikeIdentifier(text)) return POLICY.PRESERVE;
   if (k === "commune" || k === "city") return POLICY.PRESERVE;
   if (path.includes("access")) return POLICY.LOCAL;
   if (path.includes("apiary") && APIARY_LOCAL.has(k)) return POLICY.LOCAL;
