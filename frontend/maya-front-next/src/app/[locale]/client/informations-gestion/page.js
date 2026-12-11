@@ -335,14 +335,14 @@ export default function ClientInformationsPage() {
     setStatus("loading");
     try {
       const res = code
-        ? await fetch("/api/client/informations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, choice, apercu: true }) })
-        : await fetch("/api/client/informations?apercu=1", { cache: "no-store" });
+        ? await fetch("/api/client/informations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, choice, apercu: true, lang }) })
+        : await fetch(`/api/client/informations?apercu=1&lang=${lang}`, { cache: "no-store" });
       const d = await res.json().catch(() => ({}));
       if (d.ok && d.ambiguous) { setChoices({ code, list: d.choices || [], preview: true }); setStatus("idle"); return; }
       if (d.ok) { setData(d); setChoices(null); setStatus("ok"); setPreview(true); return; }
       setStatus("refused"); setMessage("notFound");
     } catch { setStatus("refused"); setMessage("error"); }
-  }, []);
+  }, [lang]);
   const place = (f) => {
     setMapView({ kind: "point", lat: f.location.lat, lon: f.location.lon, precision: f.location.precision, name: f.variety });
     document.getElementById("ci-map")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -351,7 +351,7 @@ export default function ClientInformationsPage() {
     if (!value.trim()) return;
     setStatus("loading"); setMessage(""); setLastCode(value);
     try {
-      const res = await fetch("/api/client/informations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: value, choice }) });
+      const res = await fetch("/api/client/informations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: value, choice, lang }) });
       const d = await res.json().catch(() => ({}));
       if (d.ok && d.ambiguous) { setChoices({ code: value, list: d.choices || [] }); setStatus("idle"); return; }
       if (d.reason === "verification_required") { setVerifyCode(value); setVerifyMode(true); setStatus("idle"); return; }
@@ -367,7 +367,7 @@ export default function ClientInformationsPage() {
     } catch {
       setStatus("refused"); setMessage("error");
     }
-  }, []);
+  }, [lang]);
 
   useEffect(() => {
     let id;
@@ -390,7 +390,7 @@ export default function ClientInformationsPage() {
       let kept = "";
       try { kept = sessionStorage.getItem(KEEP) || ""; sessionStorage.removeItem(KEEP); } catch {}
       try { if (sessionStorage.getItem("maya-client-journey")) id = setTimeout(() => setVerifyMode(true), 0); } catch {}
-      fetch("/api/client/informations", { cache: "no-store" }).then((r) => r.json()).then((d) => {
+      fetch(`/api/client/informations?lang=${lang}`, { cache: "no-store" }).then((r) => r.json()).then((d) => {
         if (d?.ok) { setData(d); setStatus("ok"); }
         else if (d?.reason === "expired") { setStatus("refused"); setMessage("expired"); }
         else if (kept) check(kept);
@@ -398,7 +398,7 @@ export default function ClientInformationsPage() {
     }
     window.addEventListener("hashchange", fromHash);
     return () => { window.removeEventListener("hashchange", fromHash); clearTimeout(id); };
-  }, [check, loadPreview]);
+  }, [check, loadPreview, lang]);
 
   const fmtDate = (d) => { try { return new Date(d).toLocaleDateString(LOCALE[lang]); } catch { return d; } };
 
@@ -479,7 +479,7 @@ export default function ClientInformationsPage() {
         <h1 className="ci-title">{t.title}</h1>
         {status !== "ok" && verifyMode && (
           <ClientVerify key={verifyCode} lang={lang} initialCode={verifyCode} onSession={() => {
-            fetch("/api/client/informations", { cache: "no-store" }).then((r) => r.json()).then((d) => { if (d?.ok) { setData(d); setStatus("ok"); setVerifyMode(false); } }).catch(() => {});
+            fetch(`/api/client/informations?lang=${lang}`, { cache: "no-store" }).then((r) => r.json()).then((d) => { if (d?.ok) { setData(d); setStatus("ok"); setVerifyMode(false); } }).catch(() => {});
           }} />
         )}
         {status !== "ok" && !verifyMode && (
