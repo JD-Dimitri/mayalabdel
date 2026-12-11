@@ -2,8 +2,17 @@ import { NextResponse } from "next/server";
 import { signSession, verifyPassword } from "@/lib/admin-auth";
 import { COOKIE_NAME, cookieOptions } from "@/lib/admin-session.mjs";
 import { getMaintenanceState, encodeCookieValue } from "@/lib/maintenance";
+import { hit, clientIp } from "@/lib/rateLimit";
+
+// SEC-00 (V6.5) : 10 tentatives par IP et par quart d'heure (en plus du délai de 800 ms).
+// Pas de limite globale : elle permettrait à un tiers de bloquer la connexion d'Abdel.
+function tooMany(r) {
+  return NextResponse.json({ error: "Trop de tentatives. Réessayez dans quelques minutes." }, { status: 429, headers: { "Retry-After": String(r.retryAfterSec || 60) } });
+}
 
 export async function POST(request) {
+  const limited = hit(`admin-login:${clientIp(request)}`, { limit: 10, windowMs: 15 * 60 * 1000 });
+  if (!limited.allowed) return tooMany(limited);
   let body;
   try {
     body = await request.json();

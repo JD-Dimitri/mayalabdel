@@ -169,14 +169,22 @@ async function handleLocaleRouted(request, pathname) {
   return response;
 }
 
+// SEC-00 (V6.5), étape 1 : diagnostic du protocole transmis par o2switch (Passenger), AVANT
+// d'activer la redirection HTTP → HTTPS (une hypothèse fausse provoquerait une boucle).
+// Valeur exposée : « http », « https » ou « absent » — aucune donnée sensible.
+function protoTag(request) {
+  const v = (request.headers.get("x-forwarded-proto") || "").split(",")[0].trim().toLowerCase();
+  return v === "http" || v === "https" ? v : "absent";
+}
+
 export async function proxy(request) {
   const { pathname } = request.nextUrl;
 
-  if (isExcludedFromLocale(pathname)) {
-    return handleExcludedFromLocale(request, pathname);
-  }
-
-  return handleLocaleRouted(request, pathname);
+  const response = isExcludedFromLocale(pathname)
+    ? await handleExcludedFromLocale(request, pathname)
+    : await handleLocaleRouted(request, pathname);
+  try { response?.headers?.set("x-maya-proto", protoTag(request)); } catch { /* réponse non modifiable */ }
+  return response;
 }
 
 export const config = {

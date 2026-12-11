@@ -1,4 +1,5 @@
 import createNextIntlPlugin from "next-intl/plugin";
+import { SECURITY_HEADERS } from "./src/lib/securityHeaders.mjs";
 
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.js");
 
@@ -11,6 +12,11 @@ const nextConfig = {
   experimental: {
     cpus: 1,
     workerThreads: false,
+  },
+  // SEC-00 (V6.5) : en-têtes de sécurité sur toutes les réponses (voir src/lib/securityHeaders.mjs).
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },
   async redirects() {
     return [

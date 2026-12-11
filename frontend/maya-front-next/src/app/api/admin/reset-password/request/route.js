@@ -1,6 +1,13 @@
 import { NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import { generateResetToken } from "@/lib/admin-auth";
+import { hit, clientIp } from "@/lib/rateLimit";
+
+// SEC-00 (V6.5) : contre l'inondation de la boîte d'Abdel, 3 demandes par IP et par heure,
+// 10 par heure au total.
+function tooMany(r) {
+  return NextResponse.json({ error: "Trop de tentatives. Réessayez dans quelques minutes." }, { status: 429, headers: { "Retry-After": String(r.retryAfterSec || 60) } });
+}
 
 function buildResetEmail(resetUrl) {
   return `<!DOCTYPE html>
@@ -45,7 +52,12 @@ function buildResetEmail(resetUrl) {
 }
 
 export async function POST(request) {
-  const { email } = await request.json();
+  const perIp = hit(`reset-request:${clientIp(request)}`, { limit: 3, windowMs: 60 * 60 * 1000 });
+  if (!perIp.allowed) return tooMany(perIp);
+  const global = hit("reset-request:global", { limit: 10, windowMs: 60 * 60 * 1000 });
+  if (!global.allowed) return tooMany(global);
+  let email;
+  try { ({ email } = await request.json()); } catch { return NextResponse.json({ error: "Requête invalide" }, { status: 400 }); }
 
   // Délai constant pour ne pas révéler si l'email existe
   await new Promise((r) => setTimeout(r, 600));

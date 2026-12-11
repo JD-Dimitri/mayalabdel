@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import { appendFileSync, mkdirSync } from "fs";
 import { join } from "path";
+import { hit, clientIp } from "@/lib/rateLimit";
 
 const LANG_INFO = {
   fr: { flag: "🇫🇷", name: "Français",  dir: "ltr" },
@@ -117,6 +118,11 @@ function generateId() {
 }
 
 export async function POST(request) {
+  // SEC-00 (V6.5) : 5 messages par IP et par heure.
+  const limited = hit(`contact:${clientIp(request)}`, { limit: 5, windowMs: 60 * 60 * 1000 });
+  if (!limited.allowed) {
+    return NextResponse.json({ error: "Trop de messages envoyés. Réessayez plus tard." }, { status: 429, headers: { "Retry-After": String(limited.retryAfterSec || 60) } });
+  }
   let formData;
   try {
     formData = await request.formData();
