@@ -42,3 +42,8 @@ mv .next ~/deployments/V5437/next_retire && tar -xzf $B && touch tmp/restart.txt
 - **Content:** `/admin/espace-client` crash fixed (missing deletion context); harvest-point search restricted to Réunion Island with word-combination variants.
 - **Process:** production matched V5.4.36; LF patch of 5 files verified by SHA-256; backup; dry run then rsync without `--delete`; protected files unchanged; server build 156/156; restart at 18:35:39.
 - **Live checks:** six languages 200; client page 200; admin pages redirect to login; terrain API 401 without login; new build served, old one 404.
+
+## Complément V5.4.38 — 11/12/2026, 18:39 / Addendum V5.4.38
+
+- **FR** — Autorisation « oui pour le nouvel intitulé » puis « OUI POUR TOUTES LES DEMANDES ». Mise en ligne de `608b53a` : onglet 1 « 1. Données GPS-géo-météorologiques du lieu de récolte ». Production vérifiée identique à `1b83b00` ; paquet LF de 2 fichiers (`GestionModule.jsx`, test) vérifié par SHA-256 ; sauvegarde `~/backups/maya-front-next_AVANT_V5438_20261211-183849.tar.gz` (BUILD_ID `GWeRgwyyon5EhMbCQag76`) ; simulation puis rsync sans `--delete` (2 fichiers) ; fichiers protégés inchangés ; build serveur 156/156 ; redémarrage 18:39:25 ; BUILD_ID `U-TQx6UCrgjs_MBTXcLea`. Contrôles en ligne : 6 langues 200, espace client 200, administration → connexion (307), nouveau build 200, ancien 404.
+- **EN** — Tab 1 rename (`608b53a`) deployed at 18:39:25, BUILD_ID `U-TQx6UCrgjs_MBTXcLea`, same procedure (2 files, backup, dry run, rsync without `--delete`, protected files unchanged, server build 156/156, live checks OK). All commits of the working branch are now live.
