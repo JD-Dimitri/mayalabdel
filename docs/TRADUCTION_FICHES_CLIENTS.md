@@ -1,5 +1,11 @@
 # Traduction intégrale des fiches clients — complément V5.4.42 / V6 (11/12/2026)
 
+> **Décision de Dimitri (11/12/2026, en ligne depuis V5.4.44) : traduction humaine, sans logiciel de traduction.**
+> Aucun service (MyMemory, DeepL) n'est appelé, et aucune traduction produite par un logiciel n'est affichée.
+> Les textes sont traduits par le dictionnaire métier ou rédigés à la main, puis enregistrés comme corrections dans « 5. Traductions des fiches ».
+> Les 5 fiches en ligne sont à 100 % dans les 6 langues. Les titres de documents qui sont des noms de fichiers sont conservés tels quels.
+> Les sections ci-dessous qui décrivent les fournisseurs automatiques ne s'appliquent que si cette décision change (`TRANSLATION_PROVIDER` dans `.env.local`).
+
 [English version below](#english-version)
 
 ## 1. Principe
@@ -87,6 +93,12 @@ Le fichier est `data/traductions-contenu.json` :
 ---
 
 ## English version
+
+> **Decision (11 Dec 2026, live since V5.4.44): human translation, no translation software.**
+> No provider (MyMemory, DeepL) is called and no machine output is displayed.
+> Texts come from the business dictionary or are written by hand, then saved as corrections in "5. Traductions des fiches".
+> The 5 live sheets are 100 % translated in all 6 languages. Document titles that are file names are kept as they are.
+> The provider sections below only apply if this decision changes (`TRANSLATION_PROVIDER` in `.env.local`).
 
 **Translating client honey sheets — V5.4.42 / V6 supplement (11 Dec 2026)**
 
