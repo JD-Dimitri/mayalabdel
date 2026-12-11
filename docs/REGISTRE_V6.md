@@ -83,6 +83,30 @@ Architecture détaillée : `CDC_V6_AUDIT_ARCHITECTURE.md`. English note at the e
 | V62-07 | États vides explicites, aucune donnée fictive réintroduite | 🟡 Gestion ✅ ; modules V6 à venir |
 | V62-08 | Même mécanisme pour les futures données commerciales (stocks, clients, réservations…) | ⬜ avec les lots A à F |
 
+## C ter. Complément V6.3 — authentification, codes de sécurité, Clients Collaboration
+
+Détail : `CDC_V6_3_AUTHENTIFICATION_CLIENTS_COLLABORATION.md`.
+
+| Réf. | Exigence | Lot | État |
+|---|---|---|---|
+| V63-01 | Identité unique, 4 catégories (owner, collaborateur, client direct, client de collaborateur), un compte par personne | S2 | ⬜ |
+| V63-02 | Moteur d'authentification commun, interfaces séparées, rôles contrôlés côté serveur | S2 | ⬜ |
+| V63-03 | Codes `XXXX-XXXX-XXXX-XXXX` (`crypto.randomInt`), liés à un challenge, HMAC avec secret dédié, 5 min, 5 tentatives, 60 s, renvois limités, usage unique atomique | S1 | 🟡 bases existantes (code client `XXX-123-E1`) |
+| V63-04 | Code jamais en clair (journaux, URL, API, Git) ; pas d'énumération des comptes | S1 | 🟡 déjà respecté pour le code client |
+| V63-05 | Vrai second facteur pour Admin et collaborateurs (TOTP, puis WebAuthn) ; le code e-mail reste une vérification supplémentaire | S3–S4 | ⬜ ⏸ D12 |
+| V63-06 | Récupération Admin sans contournement (codes de récupération, script SSH) ; jamais de blocage définitif | S3 | ⬜ |
+| V63-07 | Sessions individuelles simultanées, rotation, révocation, « déconnecter partout », CSRF (Origin) | S2 | ⬜ (session admin exclusive aujourd'hui) |
+| V63-08 | Admin > Sécurité et authentification (sessions, événements, blocages, sans aucun code affiché) | S3 | ⬜ |
+| V63-09 | Invitation de client : temporaire, révocable, à usage unique, sans mot de passe envoyé, pas d'activation à l'affichage | S5 | ⬜ |
+| V63-10 | Espace Clients Collaboration (12 rubriques, 6 langues, intégré au site) | S5 | ⬜ ⏸ D11 |
+| V63-11 | Demandes et commandes du client et du collaborateur (origine tracée), une seule commande métier, sans paiement imposé | S6 | ⬜ ⏸ D15 |
+| V63-12 | Rubrique « Commandes des clients des collaborateurs » + vue consolidée par produit | S6 | ⬜ |
+| V63-13 | Synthèse des besoins commerciaux dans Gestion (lecture + lien) | S6 | ⬜ |
+| V63-14 | E-mail « Votre code de sécurité » (6 langues), sans lien de contournement ni version web contenant le code | S1 | ⬜ |
+| V63-15 | SMTP : réception réelle confirmée avant toute vérification obligatoire ; SMS jamais simulé en production | — | ⏸ D17 ; 🔒 SMS |
+| V63-16 | Droit de 6 mois au millésime et codes `MLC` historiques conservés | — | ✅ existant, à garder |
+| V63-T | 25 tests de sécurité et 10 scénarios de parcours, en environnement isolé | S1–S7 | ⬜ |
+
 ## D. Tests V6.1 (section 22)
 
 | Réf. | Test | Type | État |
@@ -105,7 +129,7 @@ Architecture détaillée : `CDC_V6_AUDIT_ARCHITECTURE.md`. English note at the e
 
 ## E. Décisions attendues
 
-D1 architecture et routes · D2 SQLite ou verrou de fichier · D3 collaboration pendant la maintenance · D4 photo JPEG · D5 copie web de la vidéo · D6 ordre de démarrage · D7 installation de la V5.4.39 · D8 place des intérêts dans les besoins · D9 qui confirme une réservation · D10 commande = état de la demande ou entité séparée.
+D1 architecture et routes · D2 SQLite ou verrou de fichier · D3 collaboration pendant la maintenance · D4 photo JPEG · D5 copie web de la vidéo · D6 ordre de démarrage · D7 installation de la V5.4.39 · D8 place des intérêts dans les besoins · D9 qui confirme une réservation · D10 commande = état de la demande ou entité séparée · D11 routes client et collaboration · D12 TOTP puis WebAuthn · D13 alphabet des codes · D14 paramètres des codes · D15 commande directe par le client · D16 durées de conservation · D17 test réel de réception SMTP.
 
 ---
 
