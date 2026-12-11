@@ -113,10 +113,10 @@ Détail : `CDC_V6_5_SECURITE_WEBAUTHN.md`. Décisions validées par Dimitri : D1
 
 | Réf. | Exigence | Lot | État |
 |---|---|---|---|
-| V65-01 | Mise à jour de Next (16.2.7, 1 critique et 25 avis) vers 16.5.1 | SEC-00 | ⬜ **urgent** |
-| V65-02 | HTTP → HTTPS forcé, `www` → domaine principal, HSTS progressif | SEC-00 / SEC-04 | ⬜ **urgent** (HTTP répond 200 sur /admin/login) |
-| V65-03 | En-têtes de sécurité ; CSP d'abord en mode observation (Maps, Windy, vidéos, PDF) | SEC-00 / SEC-04 | ⬜ (aucun en-tête aujourd'hui) |
-| V65-04 | Limitation des requêtes : connexion Admin, réinitialisation, contact | SEC-00 | ⬜ |
+| V65-01 | Mise à jour de Next (16.2.7, 1 critique et 25 avis) vers 16.5.1, + nodemailer 10.6.6 | SEC-00 | ✅ D T (c393625, 0 vulnérabilité, compilateur WASM pour o2switch) ; mise en ligne à autoriser |
+| V65-02 | HTTP → HTTPS forcé (sans redirection de `www`, V6.5.1 §04), HSTS progressif | SEC-00 / SEC-04 | 🟡 HSTS + diagnostic D T ; redirection après relevé en production |
+| V65-03 | En-têtes de sécurité ; CSP d'abord en mode observation (Maps, Windy, vidéos, PDF) | SEC-00 / SEC-04 | ✅ D T (ace5b44) ; CSP appliquée en SEC-04 |
+| V65-04 | Limitation des requêtes : connexion Admin, réinitialisation, contact | SEC-00 | ✅ D T (ace5b44) |
 | V65-05 | Moteur d'authentification commun, sessions multiples, step-up, garde et portées, Origin | SEC-01 | ⬜ ⏸ D2 |
 | V65-06 | Argon2id (re-hachage transparent du compte Admin) | SEC-01 | ⬜ (essai d'installation sur o2switch) |
 | V65-07 | WebAuthn, passkeys, FIDO2 (`@simplewebauthn`), sans aucune donnée biométrique | SEC-03 | ⬜ |
