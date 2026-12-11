@@ -169,17 +169,70 @@ export async function weatherNowAt(lat, lon, fetchImpl = fetch) {
   return summarizeWeather(await getJson(fetchImpl, url, "Météo"));
 }
 
-/** « -21.1234, 55.5678 » ou adresse -> liste de points (5 au plus). */
-export async function searchPlace(q, fetchImpl = fetch) {
+// ── Recherche de point de récolte : circonscrite à l'île de La Réunion (11/12) ─────────
+export const REUNION_BOUNDS = { south: -21.4, north: -20.86, west: 55.2, east: 55.85 };
+export const inReunion = (lat, lon) => Number.isFinite(Number(lat)) && Number.isFinite(Number(lon))
+  && Number(lat) >= REUNION_BOUNDS.south && Number(lat) <= REUNION_BOUNDS.north && Number(lon) >= REUNION_BOUNDS.west && Number(lon) <= REUNION_BOUNDS.east;
+const STOP = new Set(["de", "du", "des", "la", "le", "les", "l", "d", "a", "à", "au", "aux", "et", "en", "sur", "sous", "pres", "près", "vers", "chez"]);
+/**
+ * Variantes d'une recherche : la phrase entière, puis chaque combinaison des mots dans l'ordre,
+ * des plus longues aux plus courtes. « ruche saint pierre » -> ruche saint pierre, ruche saint,
+ * ruche pierre, saint pierre, ruche, saint, pierre. Mots vides (de, la…) ignorés ; 7 variantes au plus.
+ */
+export function searchVariants(q, max = 7) {
+  const full = String(q || "").replace(/\s+/g, " ").trim();
+  if (!full) return [];
+  const words = full.split(/[\s,;]+/).filter((w) => w && !STOP.has(w.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")) ).slice(0, 6);
+  const out = [full];
+  const n = words.length;
+  const subsets = [];
+  for (let mask = 1; mask < 1 << n; mask++) {
+    const idx = words.map((_, i) => i).filter((i) => mask & (1 << i));
+    subsets.push({ pick: idx.map((i) => words[i]), gap: idx[idx.length - 1] - idx[0] + 1 - idx.length, first: idx[0] });
+  }
+  // Plus de mots d'abord ; à longueur égale, mots voisins avant mots éloignés, puis ordre de saisie.
+  subsets.sort((x, y) => y.pick.length - x.pick.length || x.gap - y.gap || x.first - y.first);
+  for (const { pick } of subsets) {
+    const v = pick.join(" ");
+    if (pick.length === 1 && pick[0].length < 3) continue;
+    if (!out.some((o) => o.toLowerCase() === v.toLowerCase())) out.push(v);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** « -21.1234, 55.5678 » ou texte -> points situés à La Réunion uniquement (8 au plus). */
+export async function searchPlace(q, fetchImpl = fetch, { pause = 1100, max = 8 } = {}) {
   const s = String(q || "").trim().slice(0, 200);
   if (!s) { const e = new Error("Saisissez une adresse ou un point GPS."); e.status = 400; throw e; }
   const m = s.match(/^\s*(-?\d{1,2}(?:[.,]\d+)?)\s*[,; ]\s*(-?\d{1,3}(?:[.,]\d+)?)\s*$/);
   if (m) {
     const p = checkPoint(m[1].replace(",", "."), m[2].replace(",", "."));
+    if (!inReunion(p.lat, p.lon)) { const e = new Error("Ce point GPS est en dehors de l'île de La Réunion : la recherche est limitée à l'île."); e.status = 422; throw e; }
     return [{ ...p, label: `Point GPS ${p.lat}, ${p.lon}`, gps: true }];
   }
-  const d = await getJson(fetchImpl, `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=fr&q=${encodeURIComponent(s)}`, "Recherche d'adresse");
-  return (Array.isArray(d) ? d : []).map((x) => ({ lat: r6(x.lat), lon: r6(x.lon), label: String(x.display_name || "").slice(0, 300) })).filter((x) => Number.isFinite(x.lat) && Number.isFinite(x.lon));
+  const b = REUNION_BOUNDS;
+  const results = [];
+  const seen = new Set();
+  const variants = searchVariants(s);
+  for (let i = 0; i < variants.length && results.length < max; i++) {
+    if (i > 0 && pause) await wait(pause); // règle Nominatim : une requête par seconde au plus
+    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=fr&bounded=1&viewbox=${b.west},${b.north},${b.east},${b.south}&q=${encodeURIComponent(variants[i])}`;
+    let d;
+    try { d = await getJson(fetchImpl, url, "Recherche d'adresse"); } catch (e) { if (i === 0) throw e; continue; }
+    for (const x of Array.isArray(d) ? d : []) {
+      const lat = r6(x.lat), lon = r6(x.lon);
+      if (!inReunion(lat, lon)) continue; // double sécurité : rien hors de l'île
+      const label = String(x.display_name || "").slice(0, 300);
+      const key = `${lat.toFixed(4)},${lon.toFixed(4)}`;
+      if (seen.has(key) || seen.has(label)) continue; // même lieu (coordonnées ou libellé identiques)
+      seen.add(key); seen.add(label);
+      results.push({ lat, lon, label, matched: variants[i] });
+      if (results.length >= max) break;
+    }
+  }
+  return results;
 }
 
 /** Analyse complète d'un point : relief 1 km, climat 12 mois, adresse approximative. */

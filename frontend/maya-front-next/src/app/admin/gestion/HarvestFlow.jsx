@@ -17,7 +17,7 @@ import { SECTORS } from "@/lib/gestion/apiary.mjs";
 import { DeleteButton, DeleteAllButton, DeleteSelectionButton, SelectionBar, RowCheck, useSelection } from "./Deletion";
 import { ModeBar, ModeFieldset, useEditMode } from "./EditMode";
 import { FilePicker } from "./Uploads";
-import { parseGpsQuery, searchSites } from "./gpsgmPoint.mjs";
+import { parseGpsQuery, searchSites, inReunion } from "./gpsgmPoint.mjs";
 
 const COMPLEMENT_TYPES = [["rapport-complementaire", "Rapport complémentaire"], ["analyse-pollinique", "Analyse pollinique"], ["certificat", "Certificat"], ["fiche-technique", "Fiche technique"], ["autre", "Autre document"]];
 const DOC_TYPE_LABEL = Object.fromEntries([["analyse-eurofins", "Analyse principale Eurofins"], ...COMPLEMENT_TYPES]);
@@ -181,6 +181,7 @@ export function GpsgmMap({ sites, selectedId, draft, onPick, onSelect }) {
     setFound([]); setSearchMsg("");
     if (!text) { setSearchMsg("Saisissez une commune, un lieu-dit, le nom d'un point GPSGM ou des coordonnées GPS (ex. -21.1386, 55.6297)."); return; }
     const gps = parseGpsQuery(text);
+    if (gps && !inReunion(gps.lat, gps.lon)) { setSearchMsg(`Le point ${gps.lat}, ${gps.lon} est en dehors de l'île de La Réunion : la recherche est limitée à l'île.`); return; }
     if (gps) { goTo({ kind: "gps", lat: gps.lat, lon: gps.lon, label: `le point GPS ${gps.lat}, ${gps.lon}` }); return; }
     const local = searchSites(sites, text);
     let places = [], err = "";
@@ -188,15 +189,15 @@ export function GpsgmMap({ sites, selectedId, draft, onPick, onSelect }) {
     try {
       const res = await fetch("/api/admin/gestion/terrain", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "search", q: text }) });
       const j = await res.json().catch(() => ({}));
-      if (res.ok) places = (Array.isArray(j.results) ? j.results : []).filter((x) => Number.isFinite(x?.lat) && Number.isFinite(x?.lon)).map((x) => ({ kind: "lieu", lat: x.lat, lon: x.lon, label: x.label || `${x.lat}, ${x.lon}` }));
+      if (res.ok) places = (Array.isArray(j.results) ? j.results : []).filter((x) => Number.isFinite(x?.lat) && Number.isFinite(x?.lon)).map((x) => ({ kind: "lieu", lat: x.lat, lon: x.lon, label: x.label || `${x.lat}, ${x.lon}`, matched: x.matched || "" }));
       else err = j.error || "Recherche d'adresse indisponible.";
     } catch { err = "Recherche d'adresse indisponible (connexion)."; }
     finally { setSearching(false); }
     const all = [...local, ...places];
-    if (!all.length) { setSearchMsg(err ? `${err} Aucun point GPSGM enregistré ne correspond à « ${text} ».` : `Aucun résultat pour « ${text} ».`); return; }
+    if (!all.length) { setSearchMsg(err ? `${err} Aucun point GPSGM enregistré ne correspond à « ${text} ».` : `Aucun résultat à La Réunion pour « ${text} », ni pour ses combinaisons de mots.`); return; }
     if (all.length === 1) { goTo(all[0]); return; }
     setFound(all);
-    setSearchMsg(`${all.length} résultats : choisissez la région récoltée.${err ? ` (${err})` : ""}`);
+    setSearchMsg(`${all.length} résultats à La Réunion : choisissez la région récoltée.${err ? ` (${err})` : ""}`);
   };
   const windyOn = windy > 0 && zoom <= WINDY_MAX_Z && capture;
   const windyBlocked = windy > 0 && !windyOn ? (zoom > WINDY_MAX_Z ? `Calque météo indisponible au zoom ${zoom} (maximum ${WINDY_MAX_Z}) : dézoomez pour l'afficher.` : "Calque météo masqué en navigation libre.") : "";
@@ -205,7 +206,7 @@ export function GpsgmMap({ sites, selectedId, draft, onPick, onSelect }) {
       <form className="hf-search" role="search" onSubmit={runSearch}>
         <label className="hf-search-label" htmlFor="hf-search-q">Rechercher un point de récolte</label>
         <div className="hf-search-row">
-          <input id="hf-search-q" type="search" className="pcms-input" value={query} placeholder="Rechercher un point de récolte : commune, lieu-dit, point GPSGM ou « -21.14, 55.63 »"
+          <input id="hf-search-q" type="search" className="pcms-input" value={query} placeholder="Rechercher un point de récolte à La Réunion : ex. ruche Saint-Pierre, lieu-dit, point GPSGM ou « -21.14, 55.63 »"
             autoComplete="off" aria-describedby="hf-search-msg" onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Escape") { setFound([]); setSearchMsg(""); } }} />
           <button type="submit" className="pcms-btn pcms-btn-primary" disabled={searching}>{searching ? "Recherche…" : "Rechercher"}</button>
@@ -217,7 +218,7 @@ export function GpsgmMap({ sites, selectedId, draft, onPick, onSelect }) {
               <li key={`${r.kind}-${r.siteId || i}`}>
                 <button type="button" onClick={() => goTo(r)}>
                   <span className="hf-found-kind">{r.kind === "point" ? "Point GPSGM" : "Lieu"}</span>
-                  <span className="hf-found-label">{r.label}</span>
+                  <span className="hf-found-label">{r.label}{r.matched && r.matched.toLowerCase() !== query.trim().toLowerCase() ? <span className="hf-found-match"> — trouvé avec « {r.matched} »</span> : null}</span>
                 </button>
               </li>
             ))}
@@ -757,6 +758,7 @@ export const harvestFlowCss = `
   .tt-captured dt { margin:0; color:#fff; font-weight:700; }
   .tt-captured dd { margin:0; color:#fff; overflow-wrap:anywhere; }
   @media (max-width:640px) { .tt-captured { grid-template-columns:1fr; } .tt-captured dd { margin-bottom:6px; } }
+  .hf-found-match { opacity:.75; font-style:italic; }
   .hf-search { margin:0 0 10px; }
   .hf-search-label { display:block; margin:0 0 6px; font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:#fff; font-weight:700; }
   .hf-search-row { display:flex; flex-wrap:wrap; gap:8px; }

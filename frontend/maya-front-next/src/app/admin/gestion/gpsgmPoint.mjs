@@ -73,15 +73,36 @@ export function parseGpsQuery(q) {
   return { lat, lon };
 }
 
-/** Points GPSGM enregistrés dont le nom, le rucher, la commune, la ville ou le lieu-dit contient la recherche (accents ignorés). */
+// Île de La Réunion : la recherche de point de récolte est limitée à l'île.
+export const REUNION_BOUNDS = { south: -21.4, north: -20.86, west: 55.2, east: 55.85 };
+export const inReunion = (lat, lon) => Number.isFinite(Number(lat)) && Number.isFinite(Number(lon))
+  && Number(lat) >= REUNION_BOUNDS.south && Number(lat) <= REUNION_BOUNDS.north && Number(lon) >= REUNION_BOUNDS.west && Number(lon) <= REUNION_BOUNDS.east;
+const STOP_WORDS = new Set(["de", "du", "des", "la", "le", "les", "l", "d", "a", "au", "aux", "et", "en", "sur", "sous", "pres", "vers", "chez"]);
+
+/**
+ * Points GPSGM enregistrés correspondant à la recherche (accents ignorés), mot par mot :
+ * « ruche saint pierre » trouve « Rucher de Saint-Pierre », « Ruches de Saint-Leu »…
+ * Un mot correspond s'il commence un mot du point (ruche -> rucher). Les points qui
+ * contiennent le plus de mots passent en premier ; seuls les points de La Réunion sont proposés.
+ */
 export function searchSites(sites, q, max = 8) {
-  const needle = fold(q);
-  if (needle.length < 2) return [];
+  const all = fold(q);
+  if (all.length < 2) return [];
+  const words = all.split(" ").filter((w) => w.length >= 2 && !STOP_WORDS.has(w));
+  if (!words.length) return [];
   return (Array.isArray(sites) ? sites : [])
-    .filter((s) => s && ![s.lat, s.lon].some((v) => v === null || v === undefined || v === "") && Number.isFinite(Number(s.lat)) && Number.isFinite(Number(s.lon)))
-    .filter((s) => fold([s.name, s.apiary?.displayName, s.apiary?.commune, s.apiary?.city, s.apiary?.place, s.address].filter(Boolean).join(" | ")).includes(needle))
+    .filter((s) => s && ![s.lat, s.lon].some((v) => v === null || v === undefined || v === "") && inReunion(s.lat, s.lon))
+    .map((s) => {
+      const hay = fold([s.name, s.apiary?.displayName, s.apiary?.commune, s.apiary?.city, s.apiary?.place, s.address].filter(Boolean).join(" "));
+      const hayWords = hay.split(" ");
+      const hits = words.filter((w) => hayWords.some((h) => h.startsWith(w))).length;
+      return { s, hits, whole: hay.includes(all) };
+    })
+    // Un seul mot : il suffit ; plusieurs mots : au moins deux doivent correspondre (sinon « saint » ramène tous les Saint-…).
+    .filter((x) => x.whole || x.hits >= Math.min(2, words.length))
+    .sort((x, y) => Number(y.whole) - Number(x.whole) || y.hits - x.hits)
     .slice(0, max)
-    .map((s) => ({ kind: "point", siteId: s.id, lat: Number(s.lat), lon: Number(s.lon), label: [s.name, s.apiary?.commune, s.apiary?.place].filter(Boolean).join(" — ") }));
+    .map(({ s, hits }) => ({ kind: "point", siteId: s.id, lat: Number(s.lat), lon: Number(s.lon), hits, label: [s.name, s.apiary?.commune, s.apiary?.place].filter(Boolean).join(" — ") }));
 }
 
 // ── Captage automatique après le clic sur la carte (11/12) ──────────────────

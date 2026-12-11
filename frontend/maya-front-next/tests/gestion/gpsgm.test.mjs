@@ -133,7 +133,7 @@ test("GPSGM-RECHERCHE : points enregistrés trouvés par nom, rucher, commune ou
   assert.deepEqual(ids("SAINT JOSEPH"), ["b"]);
   assert.deepEqual(ids("petite-plaine"), ["a"]);
   assert.deepEqual(ids("rucher el"), ["a"], "accents ignorés");
-  assert.deepEqual(ids("point"), ["z"], "un point à 0, 0 est valide ; un point sans GPS est exclu");
+  assert.deepEqual(ids("point"), [], "11/12 : un point hors de La Réunion (0, 0) et un point sans GPS sont exclus");
   assert.deepEqual(ids("x"), [], "au moins 2 caractères");
   assert.deepEqual(pt.searchSites(undefined, "abc"), []);
   const [first] = pt.searchSites(sites, "vincendo");
@@ -259,4 +259,33 @@ test("ESPACE CLIENT (admin) : la section définit le contexte de suppression qu'
   const sec = gm.slice(gm.indexOf("export function GestionAdminSection"), gm.indexOf("export function GestionAdminSection") + 6000);
   assert.match(sec, /del=\{del\}/, "la section transmet del");
   assert.match(sec, /const del = \{ dataset,/, "del défini dans la section (sinon « del is not defined » sur /admin/espace-client)");
+});
+
+test("GPSGM-RECHERCHE RÉUNION : combinaisons de mots, résultats limités à l'île", async () => {
+  const terrain = await import("../../src/lib/gestion/terrain.mjs");
+  assert.deepEqual(terrain.searchVariants("ruche saint pierre"), ["ruche saint pierre", "ruche saint", "saint pierre", "ruche pierre", "ruche", "saint", "pierre"]);
+  assert.deepEqual(terrain.searchVariants("Rucher de la Plaine"), ["Rucher de la Plaine", "Rucher Plaine", "Rucher", "Plaine"], "mots vides ignorés dans les combinaisons");
+  const calls = [];
+  const fake = async (url) => {
+    const u = new URL(String(url)); calls.push(u);
+    const q = u.searchParams.get("q");
+    if (q === "saint pierre") return { ok: true, json: async () => [{ lat: "-21.3393", lon: "55.4781", display_name: "Saint-Pierre, La Réunion" }, { lat: "46.78", lon: "-56.17", display_name: "Saint-Pierre, Saint-Pierre-et-Miquelon" }] };
+    if (q === "ruche") return { ok: true, json: async () => [{ lat: "-21.3393", lon: "55.4781", display_name: "doublon" }, { lat: "-21.25", lon: "55.55", display_name: "Rucher, Le Tampon" }] };
+    return { ok: true, json: async () => [] };
+  };
+  const r = await terrain.searchPlace("ruche saint pierre", fake, { pause: 0 });
+  assert.deepEqual(r.map((x) => x.label), ["Saint-Pierre, La Réunion", "Rucher, Le Tampon"], "hors île écarté, doublon écarté");
+  assert.equal(r[0].matched, "saint pierre");
+  assert.ok(calls.every((u) => u.searchParams.get("bounded") === "1" && u.searchParams.get("viewbox") === "55.2,-20.86,55.85,-21.4"), "chaque requête est bornée à La Réunion");
+  assert.deepEqual(calls.map((u) => u.searchParams.get("q")), terrain.searchVariants("ruche saint pierre"));
+  await assert.rejects(terrain.searchPlace("48.85, 2.35", fake), /en dehors de l'île de La Réunion/);
+  assert.equal(terrain.inReunion(-21.115, 55.536), true);
+  // Points enregistrés : mot par mot (ruche -> Rucher), le plus de mots en premier, hors île exclus.
+  const sites = [
+    { id: "sp", name: "Rucher de Saint-Pierre", lat: -21.34, lon: 55.48, apiary: { commune: "Saint-Pierre" } },
+    { id: "sl", name: "Ruches de Saint-Leu", lat: -21.17, lon: 55.29, apiary: { commune: "Saint-Leu" } },
+    { id: "pa", name: "Rucher de Paris", lat: 48.85, lon: 2.35 },
+  ];
+  assert.deepEqual(pt.searchSites(sites, "ruche saint pierre").map((x) => x.siteId), ["sp", "sl"]);
+  assert.match(src("HarvestFlow.jsx"), /!inReunion\(gps\.lat, gps\.lon\)/, "coordonnées saisies hors île refusées à l'écran");
 });
