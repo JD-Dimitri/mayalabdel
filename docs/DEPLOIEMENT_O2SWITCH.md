@@ -445,3 +445,74 @@ Sans `ADMIN_EMAIL` ni `SMTP_*`, la réinitialisation de mot de passe affiche « 
 - **Ne jamais fabriquer un zip en archivant la racine du projet.** Le dossier `public/` pèse à lui seul environ 1,2 Go (dont ~700 Mo de vidéos jamais référencées), et la racine contient d'anciennes archives de livraison et les dossiers `_deploy_v15` à `_deploy_v18`. Une archive V23 fabriquée ainsi a atteint **7,98 Go** et n'a jamais pu être téléversée. Un patch cumulatif correct pèse une dizaine de mégaoctets.
 - Contrôler systématiquement la taille d'un zip avant envoi : au-delà de 50 Mo pour un patch, le périmètre a dérapé.
 - Ne jamais supprimer les rapports Eurofins authentiques de `private/eurofins-docs/`.
+
+---
+
+## 13. Déploiement depuis Windows (PowerShell 7 + SSH) — procédure V5.4 (11/12/2026)
+
+Elle reprend la méthode sécurisée du déploiement Termux du 10/12/2026.
+
+**Accès** : alias SSH local `mayalabdel`, défini dans `~/.ssh/config` sur le poste et jamais dans le dépôt.
+- La clé est dédiée et protégée ; son contenu ne doit jamais être affiché.
+- `StrictHostKeyChecking` n'est jamais désactivé.
+- L'adresse IP publique du poste doit être autorisée côté o2switch.
+
+Test de connexion :
+
+```powershell
+ssh -o BatchMode=yes -o ConnectTimeout=10 mayalabdel "whoami; hostname; pwd"
+```
+
+**Node sur le serveur** : il n'est pas dans le PATH. Utiliser le `bin/` de l'environnement Node de l'application (version 22).
+
+**État vérifié le 11/12/2026** (audit en lecture seule) :
+- connexion SSH par clé : OK ;
+- Node v22.24.0 / npm 10.9.9 ;
+- BUILD_ID en ligne : `2C-lo4MzJBYiEzl7i4REK` (V5.4, 10/12 23:25) ;
+- maintenance : `enabled: false` ;
+- sauvegardes `AVANT_TERMUX_V53` et `AVANT_V54` présentes, empreintes SHA-256 conformes ;
+- environ 16 Go de sauvegardes et 1,1 Go de livraisons ;
+- `/admin/gestion` non authentifié : HTTP 307 vers la connexion.
+
+### Étapes de chaque déploiement
+
+1. Vérifier la branche autorisée et `git status` : arbre propre, sauf les fichiers locaux connus.
+2. Lancer les tests fonctionnels et de régression (`test:gestion`, `gpsgm`, `auth`, maintenance, surveillance).
+3. Faire un build local complet : `npm run build -- --webpack`.
+4. Faire les commits et le push incrémentaux sur la branche autorisée.
+5. Sauvegarder le serveur dans `~/backups/`, avec horodatage : `maya-front-next_AVANT_<VERSION>_<AAAAMMJJ-HHMMSS>.tar.gz`. Exclure `node_modules/` et `.next/cache/`.
+6. Calculer la somme SHA-256 de la sauvegarde (fichier `.sha256`) et la contrôler avec `sha256sum -c`.
+7. Créer un ZIP différentiel depuis Git : `git diff --name-only --diff-filter=ACMR <commit en ligne>..HEAD -- frontend/maya-front-next`. Ne jamais archiver la racine (voir § 12).
+8. Vérifier le contenu du ZIP. Il ne doit contenir aucun `.env*`, `data/`, `private/`, `public/uploads/`, `server.js`, `node_modules/` ni sauvegarde. La taille doit être plausible (moins de 50 Mo).
+9. Transférer le ZIP avec `scp` vers `~/deployments/<version>/`, avec son `.sha256` contrôlé à l'arrivée.
+10. Extraire le ZIP dans un dossier temporaire de `~/deployments/`.
+11. Lancer une simulation `rsync -av --dry-run` **sans `--delete`**, puis la relire ligne par ligne.
+12. Vérifier les fichiers protégés : avant et après, `.env.local`, `data/`, `private/`, `public/uploads/`, `server.js`, `node_modules/` et la configuration Passenger doivent être inchangés.
+13. **S'arrêter et attendre l'autorisation explicite du propriétaire.**
+14. Installer le correctif (`rsync` réel, sans `--delete`).
+15. Lancer le build Next.js sur o2switch (webpack, `NODE_OPTIONS=--max-old-space-size=4096`) et noter le nouveau BUILD_ID.
+16. Redémarrer Passenger : `touch tmp/restart.txt`.
+17. Faire les tests HTTP et fonctionnels en ligne, en espaçant les requêtes (limite 429).
+18. Vérifier les six langues (FR, EN, AR, ZH, JA, KO).
+19. Rédiger le bilan et le journal de déploiement (version, commits, BUILD_ID, sauvegarde, contrôles).
+
+**Point d'attention** : le `.htaccess` du dossier racine du domaine contient des directives Passenger en double. Deux lignes rassemblent plusieurs directives sur une seule ligne. Le site fonctionne : ne rien modifier sans accord. Il faudra les examiner lors d'une intervention autorisée sur la configuration.
+
+**Images** : après déploiement, contrôler l'image servie (taille et SHA-256) pour détecter une ancienne copie dans le dossier racine du domaine ou un cache (voir § 49 du registre V5, image Endemic Cinnamon Honey).
+
+---
+
+## 13. Deployment from Windows (PowerShell 7 + SSH) — English summary
+
+- Uses the local SSH alias `mayalabdel` (key-based; host-key checking always on). It was verified read-only on 11/12/2026:
+  - Node v22.24.0;
+  - live BUILD_ID `2C-lo4MzJBYiEzl7i4REK`;
+  - maintenance off;
+  - V5.3 and V5.4 backups present, with matching SHA-256.
+- The 19 steps are:
+  - checks, tests, local build, commit and push;
+  - a timestamped server backup with its SHA-256;
+  - a Git-based differential ZIP, inspected, then sent by scp and extracted to a temporary folder;
+  - an `rsync --dry-run` **without `--delete`** and a check of the protected files;
+  - **then wait for the owner's approval**;
+  - then install, build on the server, restart Passenger, run the online and six-language checks, and write the deployment log.
