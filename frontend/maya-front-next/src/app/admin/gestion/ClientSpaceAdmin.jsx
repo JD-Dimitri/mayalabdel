@@ -23,7 +23,7 @@ const emptyBlock = () => ({ id: "", harvestId: "", title: {}, text: {} });
 async function translateAll(fr) {
   const out = {};
   for (const l of ["en", "ar", "zh", "ja", "ko"]) {
-    const res = await fetch("/api/admin/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: fr, targetLang: l }) });
+    const res = await fetch("/api/admin/gestion/traduire", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: fr, targetLang: l }) });
     const d = await res.json().catch(() => ({}));
     if (!res.ok || !d.translatedText) throw new Error(d.error || `Traduction impossible (${LANG_LABEL[l]}).`);
     out[l] = d.translatedText;

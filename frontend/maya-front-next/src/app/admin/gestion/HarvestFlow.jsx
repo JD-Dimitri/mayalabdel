@@ -360,7 +360,7 @@ function FicheCard({ f, snap, dataset, run, reload, setError, selected, onSelect
         tr[lg] = tr[lg] || {};
         if (!fr) { tr[lg][k] = ""; continue; }
         try {
-          const res = await fetch("/api/admin/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: fr, targetLang: lg }) });
+          const res = await fetch("/api/admin/gestion/traduire", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: fr, targetLang: lg }) });
           const d = await res.json().catch(() => ({}));
           if (res.ok && d.translatedText) tr[lg][k] = d.translatedText; else { tr[lg][k] = ""; failed++; }
         } catch { tr[lg][k] = ""; failed++; }

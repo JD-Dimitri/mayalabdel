@@ -59,6 +59,9 @@ const WEATHER = {
   "Nuageux": { en: "Cloudy", ar: "غائم", zh: "多云", ja: "曇り", ko: "흐림" },
 };
 
+/** Libellés météo (repris par le dictionnaire métier, src/lib/i18n/businessDictionary.mjs). */
+export const WEATHER_LABELS = WEATHER;
+
 /** Traduit un libellé météo français connu ; sinon le renvoie tel quel. */
 export function translateWeather(label, lang) {
   const l = langOf(lang);

@@ -4,6 +4,7 @@ import { verifyPassword } from "@/lib/admin-auth";
 import { planReset } from "@/lib/gestion/reset.mjs";
 import { snapshot, seriesDetail, previewSeries, planDeletion, runAction, PASSWORD_ACTIONS, INTERNAL_ACTIONS, GestionError } from "@/lib/gestion/service.mjs";
 import { listAccessGrants } from "@/cms/services/accessCodeService";
+import { scheduleFichePreparation } from "@/lib/gestion/translationJobs.mjs";
 
 function fail(error) {
   const status = error instanceof GestionError ? error.status : 500;
@@ -55,6 +56,8 @@ export async function POST(request) {
       return NextResponse.json({ error: "Mot de passe administrateur incorrect." }, { status: 403 });
     }
     const result = await runAction(dataset, "maya-admin", action, body.payload || {});
+    // Traductions des fiches préparées dès l'enregistrement (sans attendre la visite d'un client).
+    scheduleFichePreparation(dataset);
     return NextResponse.json({ ok: true, result });
   } catch (error) {
     return fail(error);

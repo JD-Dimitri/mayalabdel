@@ -1757,6 +1757,19 @@ function publicFiches(store, harvestIds, own = null) {
     .filter((f) => f.published && harvestIds.has(f.harvestId) && (!own || own.has(`${f.harvestId}|${f.varietyId}`)))
     .map((f) => ficheView(store, f, Boolean(own)));
 }
+/**
+ * Fiches telles que le client les verrait (publiées ou non), pour la traduction
+ * (écran Admin « Traductions des fiches » et préparation à l'enregistrement).
+ */
+export function fichesForTranslation(dataset, ficheId = null) {
+  const store = readStore(dataset);
+  return (store.fiches || []).filter((f) => !ficheId || f.id === ficheId).map((f) => {
+    const v = find(store.varieties, f.varietyId);
+    const h = find(store.harvests, f.harvestId);
+    const y = h && find(store.years, h.yearId);
+    return { id: f.id, published: Boolean(f.published), label: [v?.name || "?", y?.year, h ? `récolte ${h.number}` : ""].filter(Boolean).join(" — "), view: ficheView(store, f, true) };
+  });
+}
 /** Aperçu administrateur de l'espace client : toutes les fiches envoyées, sans code. */
 export function clientSpacePreview(dataset) {
   const store = readStore(dataset);

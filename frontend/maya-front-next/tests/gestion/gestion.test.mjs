@@ -616,7 +616,8 @@ test("MAY-07/08/09/22 fiche rucher et chiffres de récolte : affichés sans GPS,
   assert.equal(p.production.jarsTotal, 137);
   assert.equal(p.production.varietyJars, 88);
   assert.equal(p.production.packagedKg, 6.85, "137 × 50 g = 6,85 kg");
-  const json = JSON.stringify(r);
+  // Horodatages retirés : « …:55.512Z » contenait « 55.5 » (échec aléatoire selon l'heure).
+  const json = JSON.stringify(r).replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, "");
   for (const secret of ["chemin secret", "-21.1", "55.5", "Point GPS", "impossible", "motorized"]) assert.ok(!json.includes(secret), `jamais exposé : ${secret}`);
 });
 

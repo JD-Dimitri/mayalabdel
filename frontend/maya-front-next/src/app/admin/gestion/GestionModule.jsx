@@ -10,6 +10,7 @@ import Link from "next/link";
 import { serif, pcmsStyleSheet } from "@/cms/components/ProductForm/formStyles";
 import PointCapture, { reliefText, climateText } from "./PointCapture";
 import ClientSpaceAdmin from "./ClientSpaceAdmin";
+import TranslationsAdmin from "./TranslationsAdmin";
 import HarvestFlow, { harvestFlowCss, ficheState, docsOfFiche } from "./HarvestFlow";
 import TerrainTab from "./TerrainTab";
 import { DeleteButton, DeleteAllButton, DeleteSelectionButton, ResetInformationButton, InformationCollections, SelectionBar, RowCheck, useSelection, deletionCss } from "./Deletion";
@@ -38,6 +39,7 @@ const TABS = [
   ["descriptions", "2. Descriptions des récoltes, fiches/codes produits"],
   ["varietes", "3. Description des miels"],
   ["analyses", "4. Documents des analyses Eurofins"],
+  ["traductions", "5. Traductions des fiches"],
 ];
 // Anciens liens « ?onglet=… » : redirigés vers l'onglet ou la page qui reprend la fonction.
 export const LEGACY_TABS = { recoltes: "descriptions", codes: "descriptions", espace: "/admin/espace-client", historique: "/admin/historique", parametres: "/admin/parametres" };
@@ -1325,7 +1327,7 @@ export default function GestionModule() {
         if (!fr) { tr[l][field] = ""; continue; }
         if (!changed && tr[l][field]) continue;
         try {
-          const res = await fetch("/api/admin/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: fr, targetLang: l }) });
+          const res = await fetch("/api/admin/gestion/traduire", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: fr, targetLang: l }) });
           const d = await res.json().catch(() => ({}));
           if (res.ok && d.translatedText) tr[l][field] = d.translatedText; else { tr[l][field] = ""; failed++; }
         } catch { tr[l][field] = ""; failed++; }
@@ -1671,6 +1673,7 @@ export default function GestionModule() {
         </section>
       )}
 
+      {tab === "traductions" && <TranslationsAdmin dataset={dataset} />}
 
       {codesFor && <CodesModal dataset={dataset} seriesId={codesFor} onClose={() => setCodesFor(null)} onChanged={reload} />}
       {viewFor && <CodeListModal dataset={dataset} seriesId={viewFor} documents={snap.documents} onClose={() => setViewFor(null)} onChanged={reload} />}
