@@ -164,11 +164,9 @@ export const translations = {
         "La préservation durable de la biodiversité pollinisatrice.",
       ],
       bloc3: [
-        "Au-delà de la production de miels",
-        "d'exception,",
+        "Au-delà de la production de miels d'exception,",
         "Maya l'abdel® accompagne collectivités,",
-        "institutions et gestionnaires de sites",
-        "naturels",
+        "institutions et gestionnaires de sites naturels",
         "dans le développement de projets apicoles",
         "responsables, alliant excellence, patrimoine",
         "vivant et engagement environnemental.",

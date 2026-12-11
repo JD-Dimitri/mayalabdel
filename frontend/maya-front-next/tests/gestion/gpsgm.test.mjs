@@ -304,3 +304,12 @@ test("MENU : « Espace client » accessible depuis ACCÈS PRIVÉ, 6 langues, sou
   for (const l of ["fr", "en", "ar", "zh", "ja", "ko"]) assert.ok(translations[l].nav.espaceClient && translations[l].nav.correspondancePrivee, l);
   assert.match(readFileSync(join(ROOT, "src", "components", "layout", "Header.jsx"), "utf8"), /index === translatedNav\.length - 1 \? "absolute right-0/);
 });
+
+test("HÉRITAGE : paragraphe « Au-delà… environnemental » en 6 lignes équilibrées (FR)", async () => {
+  const { translations } = await import("../../src/data/translations.js");
+  const b = translations.fr.heritage.bloc3;
+  assert.equal(b.length, 6);
+  assert.equal(b.join(" "), "Au-delà de la production de miels d'exception, Maya l'abdel® accompagne collectivités, institutions et gestionnaires de sites naturels dans le développement de projets apicoles responsables, alliant excellence, patrimoine vivant et engagement environnemental.", "texte inchangé");
+  const n = b.map((l) => l.length);
+  assert.ok(Math.max(...n) - Math.min(...n) <= 12, `longueurs ${n}`);
+});
