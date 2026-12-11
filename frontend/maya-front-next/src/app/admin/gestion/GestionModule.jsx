@@ -1333,7 +1333,7 @@ export default function GestionModule() {
         } catch { tr[l][field] = ""; failed++; }
       }
     }
-    const r = await run(vF.id ? "updateVariety" : "createVariety", { ...vF, translations: tr }, failed ? `Variété enregistrée. ${failed} traduction(s) indisponible(s) pour le moment : le français est affiché à la place ; réenregistrez plus tard pour compléter.` : "Variété enregistrée et traduite automatiquement en 5 langues.");
+    const r = await run(vF.id ? "updateVariety" : "createVariety", { ...vF, translations: tr }, failed ? "Variété enregistrée. Les traductions se saisissent dans « 5. Traductions des fiches » (traduction humaine, sans logiciel)." : "Variété enregistrée ; textes couverts par le dictionnaire métier dans les 5 langues.");
     if (r) setVF({ code: "", name: "", scientificName: "", colorKey: "", description: "", terroir: "", translations: {} });
     setVBusy(false);
   }
@@ -1605,7 +1605,7 @@ export default function GestionModule() {
             <Field label="Description (affichée au client)"><input {...bindV("description")} /></Field>
             <Field label="Couleur (vide = automatique selon le nom)"><select {...bindV("colorKey")} className="pcms-select"><option value="">Automatique</option>{(snap.colorPalette || []).map((c) => { const owner = snap.varieties.find((x) => x.colorKey === c.key && x.id !== vF.id && x.status !== "archived"); return <option key={c.key} value={c.key} disabled={!!owner}>{c.label} ({c.code}){owner ? ` — prise par ${owner.name}` : ""}</option>; })}</select></Field>
           </div>
-          <p className="pcms-hint">Saisissez la fiche en français : à l&apos;enregistrement, elle est traduite automatiquement dans les 5 autres langues de l&apos;espace client et des e-mails (anglais, arabe, chinois, japonais, coréen). Le nom du miel et le nom scientifique ne se traduisent pas.</p>
+          <p className="pcms-hint">Saisissez la fiche en français. Les traductions (anglais, arabe, chinois, japonais, coréen) sont rédigées à la main, sans logiciel de traduction, dans « 5. Traductions des fiches » ; les termes du dictionnaire métier sont traduits d&apos;office. Le nom du miel et le nom scientifique ne se traduisent pas.</p>
           </ModeFieldset>
           <ModeBar mode={vF.id ? "edit" : "create"} busy={vBusy} onSave={saveVariety} saveLabel="Enregistrer"
             onCancel={() => setVF({ code: "", name: "", scientificName: "", colorKey: "", description: "", terroir: "", translations: {} })}

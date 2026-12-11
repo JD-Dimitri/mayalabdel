@@ -367,7 +367,7 @@ function FicheCard({ f, snap, dataset, run, reload, setError, selected, onSelect
       }
     }
     const { scientificName, botanicalOrigin, siteId, ...details } = ed;
-    const r = await run("updateFiche", { id: f.id, siteId, scientificName, botanicalOrigin, details: { ...details, translations: tr } }, failed ? `Fiche enregistrée (${failed} traduction(s) indisponible(s) : le français s'affiche à la place).` : "Fiche enregistrée et traduite.");
+    const r = await run("updateFiche", { id: f.id, siteId, scientificName, botanicalOrigin, details: { ...details, translations: tr } }, failed ? "Fiche enregistrée. Les traductions se saisissent dans « 5. Traductions des fiches » (traduction humaine, sans logiciel)." : "Fiche enregistrée ; textes couverts par le dictionnaire métier.");
     setBusy(false);
     if (r) ficheMode.view();
   };

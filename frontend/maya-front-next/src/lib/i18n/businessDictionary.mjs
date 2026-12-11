@@ -64,6 +64,12 @@ t("variete", "Fleur jaune", "Yellow Flower", "الزهرة الصفراء", "黄
 t("variete", "Fleur verte", "Green Flower", "الزهرة الخضراء", "绿花", "緑の花", "초록 꽃");
 t("variete", "Fleur bleue", "Blue Flower", "الزهرة الزرقاء", "蓝花", "青い花", "파란 꽃");
 t("variete", "Fleur blanche", "White Flower", "الزهرة البيضاء", "白花", "白い花", "흰 꽃");
+t("variete", "Fleur violette", "Violet Flower", "الزهرة البنفسجية", "紫花", "紫の花", "보라색 꽃");
+t("variete", "Fleur rose", "Pink Flower", "الزهرة الوردية", "粉花", "ピンクの花", "분홍 꽃");
+t("variete", "Fleur orange", "Orange Flower", "الزهرة البرتقالية", "橙花", "オレンジの花", "주황 꽃");
+t("variete", "Fleur de volcan", "Volcano Flower", "زهرة البركان", "火山之花", "火山の花", "화산의 꽃");
+t("variete", "Fleur de corail", "Coral Flower", "زهرة المرجان", "珊瑚之花", "珊瑚の花", "산호 꽃");
+t("variete", "Fleur de mer", "Sea Flower", "زهرة البحر", "海之花", "海の花", "바다 꽃");
 t("variete", "Baie rose", "Pink Peppercorn", "الفلفل الوردي", "粉红胡椒", "ピンクペッパー", "핑크페퍼");
 t("variete", "Baies roses", "Pink Peppercorns", "الفلفل الوردي", "粉红胡椒", "ピンクペッパー", "핑크페퍼");
 t("variete", "Letchi", "Lychee", "ليتشي", "荔枝", "ライチ", "리치");

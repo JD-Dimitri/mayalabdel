@@ -5,7 +5,7 @@ import { ficheReport, ficheFields, translationFieldKey, POLICY, TARGET_LANGS } f
 import { prepareFiches } from "@/lib/gestion/translationJobs.mjs";
 import {
   setManual, clearManual, dismissObsolete, resolveText, requestTranslations, within, flushTranslations,
-  activeProvider, quotaUntil,
+  activeProvider, quotaUntil, humanOnly,
 } from "@/lib/i18n/translationEngine.mjs";
 import { DICTIONARY_SIZE } from "@/lib/i18n/businessDictionary.mjs";
 
@@ -57,6 +57,9 @@ export async function POST(request) {
   if (p.fieldId && !ref) return json({ error: "Champ introuvable (le texte a peut-être changé) : rechargez." }, 409);
   if (ref && ref.policy === POLICY.PRESERVE) return json({ error: "Nom géographique officiel : conservé tel quel." }, 400);
   const key = ref ? translationFieldKey(f.id, ref.id) : null;
+  if (["relaunch", "translateMissing", "translateFiche"].includes(action) && humanOnly()) {
+    return json({ error: "Traduction humaine : aucun logiciel de traduction n'est utilisé. Saisissez la traduction puis validez." }, 400);
+  }
   try {
     switch (action) {
       case "save": // correction manuelle (prioritaire)

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdmin, sameOrigin } from "@/lib/gestion/http";
-import { TARGET_LANGS, resolveText, requestTranslations, within } from "@/lib/i18n/translationEngine.mjs";
+import { TARGET_LANGS, resolveText, requestTranslations, within, humanOnly } from "@/lib/i18n/translationEngine.mjs";
 
 // Traduction d'un texte de la Gestion (variété, fiche, espace client) demandée par l'admin
 // (11/12/2026). Même contrat que /api/admin/translate ({ text, targetLang } → { translatedText }),
@@ -16,6 +16,9 @@ export async function POST(request) {
   if (!text || (lang !== "fr" && !TARGET_LANGS.includes(lang))) return NextResponse.json({ error: "Données invalides." }, { status: 400 });
   if (lang === "fr") return NextResponse.json({ translatedText: text });
   let r = resolveText(text, lang);
+  if (!r.translated && humanOnly()) {
+    return NextResponse.json({ error: "Traduction humaine : à saisir dans Gestion → 5. Traductions des fiches.", human: true }, { status: 409 });
+  }
   if (!r.translated) {
     await within(requestTranslations([text], [lang]), 15000);
     r = resolveText(text, lang);

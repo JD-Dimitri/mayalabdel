@@ -30,9 +30,13 @@ export const TEXT_KEYS = new Set([
 const SKIP = new Set(["translations", "images", "results", "references", "location", "scientificName"]);
 const APIARY_LOCAL = new Set(["name", "description", "place", "area", "geoDescription", "territory"]);
 
-/** Politique d'un champ d'après son chemin (clés seules). */
-export function policyOf(path) {
+/** Identifiant ou nom de fichier (« MAYA_CAHIER_DES_CHARGES_V2 », « rapport-2026.pdf ») : rien à traduire. */
+const looksLikeIdentifier = (text) => /^[\p{L}\p{N}._-]+$/u.test(text) && /[_.\-]/.test(text) && !/\s/.test(text);
+
+/** Politique d'un champ d'après son chemin (clés seules) et, pour les titres, son texte. */
+export function policyOf(path, text = "") {
   const k = path[path.length - 1];
+  if (k === "label" && looksLikeIdentifier(text)) return POLICY.PRESERVE;
   if (k === "commune" || k === "city") return POLICY.PRESERVE;
   if (path.includes("access")) return POLICY.LOCAL;
   if (path.includes("apiary") && APIARY_LOCAL.has(k)) return POLICY.LOCAL;
@@ -64,7 +68,7 @@ function collect(node, path, idPath, refs) {
   for (const [k, v] of Object.entries(node)) {
     if (SKIP.has(k)) continue;
     if (typeof v === "string") {
-      if (TEXT_KEYS.has(k) && v.trim() && hasLetter(v)) refs.push({ obj: node, key: k, text: v, path: [...path, k], id: [...idPath, k].join("."), policy: policyOf([...path, k]) });
+      if (TEXT_KEYS.has(k) && v.trim() && hasLetter(v)) refs.push({ obj: node, key: k, text: v, path: [...path, k], id: [...idPath, k].join("."), policy: policyOf([...path, k], v) });
     } else if (v && typeof v === "object" && !isLangObject(v)) collect(v, [...path, k], [...idPath, k], refs);
   }
 }

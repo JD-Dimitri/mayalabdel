@@ -11,9 +11,11 @@
 // déploiement). Plusieurs processus Passenger : relecture si le fichier a changé et fusion
 // à l'écriture (l'entrée la plus récente gagne ; les suppressions sont des « pierres tombales »).
 //
-// Fournisseurs : registre extensible. Par défaut DeepL si DEEPL_API_KEY est défini, sinon
-// MyMemory ; TRANSLATION_PROVIDER=none coupe tout appel externe. Aucun fournisseur payant
-// n'est activé par le code : c'est la présence d'une clé dans .env.local qui décide.
+// Décision de Dimitri (11/12/2026) : traduction HUMAINE, sans logiciel de traduction.
+// Par défaut, aucun fournisseur n'est appelé et les anciennes traductions automatiques ne
+// sont plus affichées : seuls le dictionnaire métier et les traductions saisies comptent.
+// Le registre de fournisseurs reste disponible (TRANSLATION_PROVIDER=deepl|mymemory dans
+// .env.local) uniquement si cette décision change un jour.
 
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, renameSync, mkdirSync, statSync } from "node:fs";
@@ -135,11 +137,10 @@ registerProvider("mymemory", {
 });
 export function activeProvider() {
   const forced = String(process.env.TRANSLATION_PROVIDER || "").trim().toLowerCase();
-  if (forced === "none") return null;
-  if (forced && PROVIDERS.get(forced)?.available()) return forced;
-  for (const name of ["deepl", "mymemory"]) if (PROVIDERS.get(name)?.available()) return name;
-  return null;
+  return forced && forced !== "none" && PROVIDERS.get(forced)?.available() ? forced : null;
 }
+/** Mode traduction humaine (aucun logiciel de traduction) : le mode par défaut. */
+export const humanOnly = () => !activeProvider();
 
 // ── Traduction d'un texte par le fournisseur ────────────────────────────────
 const decode = (s) => String(s).replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
@@ -250,6 +251,8 @@ export function resolveText(text, lang, { legacy = "", allowAuto = true } = {}) 
   if (m) return { value: m.t, status: m.status === "validee" ? STATUS.VALIDATED : STATUS.CORRECTED, translated: true, at: m.at };
   const d = dictionaryLookup(text, lang);
   if (d) return { value: d, status: STATUS.DICTIONARY, translated: true };
+  // Traduction humaine : aucune traduction produite par un logiciel n'est affichée.
+  if (humanOnly()) return { value: text, status: STATUS.ABSENT, translated: false };
   const e = store().entries[k2(text, lang)];
   if (allowAuto && e && typeof e.t === "string") return { value: e.t, status: STATUS.AUTO, translated: true, provider: e.p, at: e.at };
   if (typeof legacy === "string" && legacy.trim()) return { value: legacy, status: STATUS.LEGACY, translated: true };

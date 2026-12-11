@@ -10,7 +10,7 @@ const LANGS = [["en", "EN — Anglais"], ["ar", "AR — Arabe"], ["zh", "ZH — 
 const SHORT = { fr: "FR", en: "EN", ar: "AR", zh: "ZH", ja: "JA", ko: "KO" };
 const STATUS = {
   absente: ["Absente", "#e88"], automatique: ["Automatique", "#f4c77c"], "automatique-ancienne": ["Automatique (ancienne)", "#f4c77c"],
-  corrigee: ["Corrigée", "#9cc9f5"], validee: ["Validée", "#8fd19e"], dictionnaire: ["Dictionnaire", "#8fd19e"],
+  corrigee: ["Traduite (à valider)", "#9cc9f5"], validee: ["Validée", "#8fd19e"], dictionnaire: ["Dictionnaire", "#8fd19e"],
   obsolete: ["Obsolète", "#e8a35f"], echec: ["Échec", "#e88"], conserve: ["Conservé", "rgba(245,240,232,.6)"],
 };
 const POLICY = {
@@ -85,10 +85,10 @@ export default function TranslationsAdmin({ dataset }) {
         <p className="pcms-panel-title">5. Traductions — {open.fiche.label}{open.fiche.published ? " (publiée)" : " (non publiée)"}</p>
         <div className="pcms-actions">
           <button type="button" className="pcms-btn" onClick={() => { setOpen(null); loadList(); }}>← Retour à la liste</button>
-          <button type="button" className="pcms-btn" disabled={Boolean(busy)} onClick={() => act("translateMissing", {}, "Champs manquants traduits (dans la mesure du service).")}>{busy === "translateMissing:" ? "Traduction…" : "Traduire les champs manquants (5 langues)"}</button>
-          <button type="button" className="pcms-btn" disabled={Boolean(busy)} onClick={() => { if (window.confirm("Retraduire automatiquement toute la fiche ? Les corrections et validations manuelles sont conservées.")) act("translateFiche", {}, "Fiche retraduite ; corrections manuelles conservées."); }}>{busy === "translateFiche:" ? "Traduction…" : "Retraduire toute la fiche"}</button>
+          {open.provider && <button type="button" className="pcms-btn" disabled={Boolean(busy)} onClick={() => act("translateMissing", {}, "Champs manquants traduits (dans la mesure du service).")}>{busy === "translateMissing:" ? "Traduction…" : "Traduire les champs manquants (5 langues)"}</button>}
+          {open.provider && <button type="button" className="pcms-btn" disabled={Boolean(busy)} onClick={() => { if (window.confirm("Retraduire automatiquement toute la fiche ? Les corrections et validations manuelles sont conservées.")) act("translateFiche", {}, "Fiche retraduite ; corrections manuelles conservées."); }}>{busy === "translateFiche:" ? "Traduction…" : "Retraduire toute la fiche"}</button>}
         </div>
-        <p className="pcms-hint">Service automatique : {open.provider || "aucun (désactivé)"} · dictionnaire métier : {open.dictionary} termes{open.quotaActive ? ` · quota du service atteint jusqu'au ${new Date(open.quotaUntil).toLocaleString("fr-FR")}` : ""}.</p>
+        <p className="pcms-hint">{open.provider ? `Service automatique : ${open.provider}` : "Traduction humaine : aucun logiciel de traduction n'est utilisé"} · dictionnaire métier : {open.dictionary} termes{open.quotaActive ? ` · quota du service atteint jusqu'au ${new Date(open.quotaUntil).toLocaleString("fr-FR")}` : ""}.</p>
         <div className="tr-langs" role="tablist">
           {LANGS.map(([l, label]) => <button key={l} type="button" role="tab" aria-selected={lang === l} className={`pcms-btn gm-mini${lang === l ? " is-on" : ""}`} onClick={() => setLang(l)}>{label} {pctBadge(r.completeness[l])}</button>)}
         </div>
@@ -133,7 +133,7 @@ export default function TranslationsAdmin({ dataset }) {
                   <div className="tr-row">
                     <button type="button" className="pcms-btn gm-mini" disabled={Boolean(busy) || !draft.trim()} onClick={() => act("save", { fieldId: f.id, lang, text: draft }, "Correction enregistrée (prioritaire).")}>{b("save") ? "…" : "Enregistrer la correction"}</button>
                     <button type="button" className="pcms-btn gm-mini pcms-btn-primary" disabled={Boolean(busy) || !draft.trim()} onClick={() => act("validate", { fieldId: f.id, lang, text: draft }, "Traduction validée.")}>{b("validate") ? "…" : "Valider"}</button>
-                    {f.policy === "externe" && <button type="button" className="pcms-btn gm-mini" disabled={Boolean(busy)} onClick={() => act("relaunch", { fieldId: f.id, lang }, manual ? "Nouvelle proposition automatique obtenue ; votre correction est conservée." : "Traduction relancée.")}>{b("relaunch") ? "…" : "Relancer"}</button>}
+                    {f.policy === "externe" && open.provider && <button type="button" className="pcms-btn gm-mini" disabled={Boolean(busy)} onClick={() => act("relaunch", { fieldId: f.id, lang }, manual ? "Nouvelle proposition automatique obtenue ; votre correction est conservée." : "Traduction relancée.")}>{b("relaunch") ? "…" : "Relancer"}</button>}
                     <button type="button" className="pcms-btn gm-mini" disabled={Boolean(busy)} title="Nom propre ou marque : le français est conservé dans cette langue" onClick={() => act("keepSource", { fieldId: f.id, lang }, "Texte français conservé et validé pour cette langue.")}>Garder tel quel</button>
                     {manual && <button type="button" className="pcms-btn gm-mini" disabled={Boolean(busy)} onClick={() => { if (window.confirm("Retirer la correction manuelle de ce champ ?")) act("resetManual", { fieldId: f.id, lang }, "Correction retirée."); }}>Retirer la correction</button>}
                   </div>
@@ -150,8 +150,8 @@ export default function TranslationsAdmin({ dataset }) {
     <section className="pcms-panel">
       <style>{css}</style>
       <p className="pcms-panel-title">5. Traductions des fiches (FR → EN, AR, ZH, JA, KO)</p>
-      <p className="pcms-hint">Les fiches se saisissent en français. Les traductions sont préparées à chaque enregistrement ; ici, vous les vérifiez, corrigez et validez. Une correction validée est toujours prioritaire et n&apos;est jamais écrasée.</p>
-      {list && <p className="pcms-hint">Service automatique : {list.provider || "aucun (désactivé)"} · dictionnaire métier : {list.dictionary} termes{list.quotaActive ? ` · quota atteint jusqu'au ${new Date(list.quotaUntil).toLocaleString("fr-FR")}` : ""}.</p>}
+      <p className="pcms-hint">Les fiches se saisissent en français. Les traductions sont rédigées à la main (sans logiciel de traduction) ; ici, vous les relisez, corrigez et validez. Une correction validée est toujours prioritaire et n&apos;est jamais écrasée.</p>
+      {list && <p className="pcms-hint">{list.provider ? `Service automatique : ${list.provider}` : "Traduction humaine : aucun logiciel de traduction n'est utilisé"} · dictionnaire métier : {list.dictionary} termes{list.quotaActive ? ` · quota atteint jusqu'au ${new Date(list.quotaUntil).toLocaleString("fr-FR")}` : ""}.</p>}
       {error && <p className="pcms-error">{error}</p>}
       {!list ? <p className="pcms-hint">Chargement…</p> : list.fiches.length === 0 ? <p className="pcms-hint">Aucune fiche.</p> : (
         <div style={{ overflowX: "auto" }}>

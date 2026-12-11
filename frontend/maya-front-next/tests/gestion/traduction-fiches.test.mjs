@@ -10,7 +10,9 @@ import { join } from "node:path";
 const fresh = () => { const d = mkdtempSync(join(tmpdir(), "maya-trad-")); process.env.GESTION_DATA_DIR = d; return d; };
 fresh();
 delete process.env.DEEPL_API_KEY;
-delete process.env.TRANSLATION_PROVIDER;
+// Les tests de la logique automatique demandent explicitement un fournisseur (simulé) ;
+// le mode par défaut (traduction humaine) a son propre test plus bas.
+process.env.TRANSLATION_PROVIDER = "mymemory";
 const E = await import("../../src/lib/i18n/translationEngine.mjs");
 const C = await import("../../src/lib/gestion/contentTranslate.mjs");
 const { dictionaryLookup } = await import("../../src/lib/i18n/businessDictionary.mjs");
@@ -58,6 +60,11 @@ test("Dictionnaire métier : variétés, périodes, listes, territoires, majuscu
   assert.equal(dictionaryLookup("escarpé", "en"), "Steep");
   assert.equal(dictionaryLookup("Ciel dégagé", "ko"), "맑음", "libellés météo repris");
   assert.equal(dictionaryLookup("Forêt humide", "ar"), "غابة رطبة", "milieux repris");
+  assert.equal(dictionaryLookup("FLEUR DE VOLCAN", "en"), "VOLCANO FLOWER");
+  assert.equal(dictionaryLookup("FLEUR VIOLETTE", "zh"), "紫花");
+  assert.equal(C.policyOf(["documents", "label"], "MAYA_CAHIER_DES_CHARGES_LOGO_SITE"), "conserve", "nom de fichier conservé");
+  assert.equal(C.policyOf(["documents", "label"], "document-de-synthese-MAYALABDEL"), "conserve");
+  assert.equal(C.policyOf(["documents", "label"], "Rapport d'analyse"), "externe");
   assert.equal(dictionaryLookup("difficile attention", "en"), null);
   assert.equal(dictionaryLookup("Rubus alceifolius", "en"), null);
 });
@@ -215,7 +222,27 @@ test("Fournisseurs : registre extensible, désactivation complète possible", as
   E.registerProvider("essai", { available: () => true, translate: async (line) => `[${line}]` });
   const out = await C.translateClientPayload(payload(), "en", { budgetMs: 1500 });
   assert.equal(out.fiches[0].description, "[Une belle fleur]");
+  process.env.TRANSLATION_PROVIDER = "mymemory";
+});
+
+test("Décision du 11/12 — traduction humaine par défaut : aucun logiciel appelé ni affiché", async () => {
+  reset();
   delete process.env.TRANSLATION_PROVIDER;
+  try {
+    assert.equal(E.activeProvider(), null);
+    assert.equal(E.humanOnly(), true);
+    const calls = [];
+    // Une ancienne traduction automatique en cache ne doit plus être affichée.
+    E.flushTranslations();
+    const out = await C.translateClientPayload(payload(), "en", { fetchImpl: fakeFetch(calls), budgetMs: 500 });
+    assert.equal(calls.length, 0, "aucun appel");
+    assert.equal(out.fiches[0].description, "Une belle fleur", "ancienne traduction automatique de l'entité ignorée");
+    assert.equal(out.fiches[0].variety, "RED FLOWER", "dictionnaire");
+    E.setManual("Une belle fleur", "en", "A beautiful flower", "corrigee");
+    const out2 = await C.translateClientPayload(payload(), "en", { fetchImpl: fakeFetch(calls), budgetMs: 500 });
+    assert.equal(out2.fiches[0].description, "A beautiful flower", "traduction saisie affichée");
+    assert.equal(calls.length, 0);
+  } finally { process.env.TRANSLATION_PROVIDER = "mymemory"; }
 });
 
 test("Langue demandée : paramètre, sinon page d'origine, sinon français ; valeur inconnue refusée", () => {
