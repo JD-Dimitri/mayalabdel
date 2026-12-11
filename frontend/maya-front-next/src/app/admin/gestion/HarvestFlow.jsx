@@ -250,6 +250,8 @@ export function GpsgmMap({ sites, selectedId, draft, onPick, onSelect }) {
 }
 
 // ── Fiche d'un point GPSGM : point exact (interne), point publié, relief, fiche rucher ──
+// Champs de la fiche rucher déjà saisis dans le bloc GPS du point : masqués dans la fiche (pas de doublon).
+export const APIARY_IN_POINT = ["displayName", "commune", "sector", "place"];
 export function GpsgmPointForm({ value, onChange, ApiarySheet, Field }) {
   const v = value;
   const g = v.geo || {};
@@ -271,7 +273,7 @@ export function GpsgmPointForm({ value, onChange, ApiarySheet, Field }) {
       </div>
       <Field label="Informations sur le point (internes)"><textarea className="pcms-input" rows={2} value={v.note || ""} onChange={(e) => onChange({ ...v, note: e.target.value })} /></Field>
       <p className="pcms-hint">Modifier la latitude ou la longitude déplace le repère sur la carte ; le point exact reste interne.</p>
-      <p className="pcms-section-title">Données géologiques — relief (saisi à la main)</p>
+      <p className="pcms-section-title">Données géologiques — relief (remplies par le captage, modifiables)</p>
       <div className="pcms-form-grid">
         <Field label="Type de terrain"><select className="pcms-select" value={g.terrainKind || ""} onChange={(e) => setG("terrainKind", e.target.value)}><option value="">—</option>{Object.entries(TERRAIN_KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
         <Field label="Pente (%)"><input className="pcms-input" inputMode="decimal" value={blank(g.slopePct)} onChange={(e) => setG("slopePct", e.target.value)} /></Field>
@@ -281,7 +283,7 @@ export function GpsgmPointForm({ value, onChange, ApiarySheet, Field }) {
       <Field label="Description du relief"><textarea className="pcms-input" rows={2} value={g.reliefNotes || ""} onChange={(e) => setG("reliefNotes", e.target.value)} /></Field>
       <label className="pcms-checkbox-label" style={{ margin: "10px 0" }}><input type="checkbox" checked={Boolean(g.unesco)} onChange={(e) => setG("unesco", e.target.checked)} />Lieu situé dans le bien inscrit au patrimoine mondial de l&apos;UNESCO (à confirmer par le propriétaire)</label>
       <p className="pcms-section-title">Relief, forêt et environnement, chemins et accès (fiche rucher complète)</p>
-      <ApiarySheet value={v.apiary} onChange={(apiary) => onChange({ ...v, apiary })} />
+      <ApiarySheet value={v.apiary} onChange={(apiary) => onChange({ ...v, apiary })} omit={APIARY_IN_POINT} />
       <p className="pcms-section-title">Point montré au client (bouton « Lieu de récolte »)</p>
       <div className="pcms-form-grid">
         <Field label="Publication du point"><select className="pcms-select" value={g.publish || "approx"} onChange={(e) => onChange({ ...v, geo: { ...g, publish: e.target.value, publishExactConfirmed: false } })}>
@@ -749,6 +751,12 @@ export default function HarvestFlow({ snap, dataset, run, reload, setError, setN
 }
 
 export const harvestFlowCss = `
+  .tt-capture { margin:0 0 12px; }
+  .tt-capture[data-state=loading] { border-color:#d9a35f; }
+  .tt-captured { display:grid; grid-template-columns:minmax(150px,230px) 1fr; gap:6px 14px; margin:8px 0 0; padding:10px 12px; background:#000; color:#fff; border:1px solid rgba(217,163,95,.35); }
+  .tt-captured dt { margin:0; color:#fff; font-weight:700; }
+  .tt-captured dd { margin:0; color:#fff; overflow-wrap:anywhere; }
+  @media (max-width:640px) { .tt-captured { grid-template-columns:1fr; } .tt-captured dd { margin-bottom:6px; } }
   .hf-search { margin:0 0 10px; }
   .hf-search-label { display:block; margin:0 0 6px; font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:#fff; font-weight:700; }
   .hf-search-row { display:flex; flex-wrap:wrap; gap:8px; }

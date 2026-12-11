@@ -167,3 +167,89 @@ test("SINCE 2007 : écrit comme le texte du site (sans majuscules forcées) sur 
   assert.match(rule, /font-style:\s*italic/);
   assert.match(rule, /font-size:\s*clamp\(14px, 3\.2vw, 18px\)/, "même taille que la signature");
 });
+
+test("GPSGM-CAPTAGE : le clic remplit altitude, relief, commune, climat et météo sans écraser la saisie", () => {
+  const a = { lat: -21.1386, lon: 55.6297, address: "Chemin X, La Plaine-des-Palmistes", addressParts: { commune: "La Plaine-des-Palmistes", city: "La Plaine-des-Palmistes", place: "Petite Plaine" },
+    relief: { altitudeM: 1052, minM: 980, maxM: 1130, dropM: 150, slopePct: 12.4, exposure: "E", kind: "vallonne", radiusM: 1000 }, climate: { annualMeanC: 16.2 },
+    weather: { time: "2026-12-11T16:45", conditions: "Couvert", temperatureC: 17.3, humidityPct: 88, rainMm: 0, cloudPct: 100, windKmh: 9.4, windDir: "E", gustKmh: 21, source: "Open-Meteo" }, analysedAt: "2026-12-11T12:45:00Z" };
+  const vide = pt.emptyPoint({ lat: -21.1386, lon: 55.6297 });
+  const { point: p, filled } = pt.applyCapture(vide, a);
+  assert.equal(p.altitudeM, "1052");
+  assert.deepEqual([p.geo.terrainKind, p.geo.slopePct, p.geo.exposure], ["vallonne", "12.4", "E"]);
+  assert.equal(p.geo.reliefNotes, "Terrain vallonné, versant est, pente 12.4 %, 1052 m d'altitude.");
+  assert.equal(p.apiary.sector, "est", "secteur d'après la commune");
+  assert.ok(Number(p.geo.seaDistanceKm) > 10 && Number(p.geo.seaDistanceKm) < 20, `distance à la mer ${p.geo.seaDistanceKm}`);
+  assert.equal(pt.seaDistanceKm(48.85, 2.35), null, "hors de La Réunion : pas de distance inventée");
+  assert.equal(pt.sectorOfCommune("L'Étang-Salé"), "sud");
+  assert.deepEqual([p.name, p.apiary.commune, p.apiary.place, p.address], ["Petite Plaine", "La Plaine-des-Palmistes", "Petite Plaine", "Chemin X, La Plaine-des-Palmistes"]);
+  assert.equal(p.terrain.weather.temperatureC, 17.3);
+  assert.ok(filled.includes("météo du moment") && filled.includes("altitude"));
+  assert.equal(p.geo.publish, "approx", "la publication reste au point approché");
+  // Saisie faite pendant le captage : jamais écrasée.
+  const saisi = { ...vide, name: "Mon rucher", altitudeM: "0", apiary: { commune: "Saisie manuelle" }, geo: { publish: "approx", reliefNotes: "Mes notes" } };
+  const r2 = pt.applyCapture(saisi, a).point;
+  assert.deepEqual([r2.name, r2.altitudeM, r2.apiary.commune, r2.geo.reliefNotes], ["Mon rucher", "0", "Saisie manuelle", "Mes notes"], "0 est une valeur saisie");
+  assert.equal(r2.apiary.place, "Petite Plaine", "les champs vides sont tout de même remplis");
+  // Captage d'un ancien clic : ignoré.
+  assert.equal(pt.samePlace({ lat: "-21.2", lon: "55.6" }, a), false);
+  assert.equal(pt.samePlace({ lat: "-21,1386", lon: "55.6297" }, a), true);
+  assert.deepEqual(pt.applyCapture(null, a).filled, []);
+  // Observation préremplie depuis la météo du captage.
+  const o = pt.observationFromWeather("s1", a.weather);
+  assert.deepEqual([o.date, o.time, o.period, o.intensity, o.windDir, o.season, o.temperatureC], ["2026-12-11", "16:45", "Après-midi", "Faible", "E", "Saison des pluies (été austral)", "17.3"]);
+  assert.equal(pt.observationFromWeather("s1", null), null);
+});
+
+test("GPSGM-CAPTAGE : météo Open-Meteo, adresse décomposée, pannes partielles tolérées (serveur)", async () => {
+  const terrain = await import("../../src/lib/gestion/terrain.mjs");
+  const w = terrain.summarizeWeather({ current: { time: "2026-12-11T16:45", temperature_2m: 17.34, relative_humidity_2m: 88, precipitation: 0, cloud_cover: 100, weather_code: 3, wind_speed_10m: 9.4, wind_direction_10m: 95, wind_gusts_10m: 21 } });
+  assert.deepEqual([w.conditions, w.temperatureC, w.windDir, w.rainMm], ["Couvert", 17.3, "E", 0]);
+  assert.equal(terrain.summarizeWeather({}), null);
+  assert.equal(terrain.windDir8(350), "N");
+  assert.deepEqual(terrain.addressParts({ municipality: "Saint-Joseph", hamlet: "Vincendo" }), { commune: "Saint-Joseph", city: "Saint-Joseph", place: "Vincendo" });
+  assert.deepEqual(terrain.addressParts(null), { commune: "", city: "", place: "" });
+  // Relief indisponible : la météo et l'adresse arrivent quand même.
+  const fake = async (url) => {
+    const u = String(url);
+    if (u.includes("/v1/elevation")) return { ok: false, status: 503, json: async () => ({}) };
+    if (u.includes("nominatim")) return { ok: true, json: async () => ({ display_name: "Vincendo, Saint-Joseph", address: { municipality: "Saint-Joseph", hamlet: "Vincendo" } }) };
+    if (u.includes("archive-api")) return { ok: false, status: 503, json: async () => ({}) };
+    return { ok: true, json: async () => ({ current: { time: "2026-12-11T16:45", temperature_2m: 24, weather_code: 1, wind_speed_10m: 15, wind_direction_10m: 135 } }) };
+  };
+  const a = await terrain.analysePoint(-21.36, 55.68, fake);
+  assert.equal(a.relief, null);
+  assert.equal(a.weather.temperatureC, 24);
+  assert.equal(a.addressParts.commune, "Saint-Joseph");
+  // Tout indisponible : erreur claire (le formulaire reste utilisable côté écran).
+  const down = async () => ({ ok: false, status: 503, json: async () => ({}) });
+  await assert.rejects(terrain.analysePoint(-21.36, 55.68, down), /Captage impossible/);
+});
+
+test("GPSGM-CAPTAGE : la météo du captage est enregistrée avec le point et jamais transmise au client", async () => {
+  const site = await r("saveHarvestSite", { name: "Captage test", lat: "-21.2", lon: "55.5", terrain: { relief: { altitudeM: 600, kind: "pentu" }, climate: null,
+    weather: { time: "2026-12-11T16:45", temperatureC: 20.5, windDir: "XX", conditions: "Ensoleillé", source: "Open-Meteo", code: 1 }, address: "Adresse interne" } });
+  const saved = store.readStore(D).harvestSites.find((x) => x.id === site.id);
+  assert.equal(saved.terrain.weather.temperatureC, 20.5);
+  assert.equal(saved.terrain.weather.windDir, "", "direction inconnue rejetée");
+  const svcSrc = readFileSync(join(ROOT, "src", "lib", "gestion", "service.mjs"), "utf8");
+  const pub = svcSrc.slice(svcSrc.indexOf("function publicTerrain"), svcSrc.indexOf("function harvestProduction"));
+  assert.doesNotMatch(pub, /weather|address/, "publicTerrain ne copie ni météo du captage ni adresse");
+  await r("deleteHarvestSite", { id: site.id });
+});
+
+test("GPSGM-CAPTAGE : le clic déclenche le captage sans bloquer le formulaire (écran)", () => {
+  const tt = src("TerrainTab.jsx");
+  const pick = tt.slice(tt.indexOf("const pickOnMap"), tt.indexOf("const openSite"));
+  assert.match(pick, /capturePoint\(pt\.lat, pt\.lon\)/);
+  assert.ok(pick.indexOf("setPoint(") < pick.indexOf("capturePoint("), "le formulaire s'ouvre avant le captage");
+  assert.doesNotMatch(pick, /await capturePoint/, "le clic n'attend pas le captage");
+  assert.match(tt, /setPoint\(\(p\) => \(samePlace\(p, j\.point\) \? applyCapture\(p, j\.point\)\.point : p\)\)/, "fusion dans l'état le plus récent");
+  assert.match(tt, /seq !== captureSeq\.current/, "captage dépassé ignoré");
+  assert.match(src("GestionModule.jsx"), /Chemins et accès détaillés \(internes\)</);
+  // Pas de doublon : nom affiché, commune, secteur et lieu-dit ne figurent qu'une fois dans le formulaire du point.
+  const hf = src("HarvestFlow.jsx");
+  assert.match(hf, /APIARY_IN_POINT = \["displayName", "commune", "sector", "place"\]/);
+  assert.ok(hf.includes("omit={APIARY_IN_POINT} />"), "fiche rucher sans doublon dans le point");
+  assert.match(src("GestionModule.jsx"), /function ApiarySheet\(\{ value, onChange, omit = \[\] \}\)/);
+  assert.doesNotMatch(src("GestionModule.jsx"), /accès détaillés \(internes — jamais montrés au client\)/);
+});

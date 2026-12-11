@@ -1832,12 +1832,14 @@ function ReportResults({ doc, run, onClose }) {
 
 // Fiche rucher (MAY-07/08/09) : tout est facultatif ; un champ vide est masqué
 // côté client. Jamais de GPS ni d'adresse côté client ; l'accès motorisé reste interne.
-function ApiarySheet({ value, onChange }) {
+// 11/12 — `omit` : champs déjà présents dans le formulaire qui englobe la fiche (point GPSGM) : pas de doublon.
+function ApiarySheet({ value, onChange, omit = [] }) {
   const v = value || {};
+  const shown = (k) => !omit.includes(k);
   const a = v.access || {};
   const set = (k, x) => onChange({ ...v, [k]: x });
   const setA = (k, x) => onChange({ ...v, access: { ...a, [k]: x } });
-  const txt = (k, label, ph = "") => <Field label={label}><input className="pcms-input" value={v[k] || ""} placeholder={ph} onChange={(e) => set(k, e.target.value)} /></Field>;
+  const txt = (k, label, ph = "") => !shown(k) ? null : <Field label={label}><input className="pcms-input" value={v[k] || ""} placeholder={ph} onChange={(e) => set(k, e.target.value)} /></Field>;
   const area = (k, label) => <Field label={label}><textarea className="pcms-input" rows={2} value={v[k] || ""} onChange={(e) => set(k, e.target.value)} /></Field>;
   const multi = (list, dict, onToggle) => (
     <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px", margin: "4px 0 10px" }}>
@@ -1860,7 +1862,7 @@ function ApiarySheet({ value, onChange }) {
       <div className="pcms-form-grid">
         {txt("country", "Pays", "ex. France")}
         {txt("territory", "Île ou territoire", "ex. La Réunion")}
-        <Field label="Secteur"><select className="pcms-select" value={v.sector || ""} onChange={(e) => set("sector", e.target.value)}><option value="">—</option>{Object.entries(APIARY_SECTORS).map(([k, l]) => <option key={k} value={k}>{l.fr}</option>)}</select></Field>
+        {shown("sector") && <Field label="Secteur"><select className="pcms-select" value={v.sector || ""} onChange={(e) => set("sector", e.target.value)}><option value="">—</option>{Object.entries(APIARY_SECTORS).map(([k, l]) => <option key={k} value={k}>{l.fr}</option>)}</select></Field>}
         {txt("commune", "Commune")}
         {txt("city", "Ville")}
         {txt("place", "Lieu-dit")}
@@ -1898,7 +1900,7 @@ function ApiarySheet({ value, onChange }) {
       </div>
       <Field label="Description des conditions d'accès"><textarea className="pcms-input" rows={2} value={a.description || ""} onChange={(e) => setA("description", e.target.value)} /></Field>
       <p className="pcms-hint">« Héliportage » n&apos;apparaît chez le client que s&apos;il est coché.</p>
-      <p className="pcms-section-title">Chemins et accès détaillés (internes — jamais montrés au client)</p>
+      <p className="pcms-section-title">Chemins et accès détaillés (internes)</p>
       <div className="pcms-form-grid">
         <Field label="Type de chemin"><input className="pcms-input" value={a.pathType || ""} placeholder="ex. sentier forestier" onChange={(e) => setA("pathType", e.target.value)} /></Field>
         <Field label="État du chemin"><input className="pcms-input" value={a.pathState || ""} placeholder="ex. glissant après la pluie" onChange={(e) => setA("pathState", e.target.value)} /></Field>

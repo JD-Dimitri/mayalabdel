@@ -539,6 +539,12 @@ function cleanTerrain(t) {
       from: str(c.from, 10), to: str(c.to, 10),
       months: Array.isArray(c.months) ? c.months.slice(0, 12).map((m) => ({ ...numKeys(m, ["month", "meanC", "maxC", "minC", "rainMm"]), label: str(m.label, 8) })) : [],
     } : null,
+    // 11/12 — météo relevée au moment du captage du point (interne : jamais transmise au client, voir publicTerrain).
+    weather: t.weather && typeof t.weather === "object" ? {
+      ...numKeys(t.weather, ["temperatureC", "humidityPct", "rainMm", "cloudPct", "windKmh", "gustKmh", "code"]),
+      time: str(t.weather.time, 16), windDir: ["N", "NE", "E", "SE", "S", "SO", "O", "NO"].includes(t.weather.windDir) ? t.weather.windDir : "",
+      conditions: str(t.weather.conditions, 80), source: str(t.weather.source, 120),
+    } : null,
     address: str(t.address, 300),
     analysedAt: str(t.analysedAt, 30) || now(),
   };

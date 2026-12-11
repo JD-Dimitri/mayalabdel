@@ -78,3 +78,9 @@ Procédure : `docs/DEPLOIEMENT_V5_4_35_PREPARATION.md`, section « Retour arriè
 - **Owner to do:**
   1. Visually check the Collections page.
   2. Click the GPSGM map in `/admin/gestion` while logged in.
+
+## Validation par le propriétaire — 11/12/2026 / Owner validation
+
+- **FR** — Le propriétaire a validé visuellement en ligne l'image Endemic Cinnamon (« image validée, la modification a été déployée ») et a confirmé que le clic sur la carte GPSGM fonctionne et donne le point (point 2 de la liste « à faire »). La V5.4.35 est donc validée en production.
+- **EN** — The owner visually validated the Endemic Cinnamon image online and confirmed that clicking the GPSGM map works and returns the point (item 2 of the to-do list). V5.4.35 is therefore validated in production.
+- Les évolutions suivantes (police unique de l'espace Gestion, recherche de point, captage automatique) sont commitées sur la branche de travail et **ne sont pas déployées** : elles attendent une nouvelle autorisation. / Later changes are committed on the working branch and **not deployed**; they await a new authorization.

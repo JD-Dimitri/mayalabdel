@@ -8,11 +8,12 @@
 //   2. données géologiques (relief, forêt et environnement, chemins et accès) ;
 //   3. observations météo (entités datées, modifiables, supprimables ; une
 //      récolte en choisit une explicitement dans « 2. Descriptions des récoltes »).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { GpsgmMap, GpsgmPointForm, CONDITIONS, SEASONS } from "./HarvestFlow";
 import { DeleteButton, DeleteAllButton, SelectionBar, RowCheck, useSelection } from "./Deletion";
 import { ModeBar, ModeFieldset, useEditMode } from "./EditMode";
-import { emptyPoint, editablePoint, checkPoint, needsExactConfirm } from "./gpsgmPoint.mjs";
+import { climateText } from "./PointCapture";
+import { emptyPoint, editablePoint, checkPoint, needsExactConfirm, parseCoord, applyCapture, samePlace, reliefSummary, weatherSummary, observationFromWeather } from "./gpsgmPoint.mjs";
 
 // V5.4.34.8 — une seule carte (GpsgmMap), un seul formulaire (GpsgmPointForm), un seul état `point`.
 // L'ancien formulaire « saisie manuelle » (champ `Field` hors de portée : ReferenceError au clic
@@ -69,7 +70,33 @@ export default function TerrainTab({ snap, run, ui }) {
   const [pointBase, setPointBase] = useState("");
   const [pointMsg, setPointMsg] = useState(null);
   const pointMode = useEditMode(!point?.id);
-  const openPoint = (p) => { setPoint(p); setPointBase(p ? JSON.stringify(p) : ""); setPointMsg(null); pointMode.view(); };
+  // 11/12 — captage automatique après le clic : altitude, relief 1 km, climat, météo du moment, adresse.
+  // Il tourne en arrière-plan : le formulaire reste ouvert et modifiable pendant le captage, et seuls
+  // les champs encore vides sont remplis à l'arrivée (applyCapture). Un captage dépassé est ignoré.
+  const [capture, setCapture] = useState(null);
+  const captureSeq = useRef(0);
+  const pointRef = useRef(point);
+  useEffect(() => { pointRef.current = point; }, [point]);
+  const stopCapture = () => { captureSeq.current += 1; setCapture(null); };
+  const capturePoint = async (lat, lon) => {
+    const seq = ++captureSeq.current;
+    setCapture({ state: "loading", text: "Captage en cours : altitude, relief (rayon 1 km), climat sur 12 mois, météo du moment et commune. Vous pouvez remplir le formulaire pendant ce temps." });
+    let j = {}, ok = false;
+    try {
+      const res = await fetch("/api/admin/gestion/terrain", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "analyse", lat, lon }) });
+      j = await res.json().catch(() => ({}));
+      ok = res.ok && Boolean(j.point);
+    } catch { j = { error: "connexion impossible" }; }
+    if (seq !== captureSeq.current) return;
+    if (!ok) { setCapture({ state: "error", text: `Captage automatique impossible (${j.error || "service indisponible"}). Le formulaire reste utilisable : complétez-le à la main ou relancez le captage.` }); return; }
+    const cur = pointRef.current;
+    if (!samePlace(cur, j.point)) { setCapture({ state: "error", text: "Les coordonnées ont changé pendant le captage : relancez « Capter altitude, relief et météo »." }); return; }
+    const { filled } = applyCapture(cur, j.point);
+    setPoint((p) => (samePlace(p, j.point) ? applyCapture(p, j.point).point : p));
+    setCapture({ state: "ok", text: filled.length ? `Captage terminé : ${filled.join(", ")}. Vérifiez puis complétez le formulaire avant d'enregistrer.` : "Captage terminé : les champs étaient déjà remplis, rien n'a été remplacé (données de captage mises à jour)." });
+  };
+  const pointCoords = () => { const la = parseCoord(point?.lat), lo = parseCoord(point?.lon); return Number.isFinite(la) && Number.isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180 ? { lat: la, lon: lo } : null; };
+  const openPoint = (p) => { stopCapture(); setPoint(p); setPointBase(p ? JSON.stringify(p) : ""); setPointMsg(null); pointMode.view(); };
   // Nouveau point : toujours « non enregistré » ; point existant : différent de l'instantané.
   const pointDirty = Boolean(point) && (!point.id || JSON.stringify(point) !== pointBase);
   const closePoint = () => {
@@ -111,6 +138,8 @@ export default function TerrainTab({ snap, run, ui }) {
     // Nouveau point déjà ouvert : le clic déplace son repère (saisie conservée). Sinon : nouveau point.
     if (point && !point.id) setPoint({ ...point, lat: String(pt.lat), lon: String(pt.lon) });
     else { const fresh = emptyPoint(); setPointBase(JSON.stringify(fresh)); pointMode.view(); setPoint(emptyPoint(pt)); }
+    // Le formulaire s'ouvre tout de suite ; le captage le complète ensuite sans le bloquer.
+    capturePoint(pt.lat, pt.lon);
   };
   const openSite = (id) => {
     const s = sites.find((x) => x.id === id); if (!s || point?.id === id) return;
@@ -146,7 +175,27 @@ export default function TerrainTab({ snap, run, ui }) {
             deleteSlot={point.id ? <DeleteButton kind="site" id={point.id} ctx={{ ...del, done: (m) => { openPoint(null); del.done(m); } }} /> : null}
             extra={<button type="button" className="pcms-btn" disabled={busy} onClick={closePoint}>← Fermer</button>} />
           {pointMsg && <p className={pointMsg.ok ? "pcms-notice" : "pcms-error"} role={pointMsg.ok ? "status" : "alert"}>{pointMsg.text}</p>}
-          <ModeFieldset mode={pointMode.mode}><GpsgmPointForm value={point} onChange={setPoint} ApiarySheet={ApiarySheet} Field={Field} /></ModeFieldset>
+          <ModeFieldset mode={pointMode.mode}>
+            <div className="gm-box tt-capture" data-state={capture?.state || "idle"}>
+              <div className="pcms-actions" style={{ marginTop: 0, alignItems: "center" }}>
+                <p className="pcms-section-title" style={{ margin: 0, flex: "1 1 auto" }}>Captage automatique du point (altitude, relief, climat, météo)</p>
+                <button type="button" className="pcms-btn gm-mini" disabled={!pointCoords() || capture?.state === "loading"}
+                  onClick={() => { const c = pointCoords(); if (c) capturePoint(c.lat, c.lon); }}>{capture?.state === "loading" ? "Captage…" : "Capter altitude, relief et météo"}</button>
+              </div>
+              <p className={capture?.state === "error" ? "pcms-error" : capture?.state === "ok" ? "pcms-notice" : "pcms-hint"} role="status" aria-live="polite" data-testid="gpsgm-capture-state">
+                {capture?.text || (point.terrain ? "Données captées enregistrées avec ce point." : "Le captage démarre au clic sur la carte ; il peut aussi être relancé ici après une saisie des coordonnées.")}
+              </p>
+              {point.terrain && (
+                <dl className="tt-captured" data-testid="gpsgm-captured">
+                  <dt>Altitude et relief (1 km)</dt><dd>{reliefSummary(point.terrain.relief) || "—"}</dd>
+                  <dt>Climat (12 derniers mois)</dt><dd>{point.terrain.climate ? climateText(point.terrain.climate) : "—"}</dd>
+                  <dt>Météo au moment du captage</dt><dd>{point.terrain.weather ? `${weatherSummary(point.terrain.weather)}${point.terrain.weather.time ? ` — ${point.terrain.weather.time.replace("T", " à ")}` : ""}` : "—"}{point.terrain.weather?.source ? <span className="pcms-hint"> Source : {point.terrain.weather.source}. Le calque Windy ne peut pas être lu par la page.</span> : null}</dd>
+                  {point.terrain.address ? <><dt>Adresse approximative (interne)</dt><dd>{point.terrain.address}</dd></> : null}
+                </dl>
+              )}
+            </div>
+            <GpsgmPointForm value={point} onChange={setPoint} ApiarySheet={ApiarySheet} Field={Field} />
+          </ModeFieldset>
         </div>
       ) : null}
 
@@ -180,6 +229,7 @@ export default function TerrainTab({ snap, run, ui }) {
           <div className="pcms-actions" style={{ marginTop: 0, alignItems: "center" }}>
             <p className="pcms-section-title" style={{ margin: 0, flex: "1 1 auto" }}>Observations météo — {point.name} ({siteObs.length})</p>
             <button type="button" className="pcms-btn gm-mini" onClick={() => setObs(emptyObs(point.id))}>+ Ajouter une observation</button>
+            {point.terrain?.weather && <button type="button" className="pcms-btn gm-mini" onClick={() => setObs(observationFromWeather(point.id, point.terrain.weather))}>+ Observation depuis la météo du captage</button>}
           </div>
           {siteObs.length > 1 && <SelectionBar kind="observation" s={obsSel} total={siteObs.length} ctx={del} noAll />}
           {siteObs.length > 0 ? (

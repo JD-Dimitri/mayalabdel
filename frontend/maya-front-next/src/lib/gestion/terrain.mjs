@@ -126,8 +126,47 @@ export async function climateAt(lat, lon, altitudeM = null, fetchImpl = fetch, n
 }
 
 export async function reverseAddress(lat, lon, fetchImpl = fetch) {
-  const d = await getJson(fetchImpl, `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&accept-language=fr&lat=${lat}&lon=${lon}`, "Adresse");
-  return String(d?.display_name || "").slice(0, 300);
+  return (await reverseLookup(lat, lon, fetchImpl)).label;
+}
+
+/** Adresse approximative + décomposition (commune, ville, lieu-dit) pour préremplir la fiche rucher. */
+export async function reverseLookup(lat, lon, fetchImpl = fetch) {
+  const d = await getJson(fetchImpl, `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&addressdetails=1&accept-language=fr&lat=${lat}&lon=${lon}`, "Adresse");
+  return { label: String(d?.display_name || "").slice(0, 300), parts: addressParts(d?.address) };
+}
+export function addressParts(a) {
+  const x = a && typeof a === "object" ? a : {};
+  const s = (v) => (typeof v === "string" ? v.trim().slice(0, 160) : "");
+  const commune = s(x.municipality || x.city || x.town || x.village);
+  const city = s(x.town || x.city || x.village || x.municipality);
+  const place = s(x.hamlet || x.locality || x.suburb || x.neighbourhood || x.quarter || x.isolated_dwelling);
+  return { commune, city, place: place && place !== commune ? place : "" };
+}
+
+// ── Météo au moment du captage (11/12) ─────────────────────────────────────
+// Open-Meteo (sans clé) : mêmes modèles de prévision que le calque Windy (ECMWF, GFS…).
+// Le calque Windy lui-même ne peut pas être lu par la page (iframe d'un autre domaine,
+// API Windy payante) : la valeur enregistrée est celle d'Open-Meteo, source indiquée.
+const WMO = [[0, "Ciel dégagé"], [1, "Ensoleillé"], [2, "Partiellement nuageux"], [3, "Couvert"], [45, "Brouillard"], [48, "Brouillard givrant"],
+  [51, "Bruine"], [53, "Bruine"], [55, "Bruine forte"], [56, "Bruine verglaçante"], [57, "Bruine verglaçante"], [61, "Pluie faible"], [63, "Pluie"], [65, "Pluie forte"],
+  [66, "Pluie verglaçante"], [67, "Pluie verglaçante"], [71, "Neige faible"], [73, "Neige"], [75, "Neige forte"], [77, "Grains de neige"], [80, "Averses"], [81, "Averses"],
+  [82, "Averses violentes"], [85, "Averses de neige"], [86, "Averses de neige"], [95, "Orage"], [96, "Orage avec grêle"], [99, "Orage avec grêle"]];
+export const weatherLabel = (code) => (WMO.find(([c]) => c === Number(code)) || [null, ""])[1];
+export const windDir8 = (deg) => (Number.isFinite(Number(deg)) && deg !== null ? DIRS[Math.round((((Number(deg) % 360) + 360) % 360) / 45) % 8] : "");
+export function summarizeWeather(d) {
+  const c = d?.current;
+  if (!c || typeof c !== "object") return null;
+  const n = (v) => (Number.isFinite(Number(v)) && v !== null ? r1(Number(v)) : null);
+  return {
+    time: String(c.time || "").slice(0, 16), temperatureC: n(c.temperature_2m), humidityPct: n(c.relative_humidity_2m), rainMm: n(c.precipitation),
+    cloudPct: n(c.cloud_cover), windKmh: n(c.wind_speed_10m), gustKmh: n(c.wind_gusts_10m), windDir: windDir8(c.wind_direction_10m),
+    code: Number.isFinite(Number(c.weather_code)) ? Number(c.weather_code) : null, conditions: weatherLabel(c.weather_code),
+    source: "Open-Meteo (modèles ECMWF / GFS, comme le calque Windy)",
+  };
+}
+export async function weatherNowAt(lat, lon, fetchImpl = fetch) {
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,precipitation,cloud_cover,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kmh&timezone=Indian%2FReunion`;
+  return summarizeWeather(await getJson(fetchImpl, url, "Météo"));
 }
 
 /** « -21.1234, 55.5678 » ou adresse -> liste de points (5 au plus). */
@@ -146,12 +185,15 @@ export async function searchPlace(q, fetchImpl = fetch) {
 /** Analyse complète d'un point : relief 1 km, climat 12 mois, adresse approximative. */
 export async function analysePoint(lat, lon, fetchImpl = fetch, nowMs = Date.now()) {
   const p = checkPoint(lat, lon);
-  const [relief, address] = await Promise.all([
-    reliefAt(p.lat, p.lon, fetchImpl),
-    reverseAddress(p.lat, p.lon, fetchImpl).catch(() => ""),
+  // Chaque source est indépendante : une panne n'empêche pas les autres données d'arriver.
+  const [relief, place, weather] = await Promise.all([
+    reliefAt(p.lat, p.lon, fetchImpl).catch(() => null),
+    reverseLookup(p.lat, p.lon, fetchImpl).catch(() => ({ label: "", parts: { commune: "", city: "", place: "" } })),
+    weatherNowAt(p.lat, p.lon, fetchImpl).catch(() => null),
   ]);
   const climate = await climateAt(p.lat, p.lon, relief?.altitudeM ?? null, fetchImpl, nowMs).catch(() => null);
-  return { ...p, address, relief, climate, analysedAt: new Date(nowMs).toISOString() };
+  if (!relief && !climate && !weather && !place.label) { const e = new Error("Captage impossible : services de relief, de météo et d'adresse indisponibles."); e.status = 502; throw e; }
+  return { ...p, address: place.label, addressParts: place.parts, relief, climate, weather, analysedAt: new Date(nowMs).toISOString() };
 }
 
 /** Liens utiles : itinéraire à pied jusqu'au point, vue relief Google Maps. */

@@ -83,3 +83,134 @@ export function searchSites(sites, q, max = 8) {
     .slice(0, max)
     .map((s) => ({ kind: "point", siteId: s.id, lat: Number(s.lat), lon: Number(s.lon), label: [s.name, s.apiary?.commune, s.apiary?.place].filter(Boolean).join(" — ") }));
 }
+
+// ── Captage automatique après le clic sur la carte (11/12) ──────────────────
+// Altitude et relief (rayon 1 km), climat 12 mois, météo du moment, adresse.
+// Règle : seuls les champs ENCORE VIDES sont remplis — rien de ce que
+// l'administrateur a déjà saisi (même pendant le captage) n'est écrasé.
+const isEmpty = (v) => v === null || v === undefined || String(v).trim() === "";
+const DIR_FR = { N: "nord", NE: "nord-est", E: "est", SE: "sud-est", S: "sud", SO: "sud-ouest", O: "ouest", NO: "nord-ouest" };
+
+const KIND_FR = { plat: "Terrain plat", vallonne: "Terrain vallonné", montagneux: "Terrain montagneux", pentu: "Terrain pentu", escarpe: "Terrain escarpé" };
+/** Description courte (quelques mots) proposée dans « Description du relief ». */
+export function reliefShort(r) {
+  if (!isObj(r)) return "";
+  const p = [];
+  if (KIND_FR[r.kind]) p.push(KIND_FR[r.kind]);
+  if (DIR_FR[r.exposure]) p.push(`versant ${DIR_FR[r.exposure]}`);
+  if (Number.isFinite(r.slopePct)) p.push(`pente ${r.slopePct} %`);
+  if (Number.isFinite(r.altitudeM)) p.push(`${Math.round(r.altitudeM)} m d'altitude`);
+  return p.length ? `${p.join(", ")}.` : "";
+}
+
+// Secteur (micro-régions de La Réunion) d'après la commune captée.
+const SECTOR_OF = { nord: ["saint denis", "sainte marie", "sainte suzanne"],
+  est: ["saint andre", "bras panon", "saint benoit", "la plaine des palmistes", "sainte rose", "salazie"],
+  ouest: ["le port", "la possession", "saint paul", "trois bassins", "saint leu"],
+  sud: ["saint pierre", "le tampon", "entre deux", "saint joseph", "saint philippe", "petite ile", "saint louis", "cilaos", "l etang sale", "les avirons"] };
+export function sectorOfCommune(c) {
+  const f = fold(c);
+  if (!f) return "";
+  for (const [k, list] of Object.entries(SECTOR_OF)) if (list.some((n) => f === n || f.startsWith(`${n} `))) return k;
+  return "";
+}
+
+// Trait de côte simplifié de La Réunion (sens horaire depuis Saint-Denis) : distance à la mer à ±2 km environ.
+const COAST = [[-20.878, 55.448], [-20.888, 55.515], [-20.903, 55.607], [-20.945, 55.665], [-20.965, 55.695], [-21.035, 55.725], [-21.128, 55.793], [-21.2, 55.822],
+  [-21.25, 55.835], [-21.32, 55.82], [-21.36, 55.765], [-21.375, 55.72], [-21.38, 55.67], [-21.385, 55.62], [-21.38, 55.585], [-21.372, 55.55], [-21.345, 55.475],
+  [-21.32, 55.43], [-21.29, 55.37], [-21.265, 55.33], [-21.215, 55.3], [-21.17, 55.288], [-21.1, 55.24], [-21.055, 55.222], [-21.03, 55.225], [-21.005, 55.27],
+  [-20.935, 55.29], [-20.925, 55.33], [-20.895, 55.38], [-20.878, 55.448]];
+export function seaDistanceKm(lat, lon) {
+  const la = Number(lat), lo = Number(lon);
+  if (!Number.isFinite(la) || !Number.isFinite(lo) || la < -21.42 || la > -20.84 || lo < 55.19 || lo > 55.87) return null;
+  const kx = 111.32 * Math.cos((la * Math.PI) / 180), ky = 110.57;
+  let best = Infinity;
+  for (let i = 0; i < COAST.length - 1; i++) {
+    const ax = (COAST[i][1] - lo) * kx, ay = (COAST[i][0] - la) * ky, bx = (COAST[i + 1][1] - lo) * kx, by = (COAST[i + 1][0] - la) * ky;
+    const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+    best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+  }
+  return Math.round(best * 10) / 10;
+}
+
+/** Texte de relief détaillé (bloc « données captées »). */
+export function reliefSummary(r) {
+  if (!isObj(r) || !Number.isFinite(r.altitudeM)) return "";
+  const parts = [`Altitude ${r.altitudeM} m`];
+  if (Number.isFinite(r.minM) && Number.isFinite(r.maxM)) parts.push(`de ${r.minM} à ${r.maxM} m dans un rayon de ${Math.round((r.radiusM || 1000) / 1000)} km (dénivelé ${r.dropM} m)`);
+  if (Number.isFinite(r.slopePct)) parts.push(`pente moyenne ${r.slopePct} %`);
+  if (r.exposure && DIR_FR[r.exposure]) parts.push(`versant orienté ${DIR_FR[r.exposure]}`);
+  return `${parts.join(", ")}. Mesure automatique (modèle de terrain Copernicus 90 m, Open-Meteo).`;
+}
+
+/** Météo du captage en une ligne. */
+export function weatherSummary(w) {
+  if (!isObj(w)) return "";
+  const p = [];
+  if (w.conditions) p.push(w.conditions);
+  if (Number.isFinite(w.temperatureC)) p.push(`${w.temperatureC} °C`);
+  if (Number.isFinite(w.humidityPct)) p.push(`humidité ${w.humidityPct} %`);
+  if (Number.isFinite(w.rainMm)) p.push(`pluie ${w.rainMm} mm`);
+  if (Number.isFinite(w.cloudPct)) p.push(`nuages ${w.cloudPct} %`);
+  if (Number.isFinite(w.windKmh)) p.push(`vent ${w.windKmh} km/h${w.windDir ? ` ${w.windDir}` : ""}${Number.isFinite(w.gustKmh) ? ` (rafales ${w.gustKmh} km/h)` : ""}`);
+  return p.join(" · ");
+}
+
+/** Même point ? (le captage d'un ancien clic ne doit jamais remplir un autre point). */
+export function samePlace(p, a, eps = 1e-6) {
+  const la = parseCoord(p?.lat), lo = parseCoord(p?.lon);
+  return Number.isFinite(la) && Number.isFinite(lo) && Math.abs(la - Number(a?.lat)) <= eps && Math.abs(lo - Number(a?.lon)) <= eps;
+}
+
+/**
+ * Applique le résultat du captage (`/api/admin/gestion/terrain`, mode « analyse ») au point ouvert.
+ * @returns {{ point: object, filled: string[] }} point complété et liste des champs remplis.
+ */
+export function applyCapture(p, a) {
+  if (!isObj(p) || !isObj(a)) return { point: p, filled: [] };
+  const out = { ...p, geo: { ...(isObj(p.geo) ? p.geo : {}) }, apiary: { ...(isObj(p.apiary) ? p.apiary : {}) } };
+  const filled = [];
+  const set = (obj, k, v, label) => { if (isEmpty(v)) return; if (isEmpty(obj[k])) { obj[k] = v; filled.push(label); } };
+  const r = isObj(a.relief) ? a.relief : null;
+  if (r) {
+    if (Number.isFinite(r.altitudeM)) set(out, "altitudeM", String(Math.round(r.altitudeM)), "altitude");
+    if (["plat", "vallonne", "montagneux", "pentu", "escarpe"].includes(r.kind)) set(out.geo, "terrainKind", r.kind, "type de terrain");
+    if (Number.isFinite(r.slopePct)) set(out.geo, "slopePct", String(r.slopePct), "pente");
+    if (DIR_FR[r.exposure]) set(out.geo, "exposure", r.exposure, "versant");
+    set(out.geo, "reliefNotes", reliefShort(r), "description du relief");
+  }
+  set(out, "address", typeof a.address === "string" ? a.address : "", "adresse");
+  const parts = isObj(a.addressParts) ? a.addressParts : {};
+  set(out, "name", parts.place || parts.commune || "", "nom du lieu");
+  set(out.apiary, "commune", parts.commune, "commune");
+  set(out.apiary, "sector", sectorOfCommune(parts.commune || parts.city), "secteur");
+  const sea = seaDistanceKm(a.lat, a.lon);
+  if (sea !== null) set(out.geo, "seaDistanceKm", String(sea), "distance à la mer");
+  set(out.apiary, "city", parts.city, "ville");
+  set(out.apiary, "place", parts.place, "lieu-dit");
+  set(out.apiary, "territory", parts.commune ? "La Réunion" : "", "territoire");
+  // Données de captage conservées avec le point (relief, climat, météo) : remplacées à chaque nouveau captage.
+  out.terrain = { relief: r, climate: isObj(a.climate) ? a.climate : null, weather: isObj(a.weather) ? a.weather : null, address: typeof a.address === "string" ? a.address : "", analysedAt: a.analysedAt || "" };
+  if (out.terrain.climate) filled.push("climat sur 12 mois");
+  if (out.terrain.weather) filled.push("météo du moment");
+  return { point: out, filled };
+}
+
+/** Observation météo préremplie à partir de la météo du captage (à vérifier puis enregistrer par l'administrateur). */
+export function observationFromWeather(siteId, w) {
+  if (!isObj(w)) return null;
+  const [date = "", time = ""] = String(w.time || "").split("T");
+  const h = Number(time.slice(0, 2));
+  const period = !Number.isFinite(h) || time === "" ? "" : h < 5 ? "Nuit" : h < 11 ? "Matin" : h < 14 ? "Midi" : h < 18 ? "Après-midi" : h < 22 ? "Soir" : "Nuit";
+  const k = Number(w.windKmh);
+  const intensity = !Number.isFinite(k) || w.windKmh === null ? "" : k < 2 ? "Calme" : k < 20 ? "Faible" : k < 39 ? "Modéré" : k < 62 ? "Fort" : "Très fort";
+  const m = Number(date.slice(5, 7));
+  const season = !m ? "" : m >= 5 && m <= 10 ? "Saison sèche (hiver austral)" : "Saison des pluies (été austral)";
+  const n = (v) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? "" : String(v));
+  return {
+    siteId, date, time: time.slice(0, 5), period, conditions: blank(w.conditions), temperatureC: n(w.temperatureC), humidityPct: n(w.humidityPct), rainMm: n(w.rainMm),
+    sunshine: Number.isFinite(Number(w.cloudPct)) && w.cloudPct !== null ? (w.cloudPct <= 20 ? "plein soleil" : w.cloudPct <= 60 ? "éclaircies" : "ciel couvert") : "",
+    windKmh: n(w.windKmh), windDir: blank(w.windDir), intensity, season,
+    description: `Relevé automatique au captage du point — ${blank(w.source) || "Open-Meteo"}.`, notes: Number.isFinite(Number(w.gustKmh)) && w.gustKmh !== null ? `Rafales ${w.gustKmh} km/h.` : "",
+  };
+}
