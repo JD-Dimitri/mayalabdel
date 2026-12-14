@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isAdmin, sameOrigin } from "@/lib/gestion/http";
 import { verifyPassword } from "@/lib/admin-auth";
 import { hit, clientIp } from "@/lib/rateLimit";
-import { view, action, autoRefresh, STEP_UP_ACTIONS } from "@/lib/commerce/service.mjs";
+import { view, action, autoRefresh, autoSync, STEP_UP_ACTIONS } from "@/lib/commerce/service.mjs";
 
 // V9 §032 — API du Suivi de production (Admin). Session administrateur + même origine exigées.
 // Le rôle est fixé ici, côté serveur : aucune donnée du navigateur ne peut l'élever.
@@ -16,6 +16,7 @@ function fail(e) {
   if (status >= 500) console.error("[suivi-production]", e?.message || e);
   const body = { ok: false, code: e?.code || "ERREUR", error: status >= 500 ? "Erreur interne." : e.message };
   if (e?.duplicates !== undefined) body.duplicates = e.duplicates;
+  if (e?.checks !== undefined) body.checks = e.checks;
   return NextResponse.json(body, { status });
 }
 
@@ -27,6 +28,7 @@ export async function GET(request) {
   try {
     const name = url.searchParams.get("vue") || "dashboard";
     if (name === "devises" || name === "dashboard") await autoRefresh();
+    if (["dashboard", "stock", "gestion", "ouverture", "etat"].includes(name)) await autoSync();
     return NextResponse.json({ ok: true, data: safe(view(name, ADMIN, Object.fromEntries(url.searchParams))) });
   } catch (e) {
     return fail(e);

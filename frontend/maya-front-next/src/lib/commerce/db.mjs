@@ -264,6 +264,46 @@ const MIGRATIONS = [
     decided_at TEXT, decided_by TEXT
   );
   `,
+  // 3 — V9-03 : liaison Gestion → stock. La Gestion reste la source de vérité des bocaux
+  // produits (lignes de récolte, identifiants stables) ; le commerce ne fait que s'y référer.
+  // Un article commercial est COMPOSÉ de bocaux d'une ou plusieurs lignes (composition
+  // configurée par Admin, jamais inventée) : un bocal n'est pas assimilé à un coffret.
+  `
+  CREATE TABLE gestion_lots (
+    line_id TEXT PRIMARY KEY,
+    harvest_id TEXT NOT NULL, variety_id TEXT NOT NULL,
+    variety_name TEXT NOT NULL DEFAULT '', variety_code TEXT NOT NULL DEFAULT '', scientific_name TEXT NOT NULL DEFAULT '',
+    year INTEGER, harvest_number INTEGER, product_type TEXT NOT NULL DEFAULT '', unit_weight_g REAL,
+    jars_produced INTEGER NOT NULL CHECK (jars_produced >= 0),
+    published INTEGER NOT NULL DEFAULT 0, codes_definitive INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL CHECK (status IN ('actif','non_publie','retire')),
+    source_hash TEXT NOT NULL,
+    first_seen_at TEXT NOT NULL, synced_at TEXT NOT NULL
+  );
+  CREATE TABLE stock_compositions (
+    stock_item_id TEXT NOT NULL REFERENCES stock_items(id),
+    line_id TEXT NOT NULL REFERENCES gestion_lots(line_id),
+    jars_per_unit INTEGER NOT NULL CHECK (jars_per_unit >= 1 AND jars_per_unit <= 100),
+    PRIMARY KEY (stock_item_id, line_id)
+  );
+  CREATE INDEX stock_compositions_line ON stock_compositions(line_id);
+  CREATE TABLE sync_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at TEXT NOT NULL, finished_at TEXT,
+    status TEXT NOT NULL CHECK (status IN ('en_cours','reussie','echec','interrompue')),
+    actor TEXT NOT NULL, source_hash TEXT NOT NULL DEFAULT '',
+    created INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL DEFAULT 0, retired INTEGER NOT NULL DEFAULT 0,
+    anomalies INTEGER NOT NULL DEFAULT 0, detail TEXT NOT NULL DEFAULT ''
+  );
+  CREATE TABLE sync_anomalies (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id INTEGER NOT NULL REFERENCES sync_runs(id),
+    at TEXT NOT NULL, line_id TEXT NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL,
+    resolved_at TEXT
+  );
+  CREATE INDEX sync_anomalies_open ON sync_anomalies(line_id, kind) WHERE resolved_at IS NULL;
+  ALTER TABLE stock_items ADD COLUMN source TEXT NOT NULL DEFAULT 'manuel' CHECK (source IN ('manuel','gestion'));
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

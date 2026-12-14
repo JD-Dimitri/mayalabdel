@@ -5,7 +5,7 @@
 // paramètres → mot de passe Admin redemandé (en attendant la réauthentification forte SEC-04).
 
 import { openCommerceDb, audit, getSetting, setSetting, nowIso, CommerceError } from "./db.mjs";
-import { createStockItem, recordLoss, correctStock, listStock, movements } from "./stock.mjs";
+import { recordLoss, correctStock, listStock, movements } from "./stock.mjs";
 import { createActor, createClient, addWaitlist, addPrereservation, convertPrereservation, reserve, cancelReservation, orderDetail, createShipment, advanceShipment, recordReturn, decideReturn } from "./orders.mjs";
 import { refreshRates, refreshIfDue, getRate, rateHistory, recordManualRate, activeProviders, PROVIDERS, DEFAULT_MAX_AGE_HOURS } from "./fx.mjs";
 import { saveBankConfig, listBankConfigs, mask } from "./bank.mjs";
@@ -14,16 +14,19 @@ import { dashboard, byCountry, forecast } from "./stats.mjs";
 import { invertRate, toMinor, formatMinor } from "./money.mjs";
 import { registerCurrency, REFERENCE_CURRENCY } from "./currencies.mjs";
 import { assertAdmin } from "./permissions.mjs";
+import { autoSyncFromGestion, reconciliation, createItemFromGestion, openingChecks } from "./gestionLink.mjs";
 
-export const STEP_UP_ACTIONS = new Set(["bank.save", "fx.manual", "currency.add", "currency.toggle", "settings.set"]);
+export const STEP_UP_ACTIONS = new Set(["bank.save", "fx.manual", "currency.add", "currency.toggle", "settings.set", "conditions.validate"]);
 
 // V9 §006 de la directive de déploiement (14/12/2026) — verrou des opérations commerciales réelles.
 // Tant que le stock commercial n'est pas alimenté par les récoltes de la Gestion (source de vérité
 // des quantités), les opérations qui modifient le stock, les commandes ou les paiements sont
 // refusées CÔTÉ SERVEUR. Admin l'ouvre explicitement (mot de passe redemandé, opération journalisée).
 export const OPERATIONS_SETTING = "commerce.operationsOuvertes";
+// La création d'articles depuis la Gestion et la synchronisation restent possibles verrou fermé :
+// ce sont des préparations cohérentes par construction (bocaux contrôlés), pas des opérations.
 export const LOCKED_ACTIONS = new Set([
-  "stock.create", "stock.loss", "stock.correct", "prereservation.convert", "order.reserve", "order.cancel",
+  "stock.loss", "stock.correct", "prereservation.convert", "order.reserve", "order.cancel",
   "instructions.generate", "payment.record", "payment.confirm", "shipment.create", "shipment.advance",
   "return.record", "return.decide",
 ]);
@@ -83,6 +86,8 @@ export function view(name, who, params = {}) {
     case "expeditions": return db.prepare("SELECT s.*, c.last_name client_name, a.last_name actor_name, (SELECT SUM(qty) FROM shipment_lines sl WHERE sl.shipment_id = s.id) qty FROM shipments s LEFT JOIN clients c ON c.id = s.recipient_client_id LEFT JOIN actors a ON a.id = s.recipient_actor_id ORDER BY s.created_at DESC").all();
     case "retours": return db.prepare("SELECT r.*, o.ref, s.variety_label FROM returns r JOIN order_lines l ON l.id = r.order_line_id JOIN orders o ON o.id = l.order_id JOIN stock_items s ON s.id = l.stock_item_id ORDER BY r.created_at DESC").all();
     case "etat": return { operationsOpen: operationsOpen(db) };
+    case "gestion": return reconciliation(db);
+    case "ouverture": return openingChecks(db);
     case "parametres": return { operationsOpen: operationsOpen(db), acceptedCurrencies: acceptedCurrencies(db), instructionValidityHours: getSetting(db, "payments.instructionValidityHours", DEFAULT_INSTRUCTION_VALIDITY_HOURS), maxAgeHours: getSetting(db, "fx.maxAgeHours", DEFAULT_MAX_AGE_HOURS) };
     case "journal": return db.prepare("SELECT * FROM audit ORDER BY id DESC LIMIT 300").all();
     default: throw new CommerceError("VUE_INCONNUE", "Vue inconnue.", 404);
@@ -96,9 +101,20 @@ export async function action(name, who, p = {}) {
     throw new CommerceError("OPERATIONS_FERMEES", "Opérations commerciales non ouvertes : le stock n'est pas encore relié aux récoltes de la Gestion. Ouverture dans Paramètres.", 423);
   }
   switch (name) {
-    case "stock.create": return { id: createStockItem(db, who, { ...p, total: num(p.total), produced: num(p.produced), unitPriceMinor: p.unitPrice ? Number(toMinor(p.unitPrice, "EUR")) : null }) };
+    // V9-03 : plus de saisie manuelle des quantités (aucune double saisie) ; les articles se créent
+    // depuis les lignes de récolte de la Gestion, selon une composition en bocaux.
+    case "stock.create": throw new CommerceError("SAISIE_MANUELLE_DESACTIVEE", "Les articles se créent depuis les récoltes de la Gestion (composition en bocaux).", 410);
+    // Relecture de la Gestion AVANT d'engager des bocaux : une quantité réduite depuis la dernière
+    // synchronisation ne doit jamais être commercialisée. Gestion illisible : création refusée.
+    case "stock.createFromGestion": await freshGestion(); return { id: createItemFromGestion(db, who, { ...p, total: num(p.total), unitPriceMinor: p.unitPrice ? Number(toMinor(p.unitPrice, "EUR")) : null, compositions: (p.compositions || []).map((c) => ({ lineId: c.lineId, jarsPerUnit: num(c.jarsPerUnit) })) }) };
+    case "gestion.sync": return await autoSyncFromGestion({ force: true, who });
+    case "conditions.validate": {
+      setSetting(db, "commerce.conditionsValidees", p.value === true, who.id);
+      audit(db, who.id, "conditions.validation", "setting", "commerce.conditionsValidees", { value: p.value === true });
+      return { ok: true };
+    }
     case "stock.loss": return recordLoss(db, who, p.itemId, num(p.qty), p.reason);
-    case "stock.correct": return correctStock(db, who, p.itemId, num(p.delta), p.reason);
+    case "stock.correct": if (num(p.delta) > 0) await freshGestion(); return correctStock(db, who, p.itemId, num(p.delta), p.reason);
     case "actor.create": return { id: createActor(db, who, p) };
     case "client.create": return { id: createClient(db, who, p, { acceptDuplicate: p.acceptDuplicate === true }) };
     case "waitlist.add": return { id: addWaitlist(db, who, { ...p, qty: num(p.qty) }) };
@@ -139,12 +155,29 @@ export async function action(name, who, p = {}) {
     case "settings.set": {
       const allowed = { "payments.instructionValidityHours": (v) => Number.isInteger(v) && v >= 1 && v <= 720, "fx.maxAgeHours": (v) => Number.isInteger(v) && v >= 24 && v <= 720, "payments.acceptedCurrencies": (v) => Array.isArray(v) && v.every((c) => /^[A-Z]{3}$/.test(c)), [OPERATIONS_SETTING]: (v) => typeof v === "boolean" };
       if (!allowed[p.key] || !allowed[p.key](p.value)) throw new CommerceError("PARAMETRE_INVALIDE", "Paramètre invalide.");
+      if (p.key === OPERATIONS_SETTING && p.value === true) {
+        // Le mot de passe ne suffit pas : toutes les conditions techniques doivent être remplies.
+        const oc = openingChecks(db);
+        if (!oc.ready) throw Object.assign(new CommerceError("CONDITIONS_NON_REMPLIES", `Ouverture impossible : ${oc.checks.filter((c) => !c.ok).map((c) => c.label).join(" ; ")}.`, 409), { checks: oc.checks });
+      }
       setSetting(db, p.key, p.value, who.id);
       audit(db, who.id, "parametre.modifier", "setting", p.key, { value: p.value });
       return { ok: true };
     }
     default: throw new CommerceError("ACTION_INCONNUE", "Action inconnue.", 404);
   }
+}
+
+async function freshGestion() {
+  try { await autoSyncFromGestion(); } catch (e) {
+    console.error("[suivi-production] Gestion illisible :", e?.message || e);
+    throw new CommerceError("GESTION_INDISPONIBLE", "La Gestion n'a pas pu être relue : aucune unité n'est créée. Réessayez, puis vérifiez la synchronisation.", 503);
+  }
+}
+
+/** V9-03 : synchronisation automatique depuis la Gestion quand son fichier a changé. */
+export async function autoSync() {
+  try { return await autoSyncFromGestion(); } catch (e) { console.error("[suivi-production] synchronisation Gestion :", e?.message || e); return null; }
 }
 
 /** Actualisation quotidienne automatique (§058), déclenchée au plus toutes les 6 h par la consultation. */

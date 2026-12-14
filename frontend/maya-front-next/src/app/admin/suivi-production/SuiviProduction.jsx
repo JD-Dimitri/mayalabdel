@@ -101,8 +101,8 @@ function OperationsBanner({ tick, go }) {
   if (!s.data || s.data.operationsOpen) return null;
   return (
     <p className="sp-lock" role="status">
-      Mode préparation : les opérations sur le stock, les commandes et les paiements sont fermées tant que le stock n&apos;est pas relié aux récoltes de la Gestion.
-      Consultation, fiches, devises et coordonnées bancaires restent disponibles.{" "}
+      Mode préparation : les réservations, commandes, paiements, expéditions et corrections de stock sont fermés tant que les conditions d&apos;ouverture ne sont pas remplies.
+      Consultation, fiches, devises, coordonnées bancaires, synchronisation et création d&apos;articles depuis la Gestion restent disponibles.{" "}
       <button type="button" className="sp-link" onClick={() => go("parametres")}>Paramètres</button>
     </p>
   );
@@ -276,14 +276,16 @@ function Stock({ tick, refresh }) {
   const [detail, setDetail] = useState(null);
   return (
     <>
+      <GestionLink tick={tick} refresh={refresh} />
       <Section title="Stock centralisé" note="Disponible = commercialisable − réservés − vendus. Une pièce vendue non expédiée reste physiquement présente. Seule l'administration modifie le stock.">
         <State s={s} />
         {s.data && (
-          <Table head={["Variété", "Millésime", "Lot", "Prix", "Commercialisable", "Réservés", "Vendus", "Disponibles", "À expédier", "Expédiés", "Livrés", "Pertes", "Quarantaine", ""]}
-            empty="Aucun article en stock. Les quantités se créent à partir de la production réelle de la Gestion."
+          <Table head={["Article", "Composition (bocaux de la Gestion)", "Millésime", "Lot", "Prix", "Commercialisable", "Réservés", "Vendus", "Disponibles", "À expédier", "Expédiés", "Livrés", "Pertes", "Quarantaine", ""]}
+            empty="Aucun article en stock. Les articles se créent ci-dessus, à partir des récoltes publiées de la Gestion."
             rows={s.data.map((i) => (
               <tr key={i.id}>
-                <td>{i.varietyLabel}</td><td>{i.vintage || "—"}</td><td>{i.lotRef || "—"}</td><td>{i.unitPriceMinor == null ? "non fixé" : fmt(i.unitPriceMinor, "EUR")}</td>
+                <td>{i.varietyLabel}{i.source !== "gestion" && <span className="sp-warn sp-small"> (ancien article sans lien Gestion)</span>}</td>
+                <td className="sp-small">{i.composition?.length ? i.composition.map((c) => `${c.jarsPerUnit} × ${c.label}`).join(" + ") : "—"}</td><td>{i.vintage || "—"}</td><td>{i.lotRef || "—"}</td><td>{i.unitPriceMinor == null ? "non fixé" : fmt(i.unitPriceMinor, "EUR")}</td>
                 <td>{i.total}</td>
                 <td><button type="button" className="sp-link" onClick={() => setDetail({ item: i, statut: "reserves" })}>{i.reserved}</button></td>
                 <td><button type="button" className="sp-link" onClick={() => setDetail({ item: i, statut: "vendus" })}>{i.sold}</button></td>
@@ -293,17 +295,59 @@ function Stock({ tick, refresh }) {
               </tr>
             ))} />
         )}
-        <EditForm label="Ajouter un article commercialisable" onDone={refresh} submit={(v) => act("stock.create", v)} fields={[
-          { name: "varietyKey", label: "Clé de variété", required: true, help: "identique à la variété de la Gestion (ex. baies-roses)" },
-          { name: "varietyLabel", label: "Nom de la variété", required: true },
-          { name: "vintage", label: "Millésime" }, { name: "harvestRef", label: "Récolte" }, { name: "lotRef", label: "Lot" }, { name: "collection", label: "Collection" },
-          { name: "total", label: "Coffrets commercialisables", required: true, type: "number", min: 0, step: 1 },
-          { name: "produced", label: "Coffrets produits", type: "number", min: 0, step: 1 },
-          { name: "unitPrice", label: "Prix de référence (EUR)", inputMode: "decimal", placeholder: "ex. 250.00", help: "laisser vide tant que le prix n'est pas validé" },
-        ]} />
       </Section>
       {detail && <StockDetail detail={detail} close={() => setDetail(null)} refresh={refresh} tick={tick} />}
     </>
+  );
+}
+
+/** V9-03 — liaison Gestion → stock : lots (lignes de récolte), bocaux engagés, anomalies, création. */
+function GestionLink({ tick, refresh }) {
+  const [g, reload] = useView("gestion", {}, [tick]);
+  const [msg, setMsg] = useState("");
+  const d = g.data;
+  const lotOptions = (d?.lots || []).filter((l) => l.status === "actif" && l.jarsFree > 0).map((l) => [l.lineId, `${l.varietyName} ${l.year || ""} R${l.harvestNumber || "?"} — ${l.jarsFree} bocal(aux) libre(s)`]);
+  const STATUS = { actif: "publiée", non_publie: "fiche non publiée", retire: "retirée de la Gestion" };
+  return (
+    <Section title="Liaison avec la Gestion" note="La Gestion est la source de vérité des bocaux produits ; le Suivi de production, celle des mouvements commerciaux. Seules les récoltes dont la fiche est publiée sont commercialisables. Un coffret ou une collection se compose de bocaux, selon la composition saisie ici.">
+      <State s={g} />
+      {d && (
+        <>
+          <div className="sp-actions">
+            <button type="button" className="sp-btn" onClick={async () => { setMsg("Synchronisation…"); try { const r = await act("gestion.sync", {}); setMsg(`Synchronisée : ${r.created} nouvelle(s) ligne(s), ${r.updated} modifiée(s), ${r.retired} retirée(s), ${r.openAnomalies} anomalie(s) ouverte(s).`); reload(); refresh(); } catch (e) { setMsg(e.message); } }}>Synchroniser maintenant</button>
+            <span className="sp-small">{d.lastSuccess ? `Dernière synchronisation réussie : ${date(d.lastSuccess.finished_at)}` : "Jamais synchronisée"}{d.lastRun && d.lastRun.status !== "reussie" ? ` · dernière exécution : ${d.lastRun.status}` : ""}</span>
+            {msg && <span className="sp-ok" role="status">{msg}</span>}
+          </div>
+          {d.anomalies.length > 0 && (
+            <div className="sp-lock" role="alert">
+              <strong>Anomalies de cohérence ({d.anomalies.length})</strong> — aucun article n&apos;est modifié automatiquement :
+              <ul>{d.anomalies.map((a) => <li key={a.id}>{a.detail} <span className="sp-small">({date(a.at)})</span></li>)}</ul>
+            </div>
+          )}
+          <Table head={["Variété", "Nom scientifique", "Récolte", "Bocaux produits (Gestion)", "Bocaux engagés", "Bocaux libres", "Fiche", "Codes"]}
+            empty="Aucune ligne de récolte dans la Gestion."
+            rows={d.lots.map((l) => (
+              <tr key={l.lineId}><td>{l.varietyName}</td><td><em>{l.scientificName || "—"}</em></td><td>{l.year || "—"} R{l.harvestNumber || "?"}</td>
+                <td>{l.jarsProduced}</td><td>{l.jarsCommitted}</td><td className={l.jarsFree < 0 ? "sp-err" : ""}>{l.jarsFree}</td>
+                <td className={l.status === "actif" ? "" : "sp-warn"}>{STATUS[l.status]}</td><td>{l.codesDefinitive ? "définitifs" : "—"}</td></tr>
+            ))} />
+          <EditForm label="Créer un article depuis la Gestion" onDone={() => { reload(); refresh(); }} submit={(v) => act("stock.createFromGestion", {
+            label: v.label, collection: v.collection, unit: v.unit, total: v.total, unitPrice: v.unitPrice, lotRef: v.lotRef,
+            compositions: [1, 2, 3, 4].map((n) => ({ lineId: v[`line${n}`], jarsPerUnit: v[`jars${n}`] })).filter((c) => c.lineId),
+          })} fields={[
+            { name: "label", label: "Nom de l'article", help: "facultatif pour un seul miel (nom de la variété repris)", wide: true },
+            { name: "unit", label: "Unité vendue", required: true, type: "select", options: [["coffret", "Coffret"], ["collection", "Collection"], ["bocal", "Bocal seul"]] },
+            { name: "collection", label: "Collection" }, { name: "lotRef", label: "Référence de lot commercial" },
+            { name: "line1", label: "Miel 1 (ligne de récolte)", required: true, type: "select", options: lotOptions }, { name: "jars1", label: "Bocaux du miel 1 par unité", required: true, type: "number", min: 1, step: 1, default: 1 },
+            { name: "line2", label: "Miel 2 (facultatif)", type: "select", options: lotOptions }, { name: "jars2", label: "Bocaux du miel 2 par unité", type: "number", min: 1, step: 1 },
+            { name: "line3", label: "Miel 3 (facultatif)", type: "select", options: lotOptions }, { name: "jars3", label: "Bocaux du miel 3 par unité", type: "number", min: 1, step: 1 },
+            { name: "line4", label: "Miel 4 (facultatif)", type: "select", options: lotOptions }, { name: "jars4", label: "Bocaux du miel 4 par unité", type: "number", min: 1, step: 1 },
+            { name: "total", label: "Unités à assembler", required: true, type: "number", min: 1, step: 1, help: "contrôlé contre les bocaux libres de chaque ligne" },
+            { name: "unitPrice", label: "Prix de référence (EUR)", inputMode: "decimal", placeholder: "ex. 250.00", help: "laisser vide tant que le prix n'est pas validé" },
+          ]} />
+        </>
+      )}
+    </Section>
   );
 }
 
@@ -667,6 +711,7 @@ function Banques({ tick, refresh }) {
 
 function Parametres({ tick, refresh }) {
   const [s] = useView("parametres", {}, [tick]);
+  const [oc] = useView("ouverture", {}, [tick]);
   const [j] = useView("journal", {}, [tick]);
   return (
     <>
@@ -681,7 +726,15 @@ function Parametres({ tick, refresh }) {
             <dt>Ancienneté maximale d&apos;un taux</dt><dd>{s.data.maxAgeHours} h</dd>
           </dl>
         )}
-        {s.data && <EditForm label={s.data.operationsOpen ? "Fermer les opérations commerciales" : "Ouvrir les opérations commerciales"} stepUp onDone={refresh} submit={(_v, password) => act("settings.set", { key: "commerce.operationsOuvertes", value: !s.data.operationsOpen }, password)} fields={[{ name: "confirm", label: s.data.operationsOpen ? "Je confirme la fermeture" : "Je confirme que le stock est relié aux récoltes validées de la Gestion", required: true, type: "checkbox", wide: true }]} />}
+        {oc.data && (
+          <>
+            <h3 className="sp-h3">Conditions d&apos;ouverture des opérations commerciales</h3>
+            <p className="sp-note">Le mot de passe ne suffit pas : l&apos;ouverture est refusée par le serveur tant qu&apos;une condition manque.</p>
+            <Table head={["", "Condition", "État"]} rows={oc.data.checks.map((c) => <tr key={c.key}><td className={c.ok ? "sp-ok" : "sp-err"}>{c.ok ? "✓" : "✗"}</td><td>{c.label}</td><td className="sp-small">{c.detail}</td></tr>)} />
+          </>
+        )}
+        <EditForm label="Valider les conditions commerciales" stepUp onDone={refresh} submit={(v, password) => act("conditions.validate", { value: v.confirm === true }, password)} fields={[{ name: "confirm", label: "Prix, pays ouverts, délais de paiement et d'expédition renseignés et validés (décocher pour retirer la validation)", type: "checkbox", wide: true }]} />
+        {s.data && (s.data.operationsOpen || oc.data?.ready) && <EditForm label={s.data.operationsOpen ? "Fermer les opérations commerciales" : "Ouvrir les opérations commerciales"} stepUp onDone={refresh} submit={(_v, password) => act("settings.set", { key: "commerce.operationsOuvertes", value: !s.data.operationsOpen }, password)} fields={[{ name: "confirm", label: s.data.operationsOpen ? "Je confirme la fermeture" : "Je confirme que le stock est relié aux récoltes validées de la Gestion", required: true, type: "checkbox", wide: true }]} />}
         <EditForm label="Modifier la validité des instructions" stepUp onDone={refresh} submit={(v, password) => act("settings.set", { key: "payments.instructionValidityHours", value: Number(v.value) }, password)} fields={[{ name: "value", label: "Heures (1 à 720)", required: true, type: "number", min: 1, step: 1 }]} />
         <EditForm label="Modifier l'ancienneté maximale des taux" stepUp onDone={refresh} submit={(v, password) => act("settings.set", { key: "fx.maxAgeHours", value: Number(v.value) }, password)} fields={[{ name: "value", label: "Heures (24 à 720)", required: true, type: "number", min: 24, step: 1 }]} />
         <EditForm label="Modifier les devises acceptées" stepUp onDone={refresh} submit={(v, password) => act("settings.set", { key: "payments.acceptedCurrencies", value: v.value }, password)} fields={[{ name: "value", label: "Codes ISO", required: true, multiple: true, placeholder: "EUR, USD, JPY" }]} />
@@ -714,6 +767,7 @@ const CSS = `
 .sp-err { color:#f0907a; }
 .sp-warn { color:#f4c77c; }
 .sp-ok { color:#9fd49f; font-size:14px; }
+.sp-lock ul { margin:8px 0 0; padding-inline-start:20px; }
 .sp-lock { border:1px solid rgba(217,163,95,.45); background:#0d0d0d; color:#f4c77c; font-style:italic; font-size:14px; line-height:1.55; padding:12px 14px; margin:0 0 18px; }
 .sp-small { font-size:12px; color:rgba(255,255,255,.6); max-width:360px; overflow-wrap:anywhere; }
 .sp-ltr { direction:ltr; unicode-bidi:isolate; font-variant-numeric:tabular-nums; }

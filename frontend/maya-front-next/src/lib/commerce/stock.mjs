@@ -91,12 +91,52 @@ export function correctStock(db, who, itemId, delta, reason) {
   assertAdmin(who);
   if (!Number.isInteger(delta) || delta === 0) throw new CommerceError("QUANTITE_INVALIDE", "Correction invalide.");
   if (!String(reason || "").trim()) throw new CommerceError("MOTIF_OBLIGATOIRE", "Motif obligatoire.");
-  return move(db, who, itemId, "correction", Math.abs(delta), { total: delta }, { reason });
+  return tx(db, () => {
+    // V9-03 : assembler des unités supplémentaires consomme des bocaux de la Gestion.
+    if (delta > 0) assertJarCapacity(db, itemId, delta);
+    return move(db, who, itemId, "correction", Math.abs(delta), { total: delta }, { reason });
+  });
+}
+
+// ── V9-03 : capacité en bocaux (Gestion = source de vérité des quantités produites) ──────
+//
+// Unités d'un article ayant consommé des bocaux = total + pertes + quarantaine : une perte ou un
+// retour ne rend jamais un bocal à la Gestion. Bocaux engagés sur une ligne de récolte =
+// somme, sur les articles qui la composent, de (unités consommées × bocaux par unité).
+
+/** Bocaux engagés par ligne de récolte de la Gestion : Map(line_id → bocaux). */
+export function committedJars(db) {
+  const rows = db.prepare(`SELECT c.line_id, SUM((s.total + s.lost + s.quarantine) * c.jars_per_unit) jars
+    FROM stock_compositions c JOIN stock_items s ON s.id = c.stock_item_id GROUP BY c.line_id`).all();
+  return new Map(rows.map((r) => [r.line_id, Number(r.jars) || 0]));
+}
+
+/**
+ * Refuse (à appeler DANS une transaction) l'assemblage de `extraUnits` unités de plus d'un article
+ * si l'une des lignes qui le composent n'a pas assez de bocaux libres dans la Gestion.
+ * Un article sans composition (ancien article manuel) ne peut plus être augmenté.
+ */
+export function assertJarCapacity(db, itemId, extraUnits, compositions = null) {
+  const comp = compositions || db.prepare("SELECT line_id, jars_per_unit FROM stock_compositions WHERE stock_item_id = ?").all(itemId);
+  if (!comp.length) throw new CommerceError("SANS_COMPOSITION", "Article sans composition reliée à la Gestion : aucune unité ne peut y être ajoutée.", 409);
+  const engaged = committedJars(db);
+  for (const c of comp) {
+    const lot = db.prepare("SELECT * FROM gestion_lots WHERE line_id = ?").get(c.line_id);
+    if (!lot) throw new CommerceError("LOT_INCONNU", "Ligne de récolte inconnue : synchronisez la Gestion.", 409);
+    if (lot.status !== "actif") throw new CommerceError("LOT_INDISPONIBLE", `${lot.variety_name} ${lot.year || ""} R${lot.harvest_number || "?"} : fiche non publiée ou ligne retirée de la Gestion.`, 409);
+    const need = extraUnits * c.jars_per_unit;
+    const free = lot.jars_produced - (engaged.get(c.line_id) || 0);
+    if (need > free) throw new CommerceError("BOCAUX_INSUFFISANTS", `${lot.variety_name} ${lot.year || ""} R${lot.harvest_number || "?"} : ${need} bocal(aux) nécessaire(s), ${Math.max(0, free)} libre(s) sur ${lot.jars_produced} produit(s) dans la Gestion.`, 409);
+  }
 }
 
 export function listStock(db) {
+  const comp = db.prepare(`SELECT c.stock_item_id, c.line_id, c.jars_per_unit, g.variety_name, g.year, g.harvest_number
+    FROM stock_compositions c LEFT JOIN gestion_lots g ON g.line_id = c.line_id`).all();
   return db.prepare("SELECT * FROM stock_items WHERE status = 'actif' ORDER BY variety_label, vintage, lot_ref").all()
-    .map((r) => ({ id: r.id, varietyKey: r.variety_key, varietyLabel: r.variety_label, vintage: r.vintage, harvestRef: r.harvest_ref, lotRef: r.lot_ref, collection: r.collection, unit: r.unit, unitPriceMinor: r.unit_price_minor, priceCurrency: r.price_currency, ...snapshot(r) }));
+    .map((r) => ({ id: r.id, varietyKey: r.variety_key, varietyLabel: r.variety_label, vintage: r.vintage, harvestRef: r.harvest_ref, lotRef: r.lot_ref, collection: r.collection, unit: r.unit, unitPriceMinor: r.unit_price_minor, priceCurrency: r.price_currency, source: r.source,
+      composition: comp.filter((c) => c.stock_item_id === r.id).map((c) => ({ lineId: c.line_id, jarsPerUnit: c.jars_per_unit, label: `${c.variety_name || "?"} ${c.year || ""} R${c.harvest_number || "?"}` })),
+      ...snapshot(r) }));
 }
 
 export function movements(db, itemId, limit = 200) {

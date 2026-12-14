@@ -465,14 +465,16 @@ test("§045 — journal des mouvements : type, quantité, auteur, état précéd
     const { item, client } = setupSales(db);
     reserve(db, ADMIN, { clientId: client, lines: [{ stockItemId: item, qty: 3 }] });
     recordLoss(db, ADMIN, item, 2, "Casse (test)");
-    correctStock(db, ADMIN, item, 1, "Inventaire (test)");
+    correctStock(db, ADMIN, item, -1, "Inventaire (test)");
+    // V9-03 : un article sans composition Gestion ne peut plus être augmenté.
+    assert.throws(() => correctStock(db, ADMIN, item, 1, "Inventaire (test)"), { code: "SANS_COMPOSITION" });
     assert.throws(() => recordLoss(db, ADMIN, item, 1, ""), { code: "MOTIF_OBLIGATOIRE" });
     const m = movements(db, item);
     assert.deepEqual(m.map((x) => x.type), ["correction", "perte", "reservation", "conditionnement"]);
     assert.equal(m[1].before.available, 117);
     assert.equal(m[1].after.available, 115);
     assert.equal(m[1].actor, "admin-test");
-    assert.equal(listStock(db)[0].available, 116);
+    assert.equal(listStock(db)[0].available, 114);
   } finally { t.done(); }
 });
 
@@ -484,18 +486,22 @@ test("Déploiement V9 — verrou serveur : opérations commerciales fermées par
   try {
     const { action, view, LOCKED_ACTIONS } = await import("../../src/lib/commerce/service.mjs");
     assert.equal(view("etat", ADMIN).operationsOpen, false, "fermé par défaut");
-    await assert.rejects(action("stock.create", ADMIN, { varietyKey: "x", varietyLabel: "X (fictif)", total: 5 }), (e) => e.code === "OPERATIONS_FERMEES" && e.status === 423);
+    await assert.rejects(action("order.reserve", ADMIN, { clientId: "x", lines: [] }), (e) => e.code === "OPERATIONS_FERMEES" && e.status === 423);
     for (const a of ["order.reserve", "payment.confirm", "shipment.create"]) assert.ok(LOCKED_ACTIONS.has(a), a);
+    // V9-03 : saisie manuelle des quantités désactivée (aucune double saisie).
+    await assert.rejects(action("stock.create", ADMIN, { varietyKey: "x", varietyLabel: "X (fictif)", total: "5" }), (e) => e.code === "SAISIE_MANUELLE_DESACTIVEE");
     // Les fonctions non liées au stock restent disponibles.
     const { id } = await action("client.create", ADMIN, { category: "direct", lastName: "Verrou", email: "verrou@example.test", country: "FR" });
     assert.ok(id);
     await assert.rejects(action("settings.set", ADMIN, { key: "commerce.operationsOuvertes", value: "oui" }), (e) => e.code === "PARAMETRE_INVALIDE");
-    await action("settings.set", ADMIN, { key: "commerce.operationsOuvertes", value: true });
-    assert.equal(view("etat", ADMIN).operationsOpen, true);
-    const created = await action("stock.create", ADMIN, { varietyKey: "x", varietyLabel: "X (fictif)", total: "5" });
-    assert.ok(created.id);
+    // V9-03 : le mot de passe (vérifié par la route) ne suffit pas, les conditions techniques manquent.
+    await assert.rejects(action("settings.set", ADMIN, { key: "commerce.operationsOuvertes", value: true }), (e) => e.code === "CONDITIONS_NON_REMPLIES" && e.checks.some((c) => c.key === "comptes" && !c.ok));
+    assert.equal(view("etat", ADMIN).operationsOpen, false, "toujours fermé");
+    assert.equal(view("ouverture", ADMIN).ready, false);
+    // La fermeture reste toujours possible et journalisée.
+    await action("settings.set", ADMIN, { key: "commerce.operationsOuvertes", value: false });
     const journal = view("journal", ADMIN);
-    assert.ok(journal.some((a) => a.action === "parametre.modifier" && a.entity_id === "commerce.operationsOuvertes"), "ouverture journalisée");
+    assert.ok(journal.some((a) => a.action === "parametre.modifier" && a.entity_id === "commerce.operationsOuvertes"), "fermeture journalisée");
     await assert.rejects(action("stock.create", { role: "collaborateur", id: "c1" }, {}), "jamais pour un non-Admin");
   } finally {
     closeCommerceDb(path);

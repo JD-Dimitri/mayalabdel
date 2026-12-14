@@ -168,6 +168,12 @@ export function withStore(dataset, mutator) {
   const run = previous.catch(() => {}).then(async () => {
     const store = readStore(dataset);
     const result = await mutator(store);
+    // V9-03 : une ligne de récolte engagée dans le stock commercial ne peut ni disparaître ni
+    // descendre sous ses bocaux engagés. Contrôle AVANT écriture : en cas de refus, rien n'est écrit.
+    if (dataset === "real") {
+      const { assertGestionCompatible } = await import("../commerce/gestionLink.mjs");
+      await assertGestionCompatible(store);
+    }
     writeStoreAtomic(dataset, store);
     return result;
   });
