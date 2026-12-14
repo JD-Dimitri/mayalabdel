@@ -41,28 +41,33 @@ Chaque section V9 d'un domaine compte **1** si elle est réalisée et testée, *
 
 Une interface sans moteur ni test compte 0,5 au plus. Un service simulé ne compte jamais comme opérationnel (§101).
 
-## 3. Jauges (14/12/2026, après le lot V9-L18a)
+## 3. Jauges (14/12/2026, après le lot V9-L02-16, moteur commercial Admin)
+
+> Ces jauges mesurent le **code et ses tests**, côté Admin. Rien de ce lot n'est en ligne.
+> Les espaces collaborateur, partenaire et client commercial (connexion individuelle) n'existent pas encore : chaque section qui en dépend reste partielle.
 
 ```
-GESTION SCIENTIFIQUE  [######----]  56 %   §008-§016 : 2 faites, 6 partielles, 1 manquante (organoleptique)
-TRAÇABILITÉ           [######----]  56 %   §017-§024 : 2 faites, 5 partielles, 1 manquante (image/vidéo ruches-troncs)
-COLLABORATEURS        [----------]   0 %   §035
-PARTENAIRES           [----------]   0 %   §036
-CLIENTS               [----------]   0 %   §037-§039 (seuls les droits d'accès aux coffrets existent)
-STOCKS                [----------]   0 %   §042-§045
-RÉSERVATIONS          [----------]   0 %   §040, §041, §044
-COMMANDES             [----------]   0 %   §034, §067
-PAIEMENTS             [----------]   0 %   §052-§054, §064-§066, §068
-DEVISES               [----------]   0 %   §055-§061, §069
-EXPÉDITIONS           [----------]   0 %   §048-§051
-SÉCURITÉ              [###-------]  31 %   §071-§081, §087, §092 : 1 faite, 6 partielles, 6 manquantes
-CORRESPONDANCES       [#######---]  67 %   §025-§031, §082-§086 : 4 faites, 8 partielles
-TRADUCTIONS           [######----]  63 %   12 espaces du §006 : 6 faits, 3 partiels, 3 absents
-RESPONSIVE            non mesuré           audit global du LOT 20 ; Eurofins et Correspondance vérifiées (320 à 1920 px)
-TESTS                 [###-------]  33 %   §093 11/31, §094 0/23, §095 5/19, §096 13/16
+GESTION SCIENTIFIQUE  [######----]  56 %   §008-§016 : inchangé
+TRAÇABILITÉ           [######----]  56 %   §017-§024 : inchangé
+COLLABORATEURS        [#####-----]  50 %   §035 partiel : fiche et portefeuille créés par Admin ; espace individuel ⬜
+PARTENAIRES           [#####-----]  50 %   §036 partiel : catégorie et portefeuille distincts ; espace individuel ⬜
+CLIENTS               [###-------]  33 %   §037 partiel (doublons contrôlés), §038 ⬜ (espace commercial), §039 partiel
+STOCKS                [########--]  75 %   §044 ✅, §045 ✅ ; §042 et §043 partiels (pas encore d'espaces non-Admin)
+RÉSERVATIONS          [########--]  83 %   §040 ✅, §044 ✅ ; §041 partiel
+COMMANDES             [########--]  75 %   §067 ✅ ; §034 partiel (indicateurs cliquables non recettés au navigateur)
+PAIEMENTS             [########--]  79 %   §052 ✅ §054 ✅ §064 ✅ §066 ✅ ; §053, §065, §068 partiels
+DEVISES               [########--]  81 %   §055 ✅ §058 ✅ §059 ✅ §061 ✅ §069 ✅ ; §056, §057, §060 partiels
+EXPÉDITIONS           [#########-]  88 %   §048 ✅ §050 ✅ §051 ✅ ; §049 partiel (visibilité hors Admin)
+SÉCURITÉ              [###-------]  31 %   inchangé (permissions serveur du moteur testées, comptées au LOT 17)
+CORRESPONDANCES       [#######---]  67 %   inchangé
+TRADUCTIONS           [######----]  63 %   inchangé
+RESPONSIVE            non mesuré           audit global du LOT 20
+TESTS                 [###-------]  33 %   non recompté : 18 tests commerce ajoutés (164/164 au total) ; recompte au LOT 21
 
-GLOBAL (moyenne des 15 domaines mesurés)  [##--------]  20 %
+GLOBAL (moyenne des 15 domaines mesurés)  [######----]  61 %
 ```
+
+Lecture prudente : le passage de 20 % à 61 % vient du moteur et de l'écran Admin. Les parcours 2 et 3 du §102 (collaborateur, client) restent impossibles tant que les espaces individuels n'existent pas.
 
 ## 4. Registre par section
 
@@ -97,15 +102,15 @@ GLOBAL (moyenne des 15 domaines mesurés)  [##--------]  20 %
 | **029** | **Motifs, objet et message préremplis, jamais envoyés automatiquement** | ✅ | **Lot V9-L18a** |
 | **030** | **Réception Admin : motif, origine, pays, langue, suivi, réponse** | ✅ | **Lot V9-L18a** (code) ; ⏸ essai réel de réception à autoriser |
 | 031 | Assistance commune | 🟡 | Tous les accès existants ✅ ; futurs espaces à brancher au même composant |
-| 032-034 | Suivi de production, tableau de bord, statuts | ⬜ | LOTS 09 à 16 |
-| 035-039 | Collaborateurs, partenaires, clients, VIP, en attente | ⬜ | LOTS 06 et 07 |
-| 040-045 | Pré-réservations, prévisions, stock, journal | ⬜ | LOTS 08 à 10 |
-| 046-047 | Statistiques par pays | ⬜ | LOT 16 |
-| 048-051 | Expéditions, livraisons, retours | ⬜ | LOT 15 |
-| 052-054 | Virement et espèces (ni Stripe ni PayPal) | ⬜ | LOT 11 |
-| 055-061, 069 | Devises, API de change, conversion, précision | ⬜ | LOT 12 |
-| 062-066 | Coordonnées bancaires, taux figé, rapprochement | ⬜ ⏸ | Moteur à faire ; coordonnées réelles fournies par Admin |
-| 067-068 | Confirmation de paiement idempotente, statistiques | ⬜ | LOT 11 |
+| 032-034 | Suivi de production, tableau de bord, statuts | 🟡 | Lot V9-L02-16 : écran Admin et statuts exacts testés ; recette navigateur complète à faire |
+| 035-039 | Collaborateurs, partenaires, clients, VIP, en attente | 🟡 | Fiches et portefeuilles côté Admin ✅ ; espaces individuels ⬜ |
+| 040-045 | Pré-réservations, prévisions, stock, journal | 🟡 / ✅ | Moteur transactionnel et invariants §044 testés |
+| 046-047 | Statistiques par pays | 🟡 | Vue par pays ; parcours jusqu'au client à recetter |
+| 048-051 | Expéditions, livraisons, retours | 🟡 / ✅ | Directe, groupée, partielle ; retours en quarantaine |
+| 052-054 | Virement et espèces (ni Stripe ni PayPal) | 🟡 / ✅ | Côté Admin ✅ ; parcours client ⬜ |
+| 055-061, 069 | Devises, API de change, conversion, précision | 🟡 / ✅ | ExchangeRate-API (accès ouvert, gratuit) + BCE, saisie manuelle tracée ; calcul en entiers |
+| 062-066 | Coordonnées bancaires, taux figé, rapprochement | 🟡 ⏸ | Moteur ✅ ; coordonnées réelles fournies par Admin |
+| 067-068 | Confirmation de paiement idempotente, statistiques | ✅ / 🟡 | Idempotence testée ; montants par devise, jamais additionnés |
 | 070 | Paramètres commerciaux | ⬜ ⏸ | Conditions par pays : à fournir |
 | 071-079 | Comptes, 2FA, SMS, passkeys, sessions, permissions | 🟡 | Socle partiel (OTP e-mail) ; 🔒 SMS |
 | 080-081 | Sécurité applicative et financière | 🟡 | SEC-00 en ligne ; audit complet au LOT 21 |
@@ -120,6 +125,7 @@ GLOBAL (moyenne des 15 domaines mesurés)  [##--------]  20 %
 | Lot | Objet | Tests | Commit | Push | En ligne |
 |---|---|---|---|---|---|
 | V9-L18a | §027-§031 : « ? » supprimé, assistance commune, motifs, origine, pays, réception Admin | 8 unitaires + recette navigateur (6 langues, 320 à 1920 px) ; suite complète 146/146 | voir journal | voir journal | non (autorisation requise) |
+| V9-L02-16 | Base commerciale `node:sqlite` (migrations versionnées), stocks, réservations, pré-réservations, commandes, paiements (virement, espèces), devises et taux, coordonnées bancaires, rapprochement, expéditions, retours, statistiques par pays ; écran ADMIN > SUIVI DE PRODUCTION | 18 tests commerce (dont réservation concurrente entre processus) ; suite complète 164/164 ; build webpack réussi | voir journal | voir journal | non (migration et mise en ligne à autoriser) |
 
 ## 6. Risques et décisions ouvertes
 
@@ -146,3 +152,10 @@ GLOBAL (moyenne des 15 domaines mesurés)  [##--------]  20 %
   - the prefilled form offers 6 reasons and an optional country, keeps the language, and never sends anything automatically;
   - Admin sees the reason, origin, country and language, with the existing follow-up states and reply.
 - **Open risk R1.** The engraved reference is predictable. An e-mail one-time code at first activation is proposed; the owner must decide.
+- **Lot V9-L02-16 (commercial engine, Admin side, not online).**
+  - A versioned `node:sqlite` database (git-ignored) holds stock, reservations, orders, payments, currencies, bank settings, shipments and returns.
+  - Every stock change is transactional and logged; the §044 invariants and a cross-process race on the last box are tested.
+  - Payments are confirmed only by Admin, idempotently. Amounts are integers in minor units, and currencies are never summed together.
+  - Exchange rates come from ExchangeRate-API (open access, free) and the ECB, with a traced manual fallback and no fictitious rate.
+  - 18 new tests; 164/164 overall; the production build succeeds.
+  - Gauges: global 61 %, measured on code and tests only. Collaborator, partner and client spaces do not exist yet.

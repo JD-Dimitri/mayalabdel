@@ -72,3 +72,8 @@ frontend/maya-front-next/data/sent-emails.log.*.tmp
 frontend/maya-front-next/data/surveillance.json
 frontend/maya-front-next/data/surveillance.json.*
 frontend/maya-front-next/data/surveillance-images/
+
+# V9 — base commerciale (stocks, commandes, paiements) : jamais publiée
+frontend/maya-front-next/data/commerce.sqlite
+frontend/maya-front-next/data/commerce.sqlite-*
+
