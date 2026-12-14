@@ -14,9 +14,11 @@ import { dashboard, byCountry, forecast } from "./stats.mjs";
 import { invertRate, toMinor, formatMinor } from "./money.mjs";
 import { registerCurrency, REFERENCE_CURRENCY } from "./currencies.mjs";
 import { assertAdmin } from "./permissions.mjs";
+import { inviteAccount, blockAccount, revokeSessions, listAccounts, spacesOpen, setSpacesOpen, cancelTokens } from "../accounts/accounts.mjs";
+import { mailReady, sendActivation } from "../accounts/mail.mjs";
 import { autoSyncFromGestion, reconciliation, createItemFromGestion, openingChecks } from "./gestionLink.mjs";
 
-export const STEP_UP_ACTIONS = new Set(["bank.save", "fx.manual", "currency.add", "currency.toggle", "settings.set", "conditions.validate"]);
+export const STEP_UP_ACTIONS = new Set(["bank.save", "fx.manual", "currency.add", "currency.toggle", "settings.set", "conditions.validate", "account.invite", "account.block", "accounts.open"]);
 
 // V9 §006 de la directive de déploiement (14/12/2026) — verrou des opérations commerciales réelles.
 // Tant que le stock commercial n'est pas alimenté par les récoltes de la Gestion (source de vérité
@@ -86,6 +88,7 @@ export function view(name, who, params = {}) {
     case "expeditions": return db.prepare("SELECT s.*, c.last_name client_name, a.last_name actor_name, (SELECT SUM(qty) FROM shipment_lines sl WHERE sl.shipment_id = s.id) qty FROM shipments s LEFT JOIN clients c ON c.id = s.recipient_client_id LEFT JOIN actors a ON a.id = s.recipient_actor_id ORDER BY s.created_at DESC").all();
     case "retours": return db.prepare("SELECT r.*, o.ref, s.variety_label FROM returns r JOIN order_lines l ON l.id = r.order_line_id JOIN orders o ON o.id = l.order_id JOIN stock_items s ON s.id = l.stock_item_id ORDER BY r.created_at DESC").all();
     case "etat": return { operationsOpen: operationsOpen(db) };
+    case "comptes": return { open: spacesOpen(db), mailReady: mailReady(), accounts: listAccounts(db, who) };
     case "gestion": return reconciliation(db);
     case "ouverture": return openingChecks(db);
     case "parametres": return { operationsOpen: operationsOpen(db), acceptedCurrencies: acceptedCurrencies(db), instructionValidityHours: getSetting(db, "payments.instructionValidityHours", DEFAULT_INSTRUCTION_VALIDITY_HOURS), maxAgeHours: getSetting(db, "fx.maxAgeHours", DEFAULT_MAX_AGE_HOURS) };
@@ -94,7 +97,7 @@ export function view(name, who, params = {}) {
   }
 }
 
-export async function action(name, who, p = {}) {
+export async function action(name, who, p = {}, { origin } = {}) {
   const db = openCommerceDb();
   assertAdmin(who);
   if (LOCKED_ACTIONS.has(name) && !operationsOpen(db)) {
@@ -115,6 +118,22 @@ export async function action(name, who, p = {}) {
     }
     case "stock.loss": return recordLoss(db, who, p.itemId, num(p.qty), p.reason);
     case "stock.correct": if (num(p.delta) > 0) await freshGestion(); return correctStock(db, who, p.itemId, num(p.delta), p.reason);
+    // V9-05 — comptes individuels. Le lien d'activation part par e-mail : il n'est jamais renvoyé ici.
+    case "accounts.open":
+      if (p.value === true && !mailReady()) throw new CommerceError("EMAIL_NON_CONFIGURE", "Envoi d'e-mails non configuré : les codes de connexion ne pourraient pas partir.", 409);
+      return setSpacesOpen(db, who, p.value === true);
+    case "account.invite": {
+      if (!spacesOpen(db)) throw new CommerceError("ESPACES_FERMES", "Les espaces individuels sont fermés : ouvrez-les avant d'inviter.", 409);
+      const inv = inviteAccount(db, who, p);
+      try { await sendActivation(inv, origin); } catch (e) {
+        console.error("[comptes] envoi de l'invitation en échec :", e?.code || e?.responseCode || "erreur");
+        cancelTokens(db, inv.accountId);
+        throw new CommerceError("ENVOI_IMPOSSIBLE", "L'invitation n'a pas pu être envoyée : le lien a été annulé. Réessayez.", 502);
+      }
+      return { id: inv.accountId, sent: true };
+    }
+    case "account.block": return blockAccount(db, who, p.accountId, p.blocked === true);
+    case "account.revoke": return revokeSessions(db, who, p.accountId);
     case "actor.create": return { id: createActor(db, who, p) };
     case "client.create": return { id: createClient(db, who, p, { acceptDuplicate: p.acceptDuplicate === true }) };
     case "waitlist.add": return { id: addWaitlist(db, who, { ...p, qty: num(p.qty) }) };

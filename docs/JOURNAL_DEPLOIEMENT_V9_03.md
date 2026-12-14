@@ -65,7 +65,7 @@
 
 ## 5. Retour arrière
 
-`.next` précédent : `~/deployments/V9-0x/next_avant`. Sources : sauvegarde de la version, sans `data/`, `private/` ni `.env*`. Puis `touch tmp/restart.txt`. Le schéma 3 de la base est compatible avec V9-02 (ajouts seulement).
+`.next` précédent : `~/deployments/V9-0x/next_avant`. Sources : sauvegarde de la version, sans `data/`, `private/` ni `.env*`. Puis `touch tmp/restart.txt`. **Attention (corrigé avec V9-05)** : le code refuse une base plus récente que lui. Revenir à V9-02 exige donc aussi de restaurer la copie SQLite prise avant V9-03 (`~/backups/commerce/`).
 
 ---
 

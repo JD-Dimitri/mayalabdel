@@ -6,6 +6,8 @@
 export const SITE_ROUTES = [
   "/",
   "/acces-analyses-eurofins",
+  "/acces-collaborateur",
+  "/acces-espace-client",
   "/admin",
   "/admin/forgot-password",
   "/admin/gestion",

@@ -243,7 +243,7 @@ export function openingChecks(db, { now = new Date() } = {}) {
     { key: "invariants", ok: invariants === 0, label: "Invariants du stock respectés", detail: `${invariants} écart(s)` },
     { key: "banque", ok: banks > 0, label: "Au moins une configuration bancaire active (coordonnées réelles)", detail: `${banks} active(s)` },
     { key: "conditions", ok: conditions, label: "Conditions commerciales validées par Admin (prix, pays, délais)", detail: conditions ? "validées" : "non validées" },
-    { key: "comptes", ok: INDIVIDUAL_ACCOUNTS_READY, label: "Comptes individuels, double authentification et permissions (V9 §071-§078)", detail: INDIVIDUAL_ACCOUNTS_READY ? "livrés" : "en cours de développement" },
+    { key: "comptes", ok: INDIVIDUAL_ACCOUNTS_READY, label: "Comptes individuels, double authentification et permissions (V9 §071-§078)", detail: INDIVIDUAL_ACCOUNTS_READY ? "livrés" : "comptes et permissions livrés ; authentification forte d'Admin à livrer" },
   ];
   return { ready: checks.every((c) => c.ok), checks };
 }

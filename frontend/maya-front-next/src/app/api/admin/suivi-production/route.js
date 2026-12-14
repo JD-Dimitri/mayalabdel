@@ -3,6 +3,7 @@ import { isAdmin, sameOrigin } from "@/lib/gestion/http";
 import { verifyPassword } from "@/lib/admin-auth";
 import { hit, clientIp } from "@/lib/rateLimit";
 import { view, action, autoRefresh, autoSync, STEP_UP_ACTIONS } from "@/lib/commerce/service.mjs";
+import { mailOrigin } from "@/lib/email/luxury.js";
 
 // V9 §032 — API du Suivi de production (Admin). Session administrateur + même origine exigées.
 // Le rôle est fixé ici, côté serveur : aucune donnée du navigateur ne peut l'élever.
@@ -45,7 +46,7 @@ export async function POST(request) {
     if (!verifyPassword(String(body.password || ""))) return NextResponse.json({ ok: false, code: "MOT_DE_PASSE", error: "Mot de passe administrateur requis pour cette opération." }, { status: 401 });
   }
   try {
-    return NextResponse.json({ ok: true, data: safe(await action(body.action, ADMIN, body.payload || {})) });
+    return NextResponse.json({ ok: true, data: safe(await action(body.action, ADMIN, body.payload || {}, { origin: mailOrigin(request) })) });
   } catch (e) {
     return fail(e);
   }

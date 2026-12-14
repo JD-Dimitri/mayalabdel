@@ -304,6 +304,45 @@ const MIGRATIONS = [
   CREATE INDEX sync_anomalies_open ON sync_anomalies(line_id, kind) WHERE resolved_at IS NULL;
   ALTER TABLE stock_items ADD COLUMN source TEXT NOT NULL DEFAULT 'manuel' CHECK (source IN ('manuel','gestion'));
   `,
+  // 4 — V9-05 : comptes individuels (§071-§073, §077). Ajouts seulement. Aucun secret en clair :
+  // mots de passe (scrypt), liens, codes et sessions sont stockés sous forme d'empreintes.
+  `
+  CREATE TABLE accounts (
+    id TEXT PRIMARY KEY,
+    role TEXT NOT NULL CHECK (role IN ('collaborateur','partenaire','client')),
+    subject_id TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE, lang TEXT NOT NULL DEFAULT 'fr',
+    password_hash TEXT,
+    status TEXT NOT NULL CHECK (status IN ('invite','actif','bloque')),
+    failed INTEGER NOT NULL DEFAULT 0, locked_until TEXT,
+    created_at TEXT NOT NULL, created_by TEXT NOT NULL,
+    activated_at TEXT, password_changed_at TEXT, last_login_at TEXT,
+    UNIQUE (role, subject_id),
+    CHECK (status <> 'actif' OR password_hash IS NOT NULL)
+  );
+  CREATE TABLE account_tokens (
+    token_hash TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES accounts(id),
+    kind TEXT NOT NULL CHECK (kind IN ('activation','recuperation')),
+    created_at TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT
+  );
+  CREATE INDEX account_tokens_account ON account_tokens(account_id);
+  CREATE TABLE account_challenges (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES accounts(id),
+    operation TEXT NOT NULL, channel TEXT NOT NULL CHECK (channel IN ('email','sms')),
+    code_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0, sends INTEGER NOT NULL DEFAULT 1, last_sent_at TEXT NOT NULL
+  );
+  CREATE INDEX account_challenges_account ON account_challenges(account_id, created_at);
+  CREATE TABLE account_sessions (
+    id_hash TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES accounts(id),
+    created_at TEXT NOT NULL, last_seen_at TEXT NOT NULL, expires_at TEXT NOT NULL, revoked_at TEXT
+  );
+  CREATE INDEX account_sessions_account ON account_sessions(account_id);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

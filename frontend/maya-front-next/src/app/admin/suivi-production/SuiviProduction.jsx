@@ -424,7 +424,44 @@ function Reseau({ tick, refresh }) {
           { name: "notes", label: "Observations", type: "textarea", wide: true },
         ]} />
       </Section>
+      <Comptes tick={tick} refresh={refresh} actors={actors.data || []} clients={clients.data || []} />
     </>
+  );
+}
+
+// ── Comptes individuels (§071-§079) ─────────────────────────────────────────────────────
+
+function Comptes({ tick, refresh, actors, clients }) {
+  const [s] = useView("comptes", {}, [tick]);
+  const d = s.data;
+  const holders = [
+    ...actors.map((a) => [`${a.kind}|${a.id}`, `${a.last_name} ${a.first_name} (${a.kind})${a.email ? "" : " — sans e-mail"}`]),
+    ...clients.map((c) => [`client|${c.id}`, `${c.last_name} ${c.first_name} (client)${c.email ? "" : " — sans e-mail"}`]),
+  ];
+  const STATUS = { invite: "Invité", actif: "Actif", bloque: "Bloqué" };
+  return (
+    <Section title="Comptes individuels" note="Chaque personne choisit son propre mot de passe, puis confirme chaque connexion par un code envoyé à son adresse. Admin ne connaît jamais les mots de passe. L'accès à un coffret par code produit n'est pas concerné.">
+      <State s={s} />
+      {d && (
+        <>
+          <dl className="sp-dl">
+            <dt>Espaces individuels</dt><dd>{d.open ? "Ouverts" : "Fermés (pages introuvables pour le public)"}</dd>
+            <dt>Envoi d&apos;e-mails</dt><dd>{d.mailReady ? "Configuré" : "Non configuré"}</dd>
+            <dt>Adresses</dt><dd>/acces-collaborateur (collaborateurs et partenaires) ; /acces-espace-client (clients)</dd>
+          </dl>
+          <EditForm key={String(d.open)} label={d.open ? "Fermer les espaces individuels" : "Ouvrir les espaces individuels"} stepUp onDone={refresh} submit={(_v, password) => act("accounts.open", { value: !d.open }, password)} fields={[{ name: "confirm", label: d.open ? "Je confirme la fermeture (toutes les sessions sont déconnectées)" : "Je confirme l'ouverture des pages de connexion", required: true, type: "checkbox", wide: true }]} />
+          <Table head={["Titulaire", "Catégorie", "E-mail", "Statut", "Dernière connexion", "Sessions", ""]} empty="Aucun compte."
+            rows={d.accounts.map((a) => (
+              <tr key={a.id}><td>{a.holder}</td><td>{a.role}</td><td>{a.email}</td><td>{STATUS[a.status]}</td><td>{date(a.last_login_at)}</td><td>{a.sessions}</td>
+                <td>
+                  <EditForm label={a.status === "bloque" ? "Débloquer" : "Bloquer"} stepUp onDone={refresh} submit={(_v, password) => act("account.block", { accountId: a.id, blocked: a.status !== "bloque" }, password)} fields={[]} />
+                  {a.sessions > 0 && <EditForm label="Déconnecter" onDone={refresh} submit={() => act("account.revoke", { accountId: a.id })} fields={[]} />}
+                </td></tr>
+            ))} />
+          {d.open && <EditForm label="Inviter une personne" stepUp onDone={refresh} submit={(v, password) => { const [role, subjectId] = v.holder.split("|"); return act("account.invite", { role, subjectId }, password); }} fields={[{ name: "holder", label: "Titulaire", required: true, type: "select", options: holders, help: "lien d'activation envoyé à l'adresse de la fiche, valable 72 h ; inviter de nouveau annule l'ancien lien" }]} />}
+        </>
+      )}
+    </Section>
   );
 }
 
