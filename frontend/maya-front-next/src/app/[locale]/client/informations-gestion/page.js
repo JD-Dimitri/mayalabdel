@@ -13,6 +13,7 @@ import UsedCodeNotice from "@/components/UsedCodeNotice";
 import ClientVerify from "./ClientVerify";
 import { translateWeather, localizedVarietyText } from "@/lib/gestion/i18n.mjs";
 import { APIARY_TEXT, SECTORS, RELIEFS, ENVIRONMENTS, ACCESS_MODES, DIFFICULTIES, labelOf } from "@/lib/gestion/apiary.mjs";
+import RuchesTroncs from "@/components/client/RuchesTroncs";
 
 const T = {
   fr: { validity: "Votre code est valable 6 mois à compter de sa première utilisation.", ambiguous: "Ce code existe dans plusieurs récoltes : choisissez celle de votre bocal.", title: "Espace client", intro: "Saisissez le code reçu pour consulter les informations de votre miel.", code: "Votre code", submit: "Consulter", loading: "Vérification…", notFound: "Code inconnu ou inactif.", tooMany: "Trop de tentatives. Réessayez dans quelques minutes.", error: "Service momentanément indisponible.", year: "Année", harvest: "Récolte", harvestNo: "n°", date: "Date", schedule: "Horaires", weather: "Météo", temperature: "Température", humidity: "Humidité", place: "Lieu", altitude: "Altitude", terroir: "Terroir", references: "Vos codes produit", analyses: "Analyses", view: "Consulter", download: "Télécharger", noDoc: "Aucune analyse n’est encore associée à ce miel.", other: "Saisir un autre code", privacy: "Ce code est personnel : ne le partagez pas." },
@@ -170,6 +171,8 @@ const FICHE = {
   ja: { yours: "お客様の蜂蜜", place: "採蜜地", collection: "コレクション", essence: "蜂蜜の種類", boxEssence: "化粧箱の木材", origin: "産地", vintage: "ヴィンテージ", botanicalOrigin: "植物の由来", characteristics: "特徴", botanical: "植物に関する情報", extra: "補足情報", jars: "この品種の瓶数", jarsTotal: "採蜜全体の瓶数", unitWeight: "1瓶の重量", relief: "地形", weather: "採蜜時の天気", season: "季節", rain: "降水量", sunshine: "日照", wind: "風", particular: "特記事項", slope: "傾斜", facing: "斜面の向き", sea: "海までの距離", unesco: "ユネスコ世界遺産の登録範囲内に位置", analysis: "Eurofins 分析", map: "地図", world: "世界", ocean: "インド洋", island: "レユニオン島", heritage: "ユネスコ世界遺産", heritageNote: "「レユニオン島の尖峰群、圏谷群および岩壁群」は2010年に世界遺産に登録されました。公式の境界はこの地図には描かれていません。ユネスコの公式地図をご覧ください。", heritageLink: "公式地図（UNESCO）", approx: "おおよその位置（約1km）。養蜂場保護のため。", preview: "管理者プレビュー — お客様に表示される内容（コードの利用は記録されません）。", previewCode: "コードでプレビュー", previewAll: "公開中のすべてのシート", noFiche: "公開中のシートはまだありません。", kinds: { montagneux: "山岳地形" } },
   ko: { yours: "고객님의 꿀", place: "수확지", collection: "컬렉션", essence: "꿀 종류", boxEssence: "상자 목재", origin: "원산지", vintage: "빈티지", botanicalOrigin: "식물 기원", characteristics: "특징", botanical: "식물 정보", extra: "추가 정보", jars: "이 품종의 병 수", jarsTotal: "수확 전체 병 수", unitWeight: "병당 무게", relief: "지형", weather: "수확 당시 날씨", season: "계절", rain: "강수량", sunshine: "일조", wind: "바람", particular: "특이 사항", slope: "경사", facing: "사면 방향", sea: "바다까지 거리", unesco: "유네스코 세계유산 등재 구역 내 위치", analysis: "Eurofins 분석", map: "지도", world: "세계", ocean: "인도양", island: "레위니옹섬", heritage: "유네스코 세계유산", heritageNote: "‘레위니옹섬의 봉우리, 권곡, 절벽’은 2010년 세계유산에 등재되었습니다. 공식 경계는 이 지도에 표시되지 않습니다. 유네스코 공식 지도를 참고하세요.", heritageLink: "공식 지도 (UNESCO)", approx: "대략적인 위치(약 1km), 양봉장 보호를 위함.", preview: "관리자 미리보기 — 고객이 보는 화면 (코드 사용은 집계되지 않음).", previewCode: "코드로 미리보기", previewAll: "게시된 모든 시트", noFiche: "아직 게시된 시트가 없습니다.", kinds: { montagneux: "산악 지형" } },
 };
+// V9 §021 — sommaire quand plusieurs miels sont associés au coffret ou à la récolte.
+const YOUR_HONEYS = { fr: "Vos miels", en: "Your honeys", ar: "أنواع عسلك", zh: "您的蜂蜜目录", ja: "お客様の蜂蜜一覧", ko: "고객님의 꿀 목록" };
 const REUNION = { lat: -21.115, lon: 55.536 };
 const HERITAGE_URL = { fr: "https://whc.unesco.org/fr/list/1317/", en: "https://whc.unesco.org/en/list/1317/" };
 const HERITAGE_Q = "Pitons, cirques et remparts de l'île de la Réunion";
@@ -327,6 +330,7 @@ export default function ClientInformationsPage() {
   const R = REPORT[lang] || REPORT.fr;
   const [openDoc, setOpenDoc] = useState(null);
   const [mapView, setMapView] = useState({ kind: "island" });
+  const [selectedFiche, setSelectedFiche] = useState(null); // sommaire « Vos miels »
   const [preview, setPreview] = useState(false);
   const [previewInput, setPreviewInput] = useState("");
   const F = FICHE[lang] || FICHE.fr;
@@ -398,6 +402,15 @@ export default function ClientInformationsPage() {
     window.addEventListener("hashchange", fromHash);
     return () => { window.removeEventListener("hashchange", fromHash); clearTimeout(id); };
   }, [check, loadPreview, lang]);
+
+  // Sommaire « Vos miels » : une fiche affichée à la fois ; par défaut celle du coffret du client.
+  const fiches = data?.fiches || [];
+  const shownFiche = fiches.find((f) => f.id === selectedFiche) || fiches.find((f) => f.own) || fiches[0];
+  const choose = (f) => {
+    setSelectedFiche(f.id);
+    // La carte unique suit le miel choisi, sans faire défiler la page.
+    setMapView(f.location ? { kind: "point", lat: f.location.lat, lon: f.location.lon, precision: f.location.precision, name: f.variety } : { kind: "island" });
+  };
 
   const fmtDate = (d) => { try { return new Date(d).toLocaleDateString(LOCALE[lang]); } catch { return d; } };
 
@@ -518,6 +531,7 @@ export default function ClientInformationsPage() {
         )}
         {status === "ok" && data && (
           <>
+            <RuchesTroncs lang={lang} />
             {data.space && (tr(data.space.welcome) || data.space.images?.length > 0 || data.space.blocks?.length > 0) && (
               <section className="ci-honey ci-space">
                 {tr(data.space.welcome) && <p className="ci-desc ci-welcome" dir="auto">{tr(data.space.welcome)}</p>}
@@ -535,7 +549,19 @@ export default function ClientInformationsPage() {
                 ))}
               </section>
             )}
-            {data.fiches?.length > 0 && data.fiches.map((f) => <FicheCard key={f.id} f={f} lang={lang} t={t} fmtDate={fmtDate} onPlace={place} />)}
+            {fiches.length > 1 && (
+              <nav className="ci-honey ci-sum" aria-label={YOUR_HONEYS[lang] || YOUR_HONEYS.fr}>
+                <p className="ci-title" style={{ textAlign: "start", letterSpacing: ".2em" }}>{YOUR_HONEYS[lang] || YOUR_HONEYS.fr}</p>
+                <div className="ci-map-nav" style={{ margin: 0 }}>
+                  {fiches.map((f) => (
+                    <button key={f.id} type="button" className={`ci-chip${f.id === shownFiche.id ? " is-on" : ""}`} aria-pressed={f.id === shownFiche.id} onClick={() => choose(f)}>
+                      {f.color && <span className="ci-dot" style={{ background: f.color, marginInlineEnd: 8 }} />}{f.variety}{f.own && !fiches.every((x) => x.own) ? ` · ${F.yours}` : ""}
+                    </button>
+                  ))}
+                </div>
+              </nav>
+            )}
+            {shownFiche && <FicheCard key={shownFiche.id} f={shownFiche} lang={lang} t={t} fmtDate={fmtDate} onPlace={place} />}
             {preview && !data.fiches?.length && <p className="ci-desc" style={{ textAlign: "center" }}>{F.noFiche}</p>}
             {(data.fiches?.length > 0 || preview) && <ClientMap view={mapView} setView={setMapView} lang={lang} />}
             {!data.fiches?.length && honeys.map((h, i) => (

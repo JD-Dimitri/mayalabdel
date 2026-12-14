@@ -15,17 +15,6 @@ export async function POST(request) {
 
   setPassword(password);
 
-  const username = process.env.ADMIN_USERNAME || "";
-  // Cookie de pré-remplissage (non-httpOnly pour lecture JS) — expire dans 90 secondes
-  const prefillValue = Buffer.from(`${username}|${password}`).toString("base64");
-
-  const response = NextResponse.json({ ok: true });
-  response.cookies.set("maya-reset-prefill", prefillValue, {
-    httpOnly: false,
-    sameSite: "strict",
-    maxAge: 90,
-    path: "/admin",
-  });
-
-  return response;
+  // Ni identifiant ni mot de passe dans un cookie ou une adresse : Admin les saisit lui-même.
+  return NextResponse.json({ ok: true });
 }

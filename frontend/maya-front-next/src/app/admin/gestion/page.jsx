@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { verifySession } from "@/lib/admin-auth";
 import GestionModule from "./GestionModule";
@@ -33,12 +34,12 @@ export default async function GestionPage() {
       <GestionModule />
 
       <div style={{ textAlign: "center", marginTop: "48px" }}>
-        <a
+        <Link
           href="/admin"
           style={{ ...serif, color: "rgba(244,199,124,0.40)", fontSize: "15px", letterSpacing: ".32em", textTransform: "uppercase", textDecoration: "none" }}
         >
           ← Dashboard admin
-        </a>
+        </Link>
       </div>
     </div>
   );

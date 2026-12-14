@@ -923,7 +923,7 @@ test("V5.1 double vérification e-mail + SMS : parcours, activation atomique, re
   process.env.SMS_PROVIDER = "test";
   process.env.NODE_ENV = "production";
   assert.equal(sms.smsReady(), false, "simulateur interdit en production");
-  process.env.NODE_ENV = env.n || "test";
+  process.env.NODE_ENV = "test"; // le lanceur Node d'o2switch impose « production »
   process.env.SMS_TEST_OUTBOX = join(tmp, "sms-outbox.json");
   assert.equal(sms.smsReady(), true);
 

@@ -11,12 +11,14 @@ import { translations } from "@/data/translations";
 // Les 3 états sont superposés au même endroit, seule l'opacité change
 function BurgerDrop({ isOpen }) {
   const [phase, setPhase] = useState("bars");
+  const [lastOpen, setLastOpen] = useState(isOpen);
+  if (lastOpen !== isOpen) { setLastOpen(isOpen); setPhase("drop"); } // ajusté pendant le rendu
 
   useEffect(() => {
-    setPhase("drop");
+    if (phase !== "drop") return undefined;
     const t = setTimeout(() => setPhase(isOpen ? "x" : "bars"), 280);
     return () => clearTimeout(t);
-  }, [isOpen]);
+  }, [isOpen, phase]);
 
   const layer = {
     position: "absolute",

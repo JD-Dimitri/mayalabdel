@@ -5,7 +5,7 @@
 export default function LogoText() {
   return (
     <strong style={{ fontWeight: 700, fontStyle: "normal" }}>
-      Maya l'abdel
+      Maya l&apos;abdel
       <sup style={{ fontSize: "0.35em", verticalAlign: "super", letterSpacing: 0 }}>®</sup>
     </strong>
   );

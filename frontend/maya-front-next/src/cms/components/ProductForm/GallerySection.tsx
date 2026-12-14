@@ -35,7 +35,7 @@ export default function GallerySection({ productId, value, onUploaded }: Props) 
   }
 
   if (!productId) {
-    return <p className="pcms-hint" style={serif}>Enregistrez d'abord la fiche pour pouvoir y ajouter des images.</p>;
+    return <p className="pcms-hint" style={serif}>Enregistrez d&apos;abord la fiche pour pouvoir y ajouter des images.</p>;
   }
 
   return (

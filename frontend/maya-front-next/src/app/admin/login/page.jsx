@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import LogoText from "@/components/ui/LogoText";
@@ -39,27 +39,16 @@ const HONEYCOMB_LIT_SVG = `
 const honeycombUrl    = `url("data:image/svg+xml,${encodeURIComponent(HONEYCOMB_SVG)}")`;
 const honeycombLitUrl = `url("data:image/svg+xml,${encodeURIComponent(HONEYCOMB_LIT_SVG)}")`;
 
+const noSubscribe = () => () => {};
+
 export default function AdminLoginPage() {
   const router = useRouter();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [resetSuccess, setResetSuccess] = useState(false);
-
-  useEffect(() => {
-    if (!window.location.search.includes("prefill=1")) return;
-    const raw = document.cookie.split(";").find(c => c.trim().startsWith("maya-reset-prefill="));
-    if (!raw) return;
-    try {
-      const val = decodeURIComponent(raw.trim().split("=").slice(1).join("="));
-      const [u, p] = atob(val).split("|");
-      if (u) setUsername(u);
-      if (p) setPassword(p);
-      setResetSuccess(true);
-    } catch { /* ignore */ }
-    document.cookie = "maya-reset-prefill=;max-age=0;path=/admin";
-  }, []);
+  // Retour de réinitialisation : simple message. Le mot de passe n'est jamais transmis ni prérempli.
+  const resetSuccess = useSyncExternalStore(noSubscribe, () => new URLSearchParams(window.location.search).get("reset") === "1", () => false);
 
   async function handleSubmit(e) {
     e.preventDefault();

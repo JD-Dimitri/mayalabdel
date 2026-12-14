@@ -11,6 +11,14 @@ type View = "list" | "form";
 type BulkAction = "reset_codes" | "delete_all";
 type Counts = { productCount: number; codeCount: number };
 
+const LOAD_ERROR = "Impossible de charger les fiches produits.";
+
+async function fetchProducts(): Promise<Product[]> {
+  const res = await fetch("/api/admin/products");
+  const data = await res.json();
+  return data.products || [];
+}
+
 // CMS Produits — remplace l'ancien EurofinsGestion.jsx (codes clients/
 // prospects/produit simple, supprimés). Une fiche produit complète (7
 // sections, voir src/cms/types/product.ts) est désormais la source unique
@@ -34,18 +42,23 @@ export default function ProduitsGestion() {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch("/api/admin/products");
-      const data = await res.json();
-      setProducts(data.products || []);
+      setProducts(await fetchProducts());
     } catch {
-      setError("Impossible de charger les fiches produits.");
+      setError(LOAD_ERROR);
     } finally {
       setLoading(false);
     }
   }
 
+  // Premier chargement : l'état initial est déjà « chargement » ; une réponse arrivée après
+  // la fermeture de l'écran est ignorée.
   useEffect(() => {
-    loadProducts();
+    let live = true;
+    fetchProducts()
+      .then((list) => { if (live) setProducts(list); })
+      .catch(() => { if (live) setError(LOAD_ERROR); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
   }, []);
 
   async function handleDelete(id: string) {

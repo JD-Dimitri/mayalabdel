@@ -39,7 +39,7 @@ export default function DocumentsSection({ productId, value, onUploaded }: Props
   }
 
   if (!productId) {
-    return <p className="pcms-hint" style={serif}>Enregistrez d'abord la fiche pour pouvoir y attacher des documents.</p>;
+    return <p className="pcms-hint" style={serif}>Enregistrez d&apos;abord la fiche pour pouvoir y attacher des documents.</p>;
   }
 
   return (

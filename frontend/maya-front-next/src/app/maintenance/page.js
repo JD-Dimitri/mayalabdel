@@ -634,7 +634,8 @@ export default function MaintenancePage() {
   }, []);
 
   // Repère t=0 des animations CSS (solarBeamOne etc. démarrent au montage, sans délai).
-  const pageStartRef = useRef(Date.now());
+  const pageStartRef = useRef(0);
+  useEffect(() => { pageStartRef.current = Date.now(); }, []);
 
   // Le faisceau (solarBeamOne, cycle de 13s) commence à apparaître à 12% (1.56s)
   // et a fini de disparaître à 60% (7.8s). Le son doit démarrer 3s avant son

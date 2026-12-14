@@ -80,8 +80,7 @@ export default function EntreeResidencePage() {
     }
 
     if (stage === "door-cycle") {
-      let i = 0;
-      setDoorCycleIdx(0);
+      let i = 0; // scène jouée une seule fois : doorCycleIdx vaut déjà 0
       cycleIntervalRef.current = setInterval(() => {
         i = (i + 1) % DOOR_CYCLE_IMAGES.length;
         setDoorCycleIdx(i);

@@ -54,7 +54,7 @@ function ResetPasswordForm() {
       });
       if (res.ok) {
         setStatus("done");
-        setTimeout(() => router.push("/admin/login?prefill=1"), 1800);
+        setTimeout(() => router.push("/admin/login?reset=1"), 1800);
       } else {
         const data = await res.json();
         setError(data.error || "Lien invalide ou expiré.");
