@@ -80,3 +80,12 @@ test("§030 — API : motif, origine et paragraphes du message conservés, liste
   assert.ok(api.includes("sanitizeMessage"), "paragraphes conservés");
   assert.ok(api.includes('hit(`contact:'), "limitation anti-abus conservée");
 });
+
+test("Décision de Dimitri (14/12) — espace client : ni « ? », ni phrase de validité, ni phrase « code personnel » sous le formulaire", () => {
+  const page = read("src/app/[locale]/client/informations-gestion/page.js");
+  assert.ok(!page.includes("{t.validity}"), "phrase de validité retirée");
+  assert.ok(!page.includes("{t.privacy}"), "phrase « code personnel » retirée");
+  assert.ok(!page.includes("cch-"), "aucune trace de l'ancien « ? »");
+  assert.ok(!/>\s*\?\s*</.test(page), "aucun bouton « ? »");
+});
+

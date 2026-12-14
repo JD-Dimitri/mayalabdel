@@ -424,7 +424,6 @@ export default function ClientInformationsPage() {
         .ci-btn { border:1.5px solid rgba(217,163,95,.7); border-radius:9999px; padding:6px 20px; font-style:italic; color:#d9a35f; background:transparent; cursor:pointer; font-family:inherit; font-size:15px; }
         .ci-btn:disabled { opacity:.5; cursor:default; }
         .ci-submit-row { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; width:100%; }
-        .ci-submit-row .cch-panel { flex:0 0 100%; }
         .ci-msg { text-align:center; margin-top:18px; color:rgba(217,130,95,.9); }
         .ci-honey { border:1px solid rgba(217,163,95,.25); padding:22px; margin:0 0 26px; }
         .ci-welcome { text-align:center; font-style:italic; }
@@ -491,7 +490,6 @@ export default function ClientInformationsPage() {
                 <button type="submit" className="ci-btn" disabled={status === "loading" || !code.trim()}>{status === "loading" ? t.loading : t.submit}</button>
               </div>
             </form>
-            <p className="ci-validity" style={{ textAlign: "center", fontStyle: "italic", fontSize: 14, color: "rgba(245,240,232,.6)", margin: "14px 0 0" }}>{t.validity}</p>
             {status === "refused" && (message === "alreadyUsed" || message === "expired") && <UsedCodeNotice code={lastCode} lang={lang} expired={message === "expired"} />}
             {status === "refused" && message !== "alreadyUsed" && message !== "expired" && <p className="ci-msg" role="alert">{t[message] || t.notFound}</p>}
             {choices && (
@@ -504,7 +502,6 @@ export default function ClientInformationsPage() {
                 ))}
               </div>
             )}
-            <p className="ci-note">{t.privacy}</p>
           </>
         )}
 

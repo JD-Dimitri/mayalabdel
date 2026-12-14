@@ -244,7 +244,6 @@ export default function ClientVerify({ lang = "fr", initialCode = "", onSession 
         .cv-code-row { display:flex; align-items:flex-end; gap:0; }
         .cv-code-row .cv-field { flex:1 1 auto; }
         .cv-row { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:6px; margin-top:4px; }
-        .cv-row .cch-panel { flex:0 0 100%; }
         .cv-btn { min-height:44px; border:1.5px solid rgba(217,163,95,.7); border-radius:9999px; padding:0 18px; font-style:italic; color:#d9a35f; background:transparent; cursor:pointer; font-family:inherit; font-size:15px; }
         .cv-btn:disabled { opacity:.45; cursor:default; }
         .cv-btn--main { font-style:normal; letter-spacing:.12em; font-size:13px; color:#000; background:#d9a35f; border-color:#d9a35f; }
