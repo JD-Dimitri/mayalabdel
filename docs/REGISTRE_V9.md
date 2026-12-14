@@ -41,33 +41,54 @@ Chaque section V9 d'un domaine compte **1** si elle est réalisée et testée, *
 
 Une interface sans moteur ni test compte 0,5 au plus. Un service simulé ne compte jamais comme opérationnel (§101).
 
-## 3. Jauges (14/12/2026, après le lot V9-L02-16, moteur commercial Admin)
+## 3. Jauges (14/12/2026, 21:05, après les déploiements V9-01 et V9-02)
 
-> Ces jauges mesurent le **code et ses tests**, côté Admin. Rien de ce lot n'est en ligne.
-> Les espaces collaborateur, partenaire et client commercial (connexion individuelle) n'existent pas encore : chaque section qui en dépend reste partielle.
+Les colonnes distinguent sept états (directive du 14/12) :
+
+- **A** code implémenté ;
+- **B** tests automatisés ;
+- **C** recette navigateur ;
+- **D** sécurité ;
+- **E** configuration externe ;
+- **F** déployé ;
+- **G** validé en production.
+
+Méthode : par section du domaine, 1 = fait, 0,5 = partiel, 0 = absent. « s.o. » = sans objet.
+
+Règles de lecture :
+- Un moteur sans parcours utilisateur reste partiel en A.
+- Une interface sans recette compte 0 en C.
+- Un service simulé ne compte jamais.
 
 ```
-GESTION SCIENTIFIQUE  [######----]  56 %   §008-§016 : inchangé
-TRAÇABILITÉ           [######----]  56 %   §017-§024 : inchangé
-COLLABORATEURS        [#####-----]  50 %   §035 partiel : fiche et portefeuille créés par Admin ; espace individuel ⬜
-PARTENAIRES           [#####-----]  50 %   §036 partiel : catégorie et portefeuille distincts ; espace individuel ⬜
-CLIENTS               [###-------]  33 %   §037 partiel (doublons contrôlés), §038 ⬜ (espace commercial), §039 partiel
-STOCKS                [########--]  75 %   §044 ✅, §045 ✅ ; §042 et §043 partiels (pas encore d'espaces non-Admin)
-RÉSERVATIONS          [########--]  83 %   §040 ✅, §044 ✅ ; §041 partiel
-COMMANDES             [########--]  75 %   §067 ✅ ; §034 partiel (indicateurs cliquables non recettés au navigateur)
-PAIEMENTS             [########--]  79 %   §052 ✅ §054 ✅ §064 ✅ §066 ✅ ; §053, §065, §068 partiels
-DEVISES               [########--]  81 %   §055 ✅ §058 ✅ §059 ✅ §061 ✅ §069 ✅ ; §056, §057, §060 partiels
-EXPÉDITIONS           [#########-]  88 %   §048 ✅ §050 ✅ §051 ✅ ; §049 partiel (visibilité hors Admin)
-SÉCURITÉ              [###-------]  31 %   inchangé (permissions serveur du moteur testées, comptées au LOT 17)
-CORRESPONDANCES       [#######---]  67 %   inchangé
-TRADUCTIONS           [######----]  63 %   inchangé
-RESPONSIVE            non mesuré           audit global du LOT 20
-TESTS                 [###-------]  33 %   non recompté : 18 tests commerce ajoutés (164/164 au total) ; recompte au LOT 21
+DOMAINE               A code  B tests  C recette  D sécu  E config ext.      F déployé  G validé prod
+GESTION SCIENTIFIQUE   56 %    50 %     40 %       50 %   s.o.               56 %       45 %
+TRAÇABILITÉ            56 %    45 %     30 %       50 %   s.o.               56 %       40 %
+COLLABORATEURS         25 %    25 %     25 %       25 %   s.o.               25 %        0 %
+PARTENAIRES            25 %    25 %     25 %       25 %   s.o.               25 %        0 %
+CLIENTS                33 %    33 %     33 %       25 %   s.o.               33 %        0 %
+STOCKS                 75 %    75 %     75 %       75 %   lien Gestion ⬜     75 %        0 %
+RÉSERVATIONS           83 %    83 %     83 %       75 %   s.o.               83 %        0 %
+COMMANDES              75 %    75 %     75 %       75 %   s.o.               75 %        0 %
+PAIEMENTS              79 %    79 %     70 %       70 %   banque réelle ⏸     79 %        0 %
+DEVISES                81 %    81 %     81 %       75 %   fournisseur ✅      81 %        0 %
+EXPÉDITIONS            88 %    88 %     88 %       75 %   transporteurs ⏸    88 %        0 %
+SÉCURITÉ               31 %    31 %     25 %       31 %   SMS ⏸              31 %       25 %
+CORRESPONDANCES        60 %    55 %     55 %       55 %   réception réelle ⏸  60 %       40 %
+TRADUCTIONS            63 %    50 %     45 %       s.o.   s.o.               63 %       55 %
+RESPONSIVE             non mesuré globalement ; Suivi de production 320-1920 px ✅ ; Eurofins et espace client ✅
+TESTS                  165 tests automatisés ; recette Suivi de production 71/71 ; recompte §093-§096 au LOT 21
 
-GLOBAL (moyenne des 15 domaines mesurés)  [######----]  61 %
+GLOBAL (moyenne A des 14 domaines mesurés)  [######----]  59 %
+GLOBAL validé en production (G)             [#---------]  15 %
 ```
 
-Lecture prudente : le passage de 20 % à 61 % vient du moteur et de l'écran Admin. Les parcours 2 et 3 du §102 (collaborateur, client) restent impossibles tant que les espaces individuels n'existent pas.
+**Justification des évolutions depuis 14:00 :**
+
+- **Collaborateurs et partenaires, colonne A : 50 % → 25 %.** La nouvelle règle compte partielle une section dont le parcours utilisateur manque. Ces espaces individuels n'existent pas encore ; seule la fiche côté Admin existe.
+- **Correspondances, colonne A : 67 % → 60 %.** Les §028 et §031 ont été retirés à la demande de Dimitri : ils sortent du calcul.
+- **Domaines commerciaux, colonne G : 0 %.** Le code est déployé mais verrouillé : aucune opération réelle n'est ouverte, et Dimitri n'a pas fait de recette authentifiée en ligne.
+- **Global A : 61 % → 59 %**, pour les deux corrections ci-dessus.
 
 ## 4. Registre par section
 
@@ -102,7 +123,7 @@ Lecture prudente : le passage de 20 % à 61 % vient du moteur et de l'écran Adm
 | **029** | **Motifs, objet et message préremplis, jamais envoyés automatiquement** | ✅ | **Lot V9-L18a** |
 | **030** | **Réception Admin : motif, origine, pays, langue, suivi, réponse** | ✅ | **Lot V9-L18a** (code) ; ⏸ essai réel de réception à autoriser |
 | 031 | Assistance commune | ⛔ | Composant commun supprimé avec le §028 (décision de Dimitri, 14/12) |
-| 032-034 | Suivi de production, tableau de bord, statuts | 🟡 | Lot V9-L02-16 : écran Admin et statuts exacts testés ; recette navigateur complète à faire |
+| 032-034 | Suivi de production, tableau de bord, statuts | 🟡 | Lot V9-L02-16 : écran Admin et statuts exacts testés ; recette navigateur 71/71 ✅ ; en ligne, opérations verrouillées |
 | 035-039 | Collaborateurs, partenaires, clients, VIP, en attente | 🟡 | Fiches et portefeuilles côté Admin ✅ ; espaces individuels ⬜ |
 | 040-045 | Pré-réservations, prévisions, stock, journal | 🟡 / ✅ | Moteur transactionnel et invariants §044 testés |
 | 046-047 | Statistiques par pays | 🟡 | Vue par pays ; parcours jusqu'au client à recetter |
@@ -124,8 +145,11 @@ Lecture prudente : le passage de 20 % à 61 % vient du moteur et de l'écran Adm
 
 | Lot | Objet | Tests | Commit | Push | En ligne |
 |---|---|---|---|---|---|
-| V9-L18a | §027-§031 : « ? » supprimé, assistance commune, motifs, origine, pays, réception Admin | 8 unitaires + recette navigateur (6 langues, 320 à 1920 px) ; suite complète 146/146 | voir journal | voir journal | non (autorisation requise) |
-| V9-L02-16 | Base commerciale `node:sqlite` (migrations versionnées), stocks, réservations, pré-réservations, commandes, paiements (virement, espèces), devises et taux, coordonnées bancaires, rapprochement, expéditions, retours, statistiques par pays ; écran ADMIN > SUIVI DE PRODUCTION | 18 tests commerce (dont réservation concurrente entre processus) ; suite complète 164/164 ; build webpack réussi | voir journal | voir journal | non (migration et mise en ligne à autoriser) |
+| V9-L18a | §027-§031 : « ? » supprimé, assistance commune, motifs, origine, pays, réception Admin | 8 unitaires + recette navigateur (6 langues, 320 à 1920 px) ; suite complète 146/146 | `cf47620` | ✅ | ✅ V9-01 (assistance ensuite retirée) |
+| V9-L02-16 | Base commerciale `node:sqlite` (migrations versionnées), stocks, réservations, pré-réservations, commandes, paiements (virement, espèces), devises et taux, coordonnées bancaires, rapprochement, expéditions, retours, statistiques par pays ; écran ADMIN > SUIVI DE PRODUCTION | 18 tests commerce (dont réservation concurrente entre processus) ; suite complète 164/164 ; build webpack réussi | voir journal | voir journal | ✅ V9-01, opérations verrouillées ; base créée vide |
+| V9-verrou | Verrou serveur des opérations commerciales, onglets mobiles | 165/165 ; recette navigateur 71/71 | `2ddeeea` | ✅ | ✅ V9-01 (BUILD_ID `JqfEh8pRPPC2-UPhpomw8`) |
+| V9-accès | Retrait de l'assistance sous les boutons (Eurofins, espace client, double vérification) | 8/8 | `0968980` | ✅ | ✅ V9-01 |
+| V9-espace-client | Retrait des phrases de validité et « code personnel », dernière trace du « ? » | 9/9 + navigateur FR, EN, AR | `e2e04b7` | ✅ | ✅ V9-02 (BUILD_ID `T6DgPuFuIcbD9ZIoh1D8p`) |
 
 ## 6. Risques et décisions ouvertes
 
@@ -159,3 +183,9 @@ Lecture prudente : le passage de 20 % à 61 % vient du moteur et de l'écran Adm
   - Exchange rates come from ExchangeRate-API (open access, free) and the ECB, with a traced manual fallback and no fictitious rate.
   - 18 new tests; 164/164 overall; the production build succeeds.
   - Gauges: global 61 %, measured on code and tests only. Collaborator, partner and client spaces do not exist yet.
+- **Deployments V9-01 and V9-02 (14 Dec 2026, live).**
+  - The commerce engine is live but locked server-side until stock is fed from Gestion harvests.
+  - The empty commerce database was created; backup and restore were verified.
+  - The assistance sentence, the "?" and the two client-area sentences were removed.
+  - Gauges now use seven columns (A code to G validated in production): global code 59 %, validated in production 15 %.
+  - Log: `docs/JOURNAL_DEPLOIEMENT_V9_01.md`.

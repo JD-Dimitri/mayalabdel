@@ -496,6 +496,16 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 mayalabdel "whoami; hostname; pwd"
 18. Vérifier les six langues (FR, EN, AR, ZH, JA, KO).
 19. Rédiger le bilan et le journal de déploiement (version, commits, BUILD_ID, sauvegarde, contrôles).
 
+**Mise à jour du 14/12/2026 (V9)** :
+- **Adresse IP du poste** : quand le port 22 ne répond plus alors que HTTPS fonctionne, l'adresse IP publique du poste a changé. Dimitri l'autorise de nouveau dans le pare-feu SSH de cPanel. On ne régénère pas la clé, et on ne désactive jamais la vérification de l'identité du serveur.
+- **Build sans activer l'environnement** : `export PATH=~/nodevenv/apps/maya-front-next/22/bin:$PATH`, puis `npm run build`. Aucun `npm install` si `package*.json` sont inchangés.
+- **Copie de `.next`** avant le build (`cp -a .next ~/deployments/<version>/next_avant`), pour un retour arrière immédiat si le build échoue.
+- **Base commerciale `data/commerce.sqlite`** (mode WAL, droits 600) :
+  - elle est protégée comme le reste de `data/` : jamais transférée, jamais écrasée ;
+  - sauvegarde cohérente : `VACUUM INTO '~/backups/commerce/commerce_<horodatage>.sqlite'` depuis `node:sqlite`, puis `sha256sum` et `chmod 600` ;
+  - ne jamais copier le seul fichier `.sqlite` pendant que l'application écrit, car le WAL ne serait pas inclus ;
+  - restauration : application arrêtée ou opérations verrouillées, copie de la sauvegarde vers `data/commerce.sqlite`, suppression des fichiers `-wal` et `-shm` périmés, `touch tmp/restart.txt`.
+
 **Point d'attention** : le `.htaccess` du dossier racine du domaine contient des directives Passenger en double. Deux lignes rassemblent plusieurs directives sur une seule ligne. Le site fonctionne : ne rien modifier sans accord. Il faudra les examiner lors d'une intervention autorisée sur la configuration.
 
 **Images** : après déploiement, contrôler l'image servie (taille et SHA-256) pour détecter une ancienne copie dans le dossier racine du domaine ou un cache (voir § 49 du registre V5, image Endemic Cinnamon Honey).
@@ -516,3 +526,9 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 mayalabdel "whoami; hostname; pwd"
   - an `rsync --dry-run` **without `--delete`** and a check of the protected files;
   - **then wait for the owner's approval**;
   - then install, build on the server, restart Passenger, run the online and six-language checks, and write the deployment log.
+- **Update (14 Dec 2026, V9):**
+  - When SSH times out but HTTPS works, the PC's public IP has changed: the owner re-authorizes it in cPanel. Never regenerate keys or turn off host-key checking.
+  - Build with the app's Node on the PATH, without activating the environment.
+  - Copy `.next` aside before building.
+  - Back up the commerce SQLite database with `VACUUM INTO` (WAL-safe), never by copying the file while the app writes.
+
