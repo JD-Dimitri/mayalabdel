@@ -98,10 +98,10 @@ Lecture prudente : le passage de 20 % à 61 % vient du moteur et de l'écran Adm
 | 025 | Trois accès distincts | 🟡 | Eurofins ✅ ; `/acces-collaborateur` et `/acces-espace-client` ⬜ |
 | 026 | Page Eurofins, terminologie | 🟡 | Harmoniser « référence du coffret », « code produit » et « code client » (libellé et texte d'intro) |
 | **027** | **Suppression du « ? »** | ✅ | **Lot V9-L18a** |
-| **028** | **Assistance discrète sous le bouton** | ✅ | **Lot V9-L18a** |
+| **028** | **Assistance discrète sous le bouton** | ⛔ | **Retirée le 14/12 à la demande de Dimitri** (commit 0968980) : la phrase et le lien n'apparaissent plus sous les boutons d'accès. Le formulaire de Correspondance privée garde ses motifs. |
 | **029** | **Motifs, objet et message préremplis, jamais envoyés automatiquement** | ✅ | **Lot V9-L18a** |
 | **030** | **Réception Admin : motif, origine, pays, langue, suivi, réponse** | ✅ | **Lot V9-L18a** (code) ; ⏸ essai réel de réception à autoriser |
-| 031 | Assistance commune | 🟡 | Tous les accès existants ✅ ; futurs espaces à brancher au même composant |
+| 031 | Assistance commune | ⛔ | Composant commun supprimé avec le §028 (décision de Dimitri, 14/12) |
 | 032-034 | Suivi de production, tableau de bord, statuts | 🟡 | Lot V9-L02-16 : écran Admin et statuts exacts testés ; recette navigateur complète à faire |
 | 035-039 | Collaborateurs, partenaires, clients, VIP, en attente | 🟡 | Fiches et portefeuilles côté Admin ✅ ; espaces individuels ⬜ |
 | 040-045 | Pré-réservations, prévisions, stock, journal | 🟡 / ✅ | Moteur transactionnel et invariants §044 testés |
