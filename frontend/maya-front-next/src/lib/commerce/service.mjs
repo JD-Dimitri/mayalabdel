@@ -17,6 +17,20 @@ import { assertAdmin } from "./permissions.mjs";
 
 export const STEP_UP_ACTIONS = new Set(["bank.save", "fx.manual", "currency.add", "currency.toggle", "settings.set"]);
 
+// V9 §006 de la directive de déploiement (14/12/2026) — verrou des opérations commerciales réelles.
+// Tant que le stock commercial n'est pas alimenté par les récoltes de la Gestion (source de vérité
+// des quantités), les opérations qui modifient le stock, les commandes ou les paiements sont
+// refusées CÔTÉ SERVEUR. Admin l'ouvre explicitement (mot de passe redemandé, opération journalisée).
+export const OPERATIONS_SETTING = "commerce.operationsOuvertes";
+export const LOCKED_ACTIONS = new Set([
+  "stock.create", "stock.loss", "stock.correct", "prereservation.convert", "order.reserve", "order.cancel",
+  "instructions.generate", "payment.record", "payment.confirm", "shipment.create", "shipment.advance",
+  "return.record", "return.decide",
+]);
+export function operationsOpen(db) {
+  return getSetting(db, OPERATIONS_SETTING, false) === true;
+}
+
 const num = (v) => (v === "" || v == null ? undefined : Number(v));
 
 function currencyTable(db, now = new Date()) {
@@ -68,7 +82,8 @@ export function view(name, who, params = {}) {
     case "prereservations": return db.prepare("SELECT p.*, c.last_name, c.first_name, c.country FROM prereservations p JOIN clients c ON c.id = p.client_id ORDER BY p.created_at DESC").all();
     case "expeditions": return db.prepare("SELECT s.*, c.last_name client_name, a.last_name actor_name, (SELECT SUM(qty) FROM shipment_lines sl WHERE sl.shipment_id = s.id) qty FROM shipments s LEFT JOIN clients c ON c.id = s.recipient_client_id LEFT JOIN actors a ON a.id = s.recipient_actor_id ORDER BY s.created_at DESC").all();
     case "retours": return db.prepare("SELECT r.*, o.ref, s.variety_label FROM returns r JOIN order_lines l ON l.id = r.order_line_id JOIN orders o ON o.id = l.order_id JOIN stock_items s ON s.id = l.stock_item_id ORDER BY r.created_at DESC").all();
-    case "parametres": return { acceptedCurrencies: acceptedCurrencies(db), instructionValidityHours: getSetting(db, "payments.instructionValidityHours", DEFAULT_INSTRUCTION_VALIDITY_HOURS), maxAgeHours: getSetting(db, "fx.maxAgeHours", DEFAULT_MAX_AGE_HOURS) };
+    case "etat": return { operationsOpen: operationsOpen(db) };
+    case "parametres": return { operationsOpen: operationsOpen(db), acceptedCurrencies: acceptedCurrencies(db), instructionValidityHours: getSetting(db, "payments.instructionValidityHours", DEFAULT_INSTRUCTION_VALIDITY_HOURS), maxAgeHours: getSetting(db, "fx.maxAgeHours", DEFAULT_MAX_AGE_HOURS) };
     case "journal": return db.prepare("SELECT * FROM audit ORDER BY id DESC LIMIT 300").all();
     default: throw new CommerceError("VUE_INCONNUE", "Vue inconnue.", 404);
   }
@@ -77,6 +92,9 @@ export function view(name, who, params = {}) {
 export async function action(name, who, p = {}) {
   const db = openCommerceDb();
   assertAdmin(who);
+  if (LOCKED_ACTIONS.has(name) && !operationsOpen(db)) {
+    throw new CommerceError("OPERATIONS_FERMEES", "Opérations commerciales non ouvertes : le stock n'est pas encore relié aux récoltes de la Gestion. Ouverture dans Paramètres.", 423);
+  }
   switch (name) {
     case "stock.create": return { id: createStockItem(db, who, { ...p, total: num(p.total), produced: num(p.produced), unitPriceMinor: p.unitPrice ? Number(toMinor(p.unitPrice, "EUR")) : null }) };
     case "stock.loss": return recordLoss(db, who, p.itemId, num(p.qty), p.reason);
@@ -119,7 +137,7 @@ export async function action(name, who, p = {}) {
       return { ok: true };
     }
     case "settings.set": {
-      const allowed = { "payments.instructionValidityHours": (v) => Number.isInteger(v) && v >= 1 && v <= 720, "fx.maxAgeHours": (v) => Number.isInteger(v) && v >= 24 && v <= 720, "payments.acceptedCurrencies": (v) => Array.isArray(v) && v.every((c) => /^[A-Z]{3}$/.test(c)) };
+      const allowed = { "payments.instructionValidityHours": (v) => Number.isInteger(v) && v >= 1 && v <= 720, "fx.maxAgeHours": (v) => Number.isInteger(v) && v >= 24 && v <= 720, "payments.acceptedCurrencies": (v) => Array.isArray(v) && v.every((c) => /^[A-Z]{3}$/.test(c)), [OPERATIONS_SETTING]: (v) => typeof v === "boolean" };
       if (!allowed[p.key] || !allowed[p.key](p.value)) throw new CommerceError("PARAMETRE_INVALIDE", "Paramètre invalide.");
       setSetting(db, p.key, p.value, who.id);
       audit(db, who.id, "parametre.modifier", "setting", p.key, { value: p.value });

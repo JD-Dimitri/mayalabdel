@@ -475,3 +475,31 @@ test("§045 — journal des mouvements : type, quantité, auteur, état précéd
     assert.equal(listStock(db)[0].available, 116);
   } finally { t.done(); }
 });
+
+test("Déploiement V9 — verrou serveur : opérations commerciales fermées par défaut, ouverture explicite et journalisée", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "maya-commerce-lock-"));
+  const path = join(dir, "commerce.sqlite");
+  const previous = process.env.COMMERCE_DB_PATH;
+  process.env.COMMERCE_DB_PATH = path;
+  try {
+    const { action, view, LOCKED_ACTIONS } = await import("../../src/lib/commerce/service.mjs");
+    assert.equal(view("etat", ADMIN).operationsOpen, false, "fermé par défaut");
+    await assert.rejects(action("stock.create", ADMIN, { varietyKey: "x", varietyLabel: "X (fictif)", total: 5 }), (e) => e.code === "OPERATIONS_FERMEES" && e.status === 423);
+    for (const a of ["order.reserve", "payment.confirm", "shipment.create"]) assert.ok(LOCKED_ACTIONS.has(a), a);
+    // Les fonctions non liées au stock restent disponibles.
+    const { id } = await action("client.create", ADMIN, { category: "direct", lastName: "Verrou", email: "verrou@example.test", country: "FR" });
+    assert.ok(id);
+    await assert.rejects(action("settings.set", ADMIN, { key: "commerce.operationsOuvertes", value: "oui" }), (e) => e.code === "PARAMETRE_INVALIDE");
+    await action("settings.set", ADMIN, { key: "commerce.operationsOuvertes", value: true });
+    assert.equal(view("etat", ADMIN).operationsOpen, true);
+    const created = await action("stock.create", ADMIN, { varietyKey: "x", varietyLabel: "X (fictif)", total: "5" });
+    assert.ok(created.id);
+    const journal = view("journal", ADMIN);
+    assert.ok(journal.some((a) => a.action === "parametre.modifier" && a.entity_id === "commerce.operationsOuvertes"), "ouverture journalisée");
+    await assert.rejects(action("stock.create", { role: "collaborateur", id: "c1" }, {}), "jamais pour un non-Admin");
+  } finally {
+    closeCommerceDb(path);
+    if (previous === undefined) delete process.env.COMMERCE_DB_PATH; else process.env.COMMERCE_DB_PATH = previous;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

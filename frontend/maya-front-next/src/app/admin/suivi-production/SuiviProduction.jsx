@@ -79,6 +79,7 @@ export default function SuiviProduction() {
         {TABS.map(([id, label]) => <button key={id} type="button" className={`sp-tab${tab === id ? " is-on" : ""}`} aria-current={tab === id ? "page" : undefined} onClick={() => go(id)}>{label}</button>)}
       </nav>
       <main className="sp-main">
+        <OperationsBanner tick={tick} go={go} />
         {tab === "dashboard" && <Dashboard go={go} tick={tick} />}
         {tab === "stock" && <Stock tick={tick} refresh={refresh} focus={focus} />}
         {tab === "reseau" && <Reseau tick={tick} refresh={refresh} />}
@@ -91,6 +92,19 @@ export default function SuiviProduction() {
         {tab === "parametres" && <Parametres tick={tick} refresh={refresh} />}
       </main>
     </div>
+  );
+}
+
+/** Verrou des opérations commerciales : visible partout tant qu'il est fermé. */
+function OperationsBanner({ tick, go }) {
+  const [s] = useView("etat", {}, [tick]);
+  if (!s.data || s.data.operationsOpen) return null;
+  return (
+    <p className="sp-lock" role="status">
+      Mode préparation : les opérations sur le stock, les commandes et les paiements sont fermées tant que le stock n&apos;est pas relié aux récoltes de la Gestion.
+      Consultation, fiches, devises et coordonnées bancaires restent disponibles.{" "}
+      <button type="button" className="sp-link" onClick={() => go("parametres")}>Paramètres</button>
+    </p>
   );
 }
 
@@ -157,7 +171,7 @@ function EditForm({ fields, submit, label = "Enregistrer", onDone, stepUp = fals
           ) : f.type === "textarea" ? (
             <textarea name={f.name} required={f.required} rows={3} defaultValue={initial[f.name] ?? ""} />
           ) : f.type === "checkbox" ? (
-            <input type="checkbox" name={f.name} defaultChecked={!!initial[f.name]} />
+            <input type="checkbox" name={f.name} required={f.required} defaultChecked={!!initial[f.name]} />
           ) : (
             <input name={f.name} type={f.type || "text"} required={f.required} defaultValue={initial[f.name] ?? f.default ?? ""} placeholder={f.placeholder} inputMode={f.inputMode} step={f.step} min={f.min} />
           )}
@@ -660,12 +674,14 @@ function Parametres({ tick, refresh }) {
         <State s={s} />
         {s.data && (
           <dl className="sp-dl">
+            <dt>Opérations commerciales</dt><dd>{s.data.operationsOpen ? "Ouvertes" : "Fermées (mode préparation)"}</dd>
             <dt>Devise de référence</dt><dd>EUR</dd>
             <dt>Devises acceptées</dt><dd>{s.data.acceptedCurrencies.join(", ")}</dd>
             <dt>Validité des instructions de virement</dt><dd>{s.data.instructionValidityHours} h</dd>
             <dt>Ancienneté maximale d&apos;un taux</dt><dd>{s.data.maxAgeHours} h</dd>
           </dl>
         )}
+        {s.data && <EditForm label={s.data.operationsOpen ? "Fermer les opérations commerciales" : "Ouvrir les opérations commerciales"} stepUp onDone={refresh} submit={(_v, password) => act("settings.set", { key: "commerce.operationsOuvertes", value: !s.data.operationsOpen }, password)} fields={[{ name: "confirm", label: s.data.operationsOpen ? "Je confirme la fermeture" : "Je confirme que le stock est relié aux récoltes validées de la Gestion", required: true, type: "checkbox", wide: true }]} />}
         <EditForm label="Modifier la validité des instructions" stepUp onDone={refresh} submit={(v, password) => act("settings.set", { key: "payments.instructionValidityHours", value: Number(v.value) }, password)} fields={[{ name: "value", label: "Heures (1 à 720)", required: true, type: "number", min: 1, step: 1 }]} />
         <EditForm label="Modifier l'ancienneté maximale des taux" stepUp onDone={refresh} submit={(v, password) => act("settings.set", { key: "fx.maxAgeHours", value: Number(v.value) }, password)} fields={[{ name: "value", label: "Heures (24 à 720)", required: true, type: "number", min: 24, step: 1 }]} />
         <EditForm label="Modifier les devises acceptées" stepUp onDone={refresh} submit={(v, password) => act("settings.set", { key: "payments.acceptedCurrencies", value: v.value }, password)} fields={[{ name: "value", label: "Codes ISO", required: true, multiple: true, placeholder: "EUR, USD, JPY" }]} />
@@ -698,6 +714,7 @@ const CSS = `
 .sp-err { color:#f0907a; }
 .sp-warn { color:#f4c77c; }
 .sp-ok { color:#9fd49f; font-size:14px; }
+.sp-lock { border:1px solid rgba(217,163,95,.45); background:#0d0d0d; color:#f4c77c; font-style:italic; font-size:14px; line-height:1.55; padding:12px 14px; margin:0 0 18px; }
 .sp-small { font-size:12px; color:rgba(255,255,255,.6); max-width:360px; overflow-wrap:anywhere; }
 .sp-ltr { direction:ltr; unicode-bidi:isolate; font-variant-numeric:tabular-nums; }
 .sp-cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:10px; }
@@ -735,7 +752,11 @@ const CSS = `
 .sp-flag img { width:100%; height:100%; object-fit:cover; border-radius:9999px; display:block; }
 .sp-flag--txt { font-size:8px; color:#f4c77c; letter-spacing:0; font-family:Georgia, serif; }
 @media (max-width: 600px) {
-  .sp { padding:40px 10px 60px; }
+  .sp { padding:78px 10px 60px; }
+  .sp-tab { flex:1 1 calc(50% - 6px); font-size:14px; line-height:1.25; padding:6px 8px; }
+  .sp-dl { grid-template-columns:1fr; }
+}
+@media (max-width: 360px) {
   .sp-tab { flex:1 1 100%; }
   .sp-dl { grid-template-columns:1fr; }
 }
