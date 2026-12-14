@@ -5,7 +5,7 @@
 // Jamais exposés : lieu exact des ruchers, production interne, pertes, quarantaine, coordonnées
 // bancaires hors instructions de la commande, clients ou commandes d'un autre portefeuille.
 
-import { CommerceError } from "../commerce/db.mjs";
+import { CommerceError, varietyLabelOf } from "../commerce/db.mjs";
 import { isActorRole, clientScope, assertOrderAccess } from "../commerce/permissions.mjs";
 import { createClient, addWaitlist, addPrereservation, reserve } from "../commerce/orders.mjs";
 import { generateInstructions, instructionView, declareTransfer, acceptedCurrencies } from "../commerce/payments.mjs";
@@ -61,7 +61,7 @@ function orders(db, who) {
 function requests(db, who) {
   const s = clientScope(who);
   const name = (r) => `${r.last_name} ${r.first_name}`.trim();
-  const label = (key) => db.prepare("SELECT variety_name n FROM gestion_lots WHERE variety_id = ? LIMIT 1").get(key)?.n || key;
+  const label = (key) => varietyLabelOf(db, key);
   return [
     ...db.prepare(`SELECT w.*, c.last_name, c.first_name FROM waitlist w JOIN clients c ON c.id = w.client_id WHERE ${s.where}`).all(...s.params).map((r) => ({ kind: "demande", client: name(r), variety: label(r.variety_key), qty: r.qty, period: r.period, status: r.status, createdAt: r.created_at })),
     ...db.prepare(`SELECT p.*, c.last_name, c.first_name FROM prereservations p JOIN clients c ON c.id = p.client_id WHERE ${s.where}`).all(...s.params).map((r) => ({ kind: "prereservation", client: name(r), variety: label(r.variety_key), qty: r.qty, period: r.period, status: r.status, createdAt: r.created_at })),

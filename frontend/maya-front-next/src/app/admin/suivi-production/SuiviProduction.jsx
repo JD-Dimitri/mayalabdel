@@ -479,7 +479,7 @@ function Demandes({ tick, refresh }) {
       <Section title="Clients en attente (récoltes futures)" note="Une demande future n'est pas une réservation sur un stock réel.">
         <State s={wait} />
         {wait.data && <Table head={["Client", "Pays", "Variété", "Collection", "Quantité", "Période", "Statut", "Observations"]} empty="Aucune demande future."
-          rows={wait.data.map((w) => <tr key={w.id}><td>{w.last_name} {w.first_name}</td><td>{w.country || "—"}</td><td>{w.variety_key || "—"}</td><td>{w.collection || "—"}</td><td>{w.qty}</td><td>{w.period || "—"}</td><td>{w.status}</td><td>{w.notes || "—"}</td></tr>)} />}
+          rows={wait.data.map((w) => <tr key={w.id}><td>{w.last_name} {w.first_name}</td><td>{w.country || "—"}</td><td>{w.variety_label || "—"}</td><td>{w.collection || "—"}</td><td>{w.qty}</td><td>{w.period || "—"}</td><td>{w.status}</td><td>{w.notes || "—"}</td></tr>)} />}
         <EditForm label="Enregistrer une demande future" onDone={refresh} submit={(v) => act("waitlist.add", v)} fields={[
           { name: "clientId", label: "Client", required: true, type: "select", options: clientOptions }, { name: "varietyKey", label: "Variété recherchée" }, { name: "collection", label: "Collection recherchée" },
           { name: "qty", label: "Quantité souhaitée", required: true, type: "number", min: 1, step: 1 }, { name: "period", label: "Période" }, { name: "country", label: "Pays (ISO)" }, { name: "notes", label: "Observations", type: "textarea", wide: true },
@@ -489,7 +489,7 @@ function Demandes({ tick, refresh }) {
         <State s={pre} />
         {pre.data && <Table head={["Client", "Pays", "Variété", "Millésime", "Quantité", "Période", "Statut", "Créée le", ""]} empty="Aucune pré-réservation."
           rows={pre.data.map((p) => (
-            <tr key={p.id}><td>{p.last_name} {p.first_name}</td><td>{p.country || "—"}</td><td>{p.variety_key}</td><td>{p.vintage || "—"}</td><td>{p.qty}</td><td>{p.period || "—"}</td><td>{p.status}</td><td>{date(p.created_at)}</td>
+            <tr key={p.id}><td>{p.last_name} {p.first_name}</td><td>{p.country || "—"}</td><td>{p.variety_label}</td><td>{p.vintage || "—"}</td><td>{p.qty}</td><td>{p.period || "—"}</td><td>{p.status}</td><td>{date(p.created_at)}</td>
               <td>{p.status === "ouverte" && <EditForm label="Convertir en réservation" onDone={refresh} submit={(v) => act("prereservation.convert", { id: p.id, ...v })} fields={[{ name: "stockItemId", label: "Article de stock", required: true, type: "select", options: stockOptions }, { name: "qty", label: "Quantité", required: true, type: "number", min: 1, step: 1, default: p.qty }]} />}</td></tr>
           ))} />}
         <EditForm label="Enregistrer une pré-réservation" onDone={refresh} submit={(v) => act("prereservation.add", v)} fields={[
@@ -670,7 +670,7 @@ function International({ tick }) {
       <Section title="Prévisions de production" note="Demande non satisfaite = max(0, demande ouverte − disponible), par variété, sans compensation. Une prévision n'est jamais une récolte garantie.">
         <State s={fc} />
         {fc.data && <Table head={["Variété", "Demande ouverte", "Disponible", "Déjà affecté", "Demande non satisfaite"]} empty="Aucune demande future ouverte."
-          rows={fc.data.map((f) => <tr key={f.varietyKey}><td>{f.varietyKey}</td><td>{f.demand}</td><td>{f.available}</td><td>{f.assigned}</td><td>{f.unmet}</td></tr>)} />}
+          rows={fc.data.map((f) => <tr key={f.varietyKey}><td>{f.varietyLabel}</td><td>{f.demand}</td><td>{f.available}</td><td>{f.assigned}</td><td>{f.unmet}</td></tr>)} />}
       </Section>
     </>
   );

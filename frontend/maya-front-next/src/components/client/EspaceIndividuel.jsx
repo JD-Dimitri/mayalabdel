@@ -219,7 +219,7 @@ function Espace({ t, lang, data, operation, occupe, quitter }) {
       <h2 className="ei-h2">{t.dispo}</h2>
       <Tableau t={t} tetes={[t.article, t.annee, t.composition, t.disponible, t.prix, ...(data.operationsOpen && peutAgir ? [""] : [])]} lignes={data.availability.map((a) => [
         [a.label, a.collection].filter(Boolean).join(" — "), a.vintage || "—",
-        a.composition.map((c) => `${c.jars} ${t.pots} · ${c.variety} ${c.year ?? ""}`).join(", "), a.available, prix(a.priceMinor, a.currency),
+        a.composition.map((c) => `${c.jars} × ${c.variety} ${c.year ?? ""}`.trim()).join(", "), a.available, prix(a.priceMinor, a.currency),
         ...(data.operationsOpen && peutAgir ? [a.available > 0 ? <Action key="r" t={t} occupe={occupe} libelle={t.reserver} onValider={(v) => operation("reserver", { ...v, stockItemId: a.id })} champs={<>{choixClient}{quantite}</>} /> : "—"] : []),
       ])} />
 

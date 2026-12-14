@@ -151,6 +151,7 @@ export function recordManualRate(db, who, { quote, rate, effectiveDate, source }
   db.prepare(`INSERT INTO fx_rates (base, quote, rate, effective_date, effective_time, fetched_at, provider) VALUES (?, ?, ?, ?, NULL, ?, 'manuel')
     ON CONFLICT(base, quote, effective_date, provider) DO UPDATE SET rate = excluded.rate, fetched_at = excluded.fetched_at`).run(REFERENCE_CURRENCY, quote, String(rate), effectiveDate, at);
   db.prepare("INSERT INTO audit (at, actor, action, entity, entity_id, detail_json) VALUES (?, ?, 'change.taux_manuel', 'fx_rate', ?, ?)").run(at, who.id, quote, JSON.stringify({ rate: String(rate), effectiveDate, source: String(source).slice(0, 200) }));
+  return { ok: true };
 }
 
 export function rateHistory(db, quote, limit = 60) {

@@ -7,6 +7,7 @@
 // instructions, ou taux de référence saisi pour les espèces).
 
 import { clientScope, assertAdmin } from "./permissions.mjs";
+import { varietyKeyOf, varietyLabelOf } from "./db.mjs";
 
 /** Quantités par statut, sur le portefeuille visible par `who`, éventuellement filtrées par pays. */
 export function boxCounts(db, who, { country } = {}) {
@@ -87,13 +88,17 @@ export function byCountry(db, who) {
  */
 export function forecast(db, who) {
   assertAdmin(who);
-  const demand = db.prepare(`SELECT variety_key, SUM(qty) q FROM (
+  const rows = db.prepare(`SELECT variety_key, SUM(qty) q FROM (
       SELECT variety_key, qty FROM prereservations WHERE status = 'ouverte'
       UNION ALL SELECT variety_key, qty FROM waitlist WHERE status = 'ouvert' AND variety_key <> ''
     ) GROUP BY variety_key`).all();
+  // Même variété saisie par son nom (Admin) ou par son identifiant (espaces) : une seule ligne.
+  const byKey = new Map();
+  for (const d of rows) { const key = varietyKeyOf(db, d.variety_key); byKey.set(key, (byKey.get(key) || 0) + d.q); }
+  const demand = [...byKey].map(([variety_key, q]) => ({ variety_key, q }));
   const stock = Object.fromEntries(db.prepare("SELECT variety_key, SUM(total - reserved - sold) a, SUM(reserved + sold) assigned FROM stock_items WHERE status = 'actif' GROUP BY variety_key").all().map((r) => [r.variety_key, r]));
   return demand.map((d) => {
     const s = stock[d.variety_key] || { a: 0, assigned: 0 };
-    return { varietyKey: d.variety_key, demand: d.q, available: s.a, assigned: s.assigned, unmet: Math.max(0, d.q - s.a) };
+    return { varietyKey: d.variety_key, varietyLabel: varietyLabelOf(db, d.variety_key), demand: d.q, available: s.a, assigned: s.assigned, unmet: Math.max(0, d.q - s.a) };
   });
 }

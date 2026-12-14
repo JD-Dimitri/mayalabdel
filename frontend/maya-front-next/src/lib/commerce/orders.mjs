@@ -9,7 +9,7 @@
 // Une pré-réservation ou une demande future n'a AUCUN effet sur le stock (§039-§040).
 
 import { randomUUID } from "node:crypto";
-import { tx, nowIso, audit, nextCounter, CommerceError } from "./db.mjs";
+import { tx, nowIso, audit, nextCounter, varietyKeyOf, CommerceError } from "./db.mjs";
 import { move, getItem } from "./stock.mjs";
 import { assertAdmin, assertWho, assertClientAccess, assertOrderAccess, isActorRole } from "./permissions.mjs";
 import { isCountryCode } from "./currencies.mjs";
@@ -112,7 +112,7 @@ export function addWaitlist(db, who, input) {
   const id = randomUUID();
   tx(db, () => {
     db.prepare(`INSERT INTO waitlist (id, client_id, country, variety_key, collection, qty, period, via_actor_id, notes, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, c.id, normCountry(input.country) || c.country, clean(input.varietyKey), clean(input.collection), qty, clean(input.period, 60), c.owner_actor_id, clean(input.notes, 2000), nowIso(), who.id);
+      .run(id, c.id, normCountry(input.country) || c.country, varietyKeyOf(db, clean(input.varietyKey)), clean(input.collection), qty, clean(input.period, 60), c.owner_actor_id, clean(input.notes, 2000), nowIso(), who.id);
     audit(db, who.id, "attente.creer", "waitlist", id, { qty });
   });
   return id;
@@ -126,7 +126,7 @@ export function addPrereservation(db, who, input) {
   const id = randomUUID();
   tx(db, () => {
     db.prepare(`INSERT INTO prereservations (id, client_id, variety_key, collection, vintage, qty, period, via_actor_id, notes, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, c.id, clean(input.varietyKey), clean(input.collection), clean(input.vintage, 20), qty, clean(input.period, 60), c.owner_actor_id, clean(input.notes, 2000), nowIso(), who.id);
+      .run(id, c.id, varietyKeyOf(db, clean(input.varietyKey)), clean(input.collection), clean(input.vintage, 20), qty, clean(input.period, 60), c.owner_actor_id, clean(input.notes, 2000), nowIso(), who.id);
     audit(db, who.id, "prereservation.creer", "prereservation", id, { qty });
   });
   return id;
@@ -142,7 +142,7 @@ export function convertPrereservation(db, who, prereservationId, stockItemId, qt
     const n = Number(qty ?? p.qty);
     if (!Number.isInteger(n) || n <= 0 || n > p.qty) throw new CommerceError("QUANTITE_INVALIDE", "Quantité à convertir invalide.");
     const item = getItem(db, stockItemId);
-    if (item.variety_key !== p.variety_key) throw new CommerceError("VARIETE_DIFFERENTE", "L'article de stock ne correspond pas à la variété demandée.");
+    if (varietyKeyOf(db, item.variety_key) !== varietyKeyOf(db, p.variety_key)) throw new CommerceError("VARIETE_DIFFERENTE", "L'article de stock ne correspond pas à la variété demandée.");
     const orderId = reserve(db, who, { clientId: p.client_id, lines: [{ stockItemId, qty: n }], notes: `Issue de la pré-réservation ${p.id}` });
     db.prepare("UPDATE prereservations SET status = 'convertie', converted_order_id = ? WHERE id = ?").run(orderId, p.id);
     audit(db, who.id, "prereservation.convertir", "prereservation", p.id, { orderId, qty: n });

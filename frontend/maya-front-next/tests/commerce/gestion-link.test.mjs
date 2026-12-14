@@ -19,7 +19,7 @@ const gstore = await import("../../src/lib/gestion/store.mjs");
 const { openCommerceDb, commerceDbPath } = await import("../../src/lib/commerce/db.mjs");
 const link = await import("../../src/lib/commerce/gestionLink.mjs");
 const { correctStock, recordLoss, committedJars, listStock, checkInvariants } = await import("../../src/lib/commerce/stock.mjs");
-const { createClient, reserve, cancelReservation, createShipment, advanceShipment, recordReturn, decideReturn } = await import("../../src/lib/commerce/orders.mjs");
+const { createClient, reserve, cancelReservation, createShipment, advanceShipment, recordReturn, decideReturn, addPrereservation, convertPrereservation } = await import("../../src/lib/commerce/orders.mjs");
 const { sellDirectCash } = await import("../../src/lib/commerce/payments.mjs");
 
 const ADMIN = { role: "admin", id: "admin-test" };
@@ -159,6 +159,28 @@ test("interruption puis reprise : exécution précédente close « interrompue �
   assert.equal(runs[1].status, "interrompue");
   assert.deepEqual([s.created, s.updated], [0, 0]);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM gestion_lots").get().n, 2);
+});
+
+test("variété saisie par son nom ou par son identifiant : même variété, conversion et prévisions justes", async () => {
+  const { forecast } = await import("../../src/lib/commerce/stats.mjs");
+  const service = await import("../../src/lib/commerce/service.mjs");
+  const key = db.prepare("SELECT variety_id v FROM gestion_lots WHERE line_id = ?").get(lineA).v;
+  const client = createClient(db, ADMIN, { category: "direct", lastName: "Variété (fictif)", email: "variete@example.test", country: "FR" });
+  const named = addPrereservation(db, ADMIN, { clientId: client, varietyKey: " miel a (FICTIF) ", qty: 1 });
+  addPrereservation(db, ADMIN, { clientId: client, varietyKey: key, qty: 2 });
+  db.prepare("INSERT INTO waitlist (id, client_id, variety_key, qty, created_at, created_by) VALUES ('ancienne', ?, 'Miel A (fictif)', 4, '2026-12-14', 'test')").run(client); // saisie avant correction
+  addPrereservation(db, ADMIN, { clientId: client, varietyKey: "Variété future (fictive)", qty: 1 });
+  const f = forecast(db, ADMIN);
+  assert.deepEqual(f.filter((x) => x.varietyKey === key).map((x) => [x.varietyLabel, x.demand]), [["Miel A (fictif)", 7]]);
+  assert.ok(f.some((x) => x.varietyLabel === "Variété future (fictive)"));
+  assert.ok(service.view("prereservations", ADMIN).some((p) => p.id === named && p.variety_label === "Miel A (fictif)"));
+  const order = convertPrereservation(db, ADMIN, named, coffret, 1);
+  cancelReservation(db, ADMIN, order, "Fin du test");
+});
+
+test("taux manuel : réponse exploitable par la page", async () => {
+  const service = await import("../../src/lib/commerce/service.mjs");
+  assert.deepEqual(await service.action("fx.manual", ADMIN, { quote: "QAR", rate: "3.9", effectiveDate: "2026-12-14", source: "Test" }), { ok: true });
 });
 
 test("concurrence entre processus : les derniers bocaux libres ne sont attribués qu'une fois", async () => {

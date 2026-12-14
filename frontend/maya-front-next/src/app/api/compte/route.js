@@ -17,7 +17,7 @@ export const runtime = "nodejs";
 const COOKIE = "maya-compte";
 const NO_STORE = { "Cache-Control": "no-store" };
 const json = (body, status = 200) => NextResponse.json(body, { status, headers: NO_STORE });
-const safe = (data) => JSON.parse(JSON.stringify(data, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
+const safe = (data) => JSON.parse(JSON.stringify(data ?? null, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
 const cookieOptions = (maxAge) => ({ httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge });
 const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
 

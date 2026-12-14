@@ -21,7 +21,7 @@ function fail(e) {
   return NextResponse.json(body, { status });
 }
 
-const safe = (data) => JSON.parse(JSON.stringify(data, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
+const safe = (data) => JSON.parse(JSON.stringify(data ?? null, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
 
 export async function GET(request) {
   if (!(await isAdmin())) return NextResponse.json({ ok: false }, { status: 403 });

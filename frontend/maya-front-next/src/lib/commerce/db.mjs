@@ -443,6 +443,22 @@ export function setSetting(db, key, value, actor) {
     .run(key, JSON.stringify(value), nowIso(), String(actor));
 }
 
+/**
+ * Variété : le stock et la Gestion la désignent par un identifiant, une personne par son nom. Un nom
+ * connu de la Gestion est ramené à son identifiant ; une variété future reste telle que saisie.
+ */
+export function varietyKeyOf(db, value) {
+  const v = String(value ?? "").trim();
+  if (!v) return "";
+  const lots = db.prepare("SELECT variety_id, variety_name FROM gestion_lots ORDER BY synced_at DESC").all();
+  if (lots.some((l) => l.variety_id === v)) return v;
+  const name = v.toLocaleLowerCase("fr");
+  return lots.find((l) => l.variety_name.trim().toLocaleLowerCase("fr") === name)?.variety_id ?? v;
+}
+export function varietyLabelOf(db, key) {
+  return db.prepare("SELECT variety_name n FROM gestion_lots WHERE variety_id = ? ORDER BY synced_at DESC LIMIT 1").get(String(key ?? ""))?.n || key;
+}
+
 export class CommerceError extends Error {
   constructor(code, message, status = 400) { super(message); this.code = code; this.status = status; }
 }

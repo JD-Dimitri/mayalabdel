@@ -4,7 +4,7 @@
 // Actions sensibles (§063, §079) : modification bancaire, saisie manuelle de taux, ajout de devise,
 // paramètres → mot de passe Admin redemandé (en attendant la réauthentification forte SEC-04).
 
-import { openCommerceDb, audit, getSetting, setSetting, nowIso, CommerceError } from "./db.mjs";
+import { openCommerceDb, audit, getSetting, setSetting, nowIso, varietyLabelOf, CommerceError } from "./db.mjs";
 import { recordLoss, correctStock, listStock, movements } from "./stock.mjs";
 import { createActor, createClient, addWaitlist, addPrereservation, convertPrereservation, reserve, cancelReservation, orderDetail, createShipment, advanceShipment, recordReturn, decideReturn } from "./orders.mjs";
 import { refreshRates, refreshIfDue, getRate, rateHistory, recordManualRate, activeProviders, PROVIDERS, DEFAULT_MAX_AGE_HOURS } from "./fx.mjs";
@@ -83,8 +83,8 @@ export function view(name, who, params = {}) {
         (SELECT SUM(qty) FROM order_lines l WHERE l.order_id = o.id) qty
         FROM orders o JOIN clients c ON c.id = o.client_id LEFT JOIN actors a ON a.id = o.via_actor_id ORDER BY o.created_at DESC LIMIT 500`).all();
     case "commande": return { ...orderDetail(db, who, String(params.id || "")), instructions: db.prepare("SELECT * FROM payment_instructions WHERE order_id = ? ORDER BY generated_at DESC").all(String(params.id || "")), payments: db.prepare("SELECT * FROM payments WHERE order_id = ? ORDER BY recorded_at DESC").all(String(params.id || "")), declarations: db.prepare("SELECT * FROM payment_declarations WHERE order_id = ? ORDER BY declared_at DESC").all(String(params.id || "")) };
-    case "attente": return db.prepare("SELECT w.*, c.last_name, c.first_name FROM waitlist w JOIN clients c ON c.id = w.client_id ORDER BY w.created_at DESC").all();
-    case "prereservations": return db.prepare("SELECT p.*, c.last_name, c.first_name, c.country FROM prereservations p JOIN clients c ON c.id = p.client_id ORDER BY p.created_at DESC").all();
+    case "attente": return db.prepare("SELECT w.*, c.last_name, c.first_name FROM waitlist w JOIN clients c ON c.id = w.client_id ORDER BY w.created_at DESC").all().map((r) => ({ ...r, variety_label: varietyLabelOf(db, r.variety_key) }));
+    case "prereservations": return db.prepare("SELECT p.*, c.last_name, c.first_name, c.country FROM prereservations p JOIN clients c ON c.id = p.client_id ORDER BY p.created_at DESC").all().map((r) => ({ ...r, variety_label: varietyLabelOf(db, r.variety_key) }));
     case "expeditions": return db.prepare("SELECT s.*, c.last_name client_name, a.last_name actor_name, (SELECT SUM(qty) FROM shipment_lines sl WHERE sl.shipment_id = s.id) qty FROM shipments s LEFT JOIN clients c ON c.id = s.recipient_client_id LEFT JOIN actors a ON a.id = s.recipient_actor_id ORDER BY s.created_at DESC").all();
     case "retours": return db.prepare("SELECT r.*, o.ref, s.variety_label FROM returns r JOIN order_lines l ON l.id = r.order_line_id JOIN orders o ON o.id = l.order_id JOIN stock_items s ON s.id = l.stock_item_id ORDER BY r.created_at DESC").all();
     case "etat": return { operationsOpen: operationsOpen(db) };
