@@ -5,7 +5,6 @@ import { useLanguage } from "@/context/LanguageContext";
 import { translations } from "@/data/translations";
 import withBrand from "@/components/ui/withBrand";
 import UsedCodeNotice from "@/components/UsedCodeNotice";
-import AccessAssistance from "@/components/AccessAssistance";
 
 // Choix de la récolte quand un même code produit existe dans plusieurs récoltes.
 const CHOICE_TEXT = {
@@ -452,7 +451,6 @@ export default function AccesAnalysesEurofinsPage() {
             </div>
           </form>
         )}
-        {status !== "fiche" && status !== "client" && <AccessAssistance lang={currentLang} origine="eurofins" />}
 
         {status === "refused" && (reason === "already_used" || reason === "expired") && <UsedCodeNotice code={code} lang={currentLang} expired={reason === "expired"} />}
         {status === "refused" && reason !== "already_used" && reason !== "expired" && (

@@ -17,16 +17,16 @@ test("§027 — plus aucun « ? » ni ancien composant d'aide sur la page Eurofi
   assert.ok(!page.includes("ClientCodeHelp"), "ancien composant retiré");
   assert.ok(!page.includes("ae-submit-spacer"), "plus d'espaceur de compensation : bouton centré seul");
   assert.ok(!/>\s*\?\s*</.test(page), "aucun bouton « ? »");
-  assert.ok(page.includes("<AccessAssistance"), "assistance présente sous le bouton");
   assert.ok(!existsSync(join(root, "src/components/ClientCodeHelp.jsx")), "ancien composant supprimé");
 });
 
-test("§031 — composant commun utilisé par tous les accès existants", () => {
-  for (const p of ["src/app/[locale]/client/informations-gestion/page.js", "src/app/[locale]/client/informations-gestion/ClientVerify.jsx"]) {
+test("Décision de Dimitri (14/12) — plus aucune phrase d'assistance sous les boutons d'accès", () => {
+  for (const p of ["src/app/[locale]/acces-analyses-eurofins/page.js", "src/app/[locale]/client/informations-gestion/page.js", "src/app/[locale]/client/informations-gestion/ClientVerify.jsx"]) {
     const src = read(p);
-    assert.ok(src.includes("AccessAssistance"), p);
+    assert.ok(!src.includes("AccessAssistance"), p);
     assert.ok(!src.includes("ClientCodeHelp"), p);
   }
+  assert.ok(!existsSync(join(root, "src/components/AccessAssistance.jsx")), "composant supprimé");
 });
 
 test("§028 — textes de l'assistance dans les six langues", () => {

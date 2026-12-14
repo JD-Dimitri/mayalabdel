@@ -10,7 +10,6 @@
 // Les codes reçus ne sont jamais stockés côté navigateur.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DIAL_CODES } from "@/lib/gestion/phone.mjs";
-import AccessAssistance from "@/components/AccessAssistance";
 
 const JOURNEY_KEY = "maya-client-journey";
 
@@ -319,7 +318,6 @@ export default function ClientVerify({ lang = "fr", initialCode = "", onSession 
         </div>
       )}
       {msg && <p className="cv-err" role="alert" style={{ textAlign: "center" }}>{msg}</p>}
-      <AccessAssistance lang={lang} origine={journey ? "double-authentification" : "eurofins"} />
     </div>
   );
 }

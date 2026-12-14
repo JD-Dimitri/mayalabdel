@@ -261,13 +261,13 @@ export default function AdminDashboard({ initialMaintenance, initialPaths }) {
 
         {/* Espace Gestion — codes clients/prospects Eurofins */}
         <div className="border-t border-[#d9a35f]/10 pt-3.5 pb-1.5 text-center">
-          <a
+          <Link
             href="/admin/gestion"
             className="italic text-[13px] tracking-[0.1em] text-[#f4c77c]/70 hover:text-[#f4c77c] transition-colors"
             style={serif}
           >
             Gestion →
-          </a>
+          </Link>
         </div>
 
         {/* V9 §032 — Suivi de production : pilotage commercial et international */}
