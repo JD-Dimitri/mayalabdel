@@ -5,6 +5,27 @@ Il ne contient ni identifiant, ni adresse de serveur, ni clé. Les accès resten
 
 *Version française. English summary at the end.*
 
+## Bilan de passation — 14/12/2026, 23 h (V9)
+
+**En ligne** : V9-06, commit `9059e30`, BUILD_ID `NxGNyzyupM5OUT96OVYz9`, base commerciale en schéma 4. Espaces individuels fermés, transactions verrouillées. Détails : `JOURNAL_DEPLOIEMENT_V9_03.md` et `JOURNAL_DEPLOIEMENT_V9_05.md`.
+
+**V9-07 : écrit en local, ni commité, ni déployé.** Onglet « Accès privé » (Correspondance privée), connexions Collaborateur et Partenaire séparées, « Mes clients » en tête, bouton « Retour Gestion ». Tests 191/191 avant l'ajout du bouton ; build réussi après ; recette navigateur non terminée.
+
+**À faire, dans l'ordre**
+1. Corriger 2 erreurs eslint (à identifier ; probablement les liens vers `/admin/gestion`).
+2. « Retour » affiche la connexion alors que la session Admin est ouverte : remplacer l'entrée d'historique à la connexion et rediriger `/admin/login` si la session est valide.
+3. Tests, build, recette, commit, déploiement. Mettre à jour la fiche et le site de `test-local/` (encore en V9-06).
+4. Actualiser les jauges du registre et `EXPLICATION_ETAPES_IA.md`.
+5. Lot suivant : authentification forte d'Admin (§075-§076).
+
+**Pièges** : revenir avant V9-05 exige de restaurer aussi la copie SQLite ; ne jamais commiter les modifications locales de Dimitri (`data/products.json`, libellés de `client/informations-gestion/page.js`, médias d'origine).
+
+**Décisions attendues de Dimitri** : coordonnées bancaires réelles, fournisseur SMS, conditions commerciales, ouverture des espaces, contrôle visuel en ligne.
+
+**English:** V9-06 is live. V9-07 (private access tab, separate partner sign-in, Gestion button) is local only: not committed, not deployed, browser run unfinished.
+
+---
+
 ## 1. Démarrage en 5 minutes
 1. `git fetch`, puis se placer sur la branche **`gestion-recoltes-codes-2026-12-04`** (déployée, à jour avec le dépôt distant).
 2. Lire, dans cet ordre :

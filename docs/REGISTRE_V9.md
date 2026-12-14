@@ -158,6 +158,8 @@ GLOBAL validé en production (G)             [#---------]  15 %
 | V9-espace-client | Retrait des phrases de validité et « code personnel », dernière trace du « ? » | 9/9 + navigateur FR, EN, AR | `e2e04b7` | ✅ | ✅ V9-02 (BUILD_ID `T6DgPuFuIcbD9ZIoh1D8p`) |
 | V9-03 | Liaison Gestion → stock, composition en bocaux, garde-fou côté Gestion, conditions d'ouverture | 176/176 ; recette navigateur 23/23 | `efdea4f` | ✅ | ✅ (BUILD_ID `qSQW3UX9BDJf-ZIEUVSQo`) |
 | V9-04 | Ruches-troncs, « Vos miels », cookie de mot de passe supprimé, 11 erreurs eslint | 178/178 ; recette navigateur 33/33 | `df48b53` | ✅ | ✅ (BUILD_ID `VaNTrgRI2J5tP8PVIvDNz`) |
+| V9-05 | Comptes individuels et espaces en six langues, fermés par défaut | 189/189 ; recette navigateur 34/34 | `9082e2d` | ✅ | ✅ (BUILD_ID `DBmHljbDdxmfLUIzANqxU`) |
+| V9-06 | Variétés reliées à la Gestion, taux manuel | 191/191 ; 30/30 | `9059e30` | ✅ | ✅ (BUILD_ID `NxGNyzyupM5OUT96OVYz9`) |
 
 ## 6. Risques et décisions ouvertes
 
@@ -198,3 +200,4 @@ GLOBAL validé en production (G)             [#---------]  15 %
   - Gauges now use seven columns (A code to G validated in production): global code 59 %, validated in production 15 %.
   - Log: `docs/JOURNAL_DEPLOIEMENT_V9_01.md`.
 - **V9-03 and V9-04 (14 Dec 2026, live).** Stock is now fed from Gestion harvest lines, with jar-based compositions and eight server-checked opening conditions. The client sheet shows the authentic log-hive media and a "Your honeys" summary. Global code 62 %, validated in production 15 %. Log: `docs/JOURNAL_DEPLOIEMENT_V9_03.md`.
+- **V9-05 and V9-06 (14 Dec 2026, live, spaces closed).** Individual accounts and six-language spaces; variety matching and manual rate fixes. Log: `docs/JOURNAL_DEPLOIEMENT_V9_05.md`.
