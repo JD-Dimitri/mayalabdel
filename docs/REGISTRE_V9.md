@@ -32,8 +32,8 @@ Branche : `gestion-recoltes-codes-2026-12-04`. Registres antérieurs : `REGISTRE
 - Présents hors Git (non suivis) :
   - `public/images/heritage-images/ruches-troncs-rucher.jpeg` (3,2 Mo) ;
   - `public/images/videos/video-ruches-troncs-rucher.mp4` (91 Mo).
-- **Absent** : `ruches-troncs-rucher.webp`, qui n'existe nulle part dans le projet. Il pourra être produit à partir du JPEG authentique (Pillow et ffmpeg sont disponibles), sans aucune substitution.
-- Les deux fichiers ne sont pas encore utilisés dans la fiche client.
+- **Absent** au départ (produit depuis le JPEG authentique en V9-04) : `ruches-troncs-rucher.webp`, qui n'existe nulle part dans le projet. Il pourra être produit à partir du JPEG authentique (Pillow et ffmpeg sont disponibles), sans aucune substitution.
+- Les deux médias sont utilisés dans la fiche client depuis V9-04 (versions web allégées).
 
 ## 2. Méthode des jauges
 
@@ -41,7 +41,7 @@ Chaque section V9 d'un domaine compte **1** si elle est réalisée et testée, *
 
 Une interface sans moteur ni test compte 0,5 au plus. Un service simulé ne compte jamais comme opérationnel (§101).
 
-## 3. Jauges (14/12/2026, 21:05, après les déploiements V9-01 et V9-02)
+## 3. Jauges (14/12/2026, 22:25, après les déploiements V9-01 à V9-04)
 
 Les colonnes distinguent sept états (directive du 14/12) :
 
@@ -63,11 +63,11 @@ Règles de lecture :
 ```
 DOMAINE               A code  B tests  C recette  D sécu  E config ext.      F déployé  G validé prod
 GESTION SCIENTIFIQUE   56 %    50 %     40 %       50 %   s.o.               56 %       45 %
-TRAÇABILITÉ            56 %    45 %     30 %       50 %   s.o.               56 %       40 %
+TRAÇABILITÉ            75 %    62 %     55 %       56 %   s.o.               75 %       40 %
 COLLABORATEURS         25 %    25 %     25 %       25 %   s.o.               25 %        0 %
 PARTENAIRES            25 %    25 %     25 %       25 %   s.o.               25 %        0 %
 CLIENTS                33 %    33 %     33 %       25 %   s.o.               33 %        0 %
-STOCKS                 75 %    75 %     75 %       75 %   lien Gestion ⬜     75 %        0 %
+STOCKS                 92 %    92 %     92 %       83 %   lien Gestion ✅     92 %        0 %
 RÉSERVATIONS           83 %    83 %     83 %       75 %   s.o.               83 %        0 %
 COMMANDES              75 %    75 %     75 %       75 %   s.o.               75 %        0 %
 PAIEMENTS              79 %    79 %     70 %       70 %   banque réelle ⏸     79 %        0 %
@@ -77,13 +77,19 @@ SÉCURITÉ               31 %    31 %     25 %       31 %   SMS ⏸             
 CORRESPONDANCES        60 %    55 %     55 %       55 %   réception réelle ⏸  60 %       40 %
 TRADUCTIONS            63 %    50 %     45 %       s.o.   s.o.               63 %       55 %
 RESPONSIVE             non mesuré globalement ; Suivi de production 320-1920 px ✅ ; Eurofins et espace client ✅
-TESTS                  165 tests automatisés ; recette Suivi de production 71/71 ; recompte §093-§096 au LOT 21
+TESTS                  178 tests automatisés ; recettes 71/71, 23/23 et 33/33 ; recompte §093-§096 au LOT 21
 
-GLOBAL (moyenne A des 14 domaines mesurés)  [######----]  59 %
+GLOBAL (moyenne A des 14 domaines mesurés)  [######----]  62 %
 GLOBAL validé en production (G)             [#---------]  15 %
 ```
 
-**Justification des évolutions depuis 14:00 :**
+**Évolutions de 22:25 (V9-03 et V9-04) :**
+
+- **Stocks, A : 75 % → 92 %.** Le stock vient de la Gestion (§042 et §044 complets). Reste partiel : la consultation par les collaborateurs et partenaires.
+- **Traçabilité, A : 56 % → 75 %.** Sur huit sections : §022 de 0 à 1, §023 de 0,5 à 1.
+- **Global A : 59 % → 62 %** (moyenne des 14 domaines). **G inchangé à 15 %** : Dimitri n'a pas encore validé en ligne, et les transactions restent verrouillées.
+
+**Justification des évolutions entre 14:00 et 21:05 :**
 
 - **Collaborateurs et partenaires, colonne A : 50 % → 25 %.** La nouvelle règle compte partielle une section dont le parcours utilisateur manque. Ces espaces individuels n'existent pas encore ; seule la fiche côté Admin existe.
 - **Correspondances, colonne A : 67 % → 60 %.** Les §028 et §031 ont été retirés à la demande de Dimitri : ils sortent du calcul.
@@ -112,9 +118,9 @@ GLOBAL validé en production (G)             [#---------]  15 %
 | 018 | Code produit `001-049/312` = accès au coffret | ✅ | Format validé le 06/12 ; voir le risque R1 (§6) |
 | 019 | Génération et administration des codes | 🟡 | États « attribué », « bloqué » et « expiré » à aligner |
 | 020 | Six mois après la première activation | ✅ | V6-16 |
-| 021 | Fiche du miel | 🟡 | Sommaire « Vos miels » ⬜ |
-| 022 | Image et vidéo des ruches-troncs | ⬜ | Médias présents (JPEG, MP4) ; WebP absent ; intégration à faire |
-| 023 | Cartographie client | 🟡 | Carte unique ✅ ; vérifier les boutons Monde, Océan Indien, La Réunion, Patrimoine mondial et Lieu de récolte |
+| 021 | Fiche du miel | 🟡 | Sommaire « Vos miels » ✅ (V9-04) ; sections dégustation, conservation, organoleptique ⬜ |
+| 022 | Image et vidéo des ruches-troncs | ✅ | V9-04 : en-tête, vidéo à la demande, six langues |
+| 023 | Cartographie client | ✅ | Carte unique, cinq accès, recentrage sur le miel choisi (V9-04), position approchée |
 | 024 | Éditeur de l'espace client | 🟡 | `/admin/espace-client` existe ; à mesurer par rapport au §024 |
 | 025 | Trois accès distincts | 🟡 | Eurofins ✅ ; `/acces-collaborateur` et `/acces-espace-client` ⬜ |
 | 026 | Page Eurofins, terminologie | 🟡 | Harmoniser « référence du coffret », « code produit » et « code client » (libellé et texte d'intro) |
@@ -125,7 +131,7 @@ GLOBAL validé en production (G)             [#---------]  15 %
 | 031 | Assistance commune | ⛔ | Composant commun supprimé avec le §028 (décision de Dimitri, 14/12) |
 | 032-034 | Suivi de production, tableau de bord, statuts | 🟡 | Lot V9-L02-16 : écran Admin et statuts exacts testés ; recette navigateur 71/71 ✅ ; en ligne, opérations verrouillées |
 | 035-039 | Collaborateurs, partenaires, clients, VIP, en attente | 🟡 | Fiches et portefeuilles côté Admin ✅ ; espaces individuels ⬜ |
-| 040-045 | Pré-réservations, prévisions, stock, journal | 🟡 / ✅ | Moteur transactionnel et invariants §044 testés |
+| 040-045 | Pré-réservations, prévisions, stock, journal | 🟡 / ✅ | Moteur transactionnel et invariants §044 testés ; stock relié à la Gestion (V9-03) |
 | 046-047 | Statistiques par pays | 🟡 | Vue par pays ; parcours jusqu'au client à recetter |
 | 048-051 | Expéditions, livraisons, retours | 🟡 / ✅ | Directe, groupée, partielle ; retours en quarantaine |
 | 052-054 | Virement et espèces (ni Stripe ni PayPal) | 🟡 / ✅ | Côté Admin ✅ ; parcours client ⬜ |
@@ -150,6 +156,8 @@ GLOBAL validé en production (G)             [#---------]  15 %
 | V9-verrou | Verrou serveur des opérations commerciales, onglets mobiles | 165/165 ; recette navigateur 71/71 | `2ddeeea` | ✅ | ✅ V9-01 (BUILD_ID `JqfEh8pRPPC2-UPhpomw8`) |
 | V9-accès | Retrait de l'assistance sous les boutons (Eurofins, espace client, double vérification) | 8/8 | `0968980` | ✅ | ✅ V9-01 |
 | V9-espace-client | Retrait des phrases de validité et « code personnel », dernière trace du « ? » | 9/9 + navigateur FR, EN, AR | `e2e04b7` | ✅ | ✅ V9-02 (BUILD_ID `T6DgPuFuIcbD9ZIoh1D8p`) |
+| V9-03 | Liaison Gestion → stock, composition en bocaux, garde-fou côté Gestion, conditions d'ouverture | 176/176 ; recette navigateur 23/23 | `efdea4f` | ✅ | ✅ (BUILD_ID `qSQW3UX9BDJf-ZIEUVSQo`) |
+| V9-04 | Ruches-troncs, « Vos miels », cookie de mot de passe supprimé, 11 erreurs eslint | 178/178 ; recette navigateur 33/33 | `df48b53` | ✅ | ✅ (BUILD_ID `VaNTrgRI2J5tP8PVIvDNz`) |
 
 ## 6. Risques et décisions ouvertes
 
@@ -189,3 +197,4 @@ GLOBAL validé en production (G)             [#---------]  15 %
   - The assistance sentence, the "?" and the two client-area sentences were removed.
   - Gauges now use seven columns (A code to G validated in production): global code 59 %, validated in production 15 %.
   - Log: `docs/JOURNAL_DEPLOIEMENT_V9_01.md`.
+- **V9-03 and V9-04 (14 Dec 2026, live).** Stock is now fed from Gestion harvest lines, with jar-based compositions and eight server-checked opening conditions. The client sheet shows the authentic log-hive media and a "Your honeys" summary. Global code 62 %, validated in production 15 %. Log: `docs/JOURNAL_DEPLOIEMENT_V9_03.md`.
