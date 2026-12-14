@@ -8,13 +8,14 @@ import ReplyForm from "./ReplyForm";
 import MessageSelection from "./MessageSelection";
 import LogoText from "@/components/ui/LogoText";
 import { MESSAGE_STATES, readMessageStates, messageState } from "@/lib/messageStates";
+import { isAssistance, MOTIF_LABELS_FR, ORIGINE_LABELS_FR } from "@/lib/clientHelp";
 
 // V5.1 §22 : demandes issues de l'assistance « Code client : problème ? », signalées et suivies.
-function AccessBadge({ state }) {
+function AccessBadge({ state, motif }) {
   const st = MESSAGE_STATES.find((x) => x.id === state) || MESSAGE_STATES[0];
   return (
     <span style={{ display: "inline-flex", flexWrap: "wrap", gap: 6, margin: "8px 0 0" }}>
-      <span style={{ ...serif, fontSize: 11, letterSpacing: ".14em", color: "#000", background: "#f4c77c", padding: "2px 8px" }}>PROBLÈME D&apos;ACCÈS CODE CLIENT</span>
+      <span style={{ ...serif, fontSize: 11, letterSpacing: ".14em", color: "#000", background: "#f4c77c", padding: "2px 8px" }}>ASSISTANCE ACCÈS{motif ? ` · ${(MOTIF_LABELS_FR[motif] || "").toUpperCase()}` : ""}</span>
       <span style={{ ...serif, fontSize: 12, color: st.color, border: `1px solid ${st.color}`, padding: "1px 8px" }}>{st.label}</span>
     </span>
   );
@@ -151,7 +152,7 @@ export default async function ReceptionMailsPage({ searchParams }) {
                     {new Date(m.date).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
                   </p>
                 </div>
-                {m.demande === "acces-code-client" && <AccessBadge state={messageState(states, m.id)} />}
+                {isAssistance(m.demande) && <AccessBadge state={messageState(states, m.id)} motif={m.motif} />}
                 <p style={{ ...serif, color: "rgba(255,255,255,0.55)", fontSize: "14px", margin: "8px 0 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {m.message}
                 </p>
@@ -219,13 +220,13 @@ export default async function ReceptionMailsPage({ searchParams }) {
           </div>
         )}
 
-        {msg.demande === "acces-code-client" && (() => {
+        {isAssistance(msg.demande) && (() => {
           const st = readMessageStates()[msg.id];
           const cur = st?.state || "nouvelle";
           return (
             <div className="rmc-card">
-              <p style={sectionLabelStyle}>Demande d&apos;accès code client</p>
-              <AccessBadge state={cur} />
+              <p style={sectionLabelStyle}>Demande d&apos;assistance à l&apos;accès</p>
+              <AccessBadge state={cur} motif={msg.motif} />
               <p style={{ ...serif, color: "rgba(255,255,255,0.6)", fontSize: 14, lineHeight: 1.6, margin: "12px 0" }}>
                 Aucun nouveau code n&apos;est émis automatiquement. Vérifiez l&apos;identité du client, puis, si nécessaire,
                 retirez l&apos;ancien moyen d&apos;accès et procédez à une nouvelle attribution sécurisée depuis Gestion
@@ -258,6 +259,10 @@ export default async function ReceptionMailsPage({ searchParams }) {
               <FieldRow label="Prénom"  value={msg.prenom} />
               <FieldRow label="Nom"     value={msg.nom} />
               <FieldRow label="Email"   value={msg.email} isLink href={`mailto:${msg.email}`} />
+              {msg.pays && <FieldRow label="Pays" value={msg.pays} />}
+              <FieldRow label="Langue" value={(LANG_INFO[msg.lang] || LANG_INFO.fr).name} />
+              {msg.origine && <FieldRow label="Espace d'origine" value={ORIGINE_LABELS_FR[msg.origine] || msg.origine} />}
+              {msg.motif && <FieldRow label="Motif" value={MOTIF_LABELS_FR[msg.motif] || msg.motif} />}
               {msg.contexte && (
                 <>
                   <FieldRow label="Contexte" value={msg.contexte} dir={li.dir} />

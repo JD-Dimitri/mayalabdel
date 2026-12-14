@@ -3,6 +3,7 @@ import nodemailer from "nodemailer";
 import { appendFileSync, mkdirSync } from "fs";
 import { join } from "path";
 import { hit, clientIp } from "@/lib/rateLimit";
+import { parseAssistance, MOTIF_LABELS_FR, ORIGINE_LABELS_FR } from "@/lib/clientHelp";
 
 const LANG_INFO = {
   fr: { flag: "🇫🇷", name: "Français",  dir: "ltr" },
@@ -18,7 +19,13 @@ function sanitize(value) {
   return value.trim().replace(/[\r\n]+/g, " ").slice(0, 2000);
 }
 
-function buildHtmlBody({ profil, nom, prenom, email, contexte, message, lang = "fr", id, baseUrl }) {
+// Le message garde ses paragraphes (préremplissage V9 §029) ; caractères de contrôle retirés.
+function sanitizeMessage(value) {
+  if (typeof value !== "string") return "";
+  return value.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, "").replace(/\n{4,}/g, "\n\n\n").trim().slice(0, 4000);
+}
+
+function buildHtmlBody({ profil, nom, prenom, email, contexte, message, lang = "fr", id, baseUrl, motif = "", origine = "", pays = "" }) {
   const esc = (s) =>
     String(s)
       .replace(/&/g, "&amp;")
@@ -66,6 +73,10 @@ function buildHtmlBody({ profil, nom, prenom, email, contexte, message, lang = "
       <tr><td style="padding:6px 12px 6px 0;color:#d9a35f99;vertical-align:top;">Prénom</td><td style="padding:6px 0;color:#e8dcc8;">${esc(prenom)}</td></tr>
       <tr><td style="padding:6px 12px 6px 0;color:#d9a35f99;vertical-align:top;">Nom</td><td style="padding:6px 0;color:#e8dcc8;">${esc(nom)}</td></tr>
       <tr><td style="padding:6px 12px 6px 0;color:#d9a35f99;vertical-align:top;">Email</td><td style="padding:6px 0;"><a href="mailto:${esc(email)}" style="color:#d9a35f;text-decoration:none;">${esc(email)}</a></td></tr>
+      ${pays ? `<tr><td style="padding:6px 12px 6px 0;color:#d9a35f99;vertical-align:top;">Pays</td><td style="padding:6px 0;color:#e8dcc8;">${esc(pays)}</td></tr>` : ""}
+      <tr><td style="padding:6px 12px 6px 0;color:#d9a35f99;vertical-align:top;">Langue</td><td style="padding:6px 0;color:#e8dcc8;">${esc(li.name)}</td></tr>
+      ${motif ? `<tr><td style="padding:6px 12px 6px 0;color:#d9a35f99;vertical-align:top;">Motif</td><td style="padding:6px 0;color:#e8dcc8;">${esc(MOTIF_LABELS_FR[motif] || motif)}</td></tr>` : ""}
+      ${origine ? `<tr><td style="padding:6px 12px 6px 0;color:#d9a35f99;vertical-align:top;">Espace d'origine</td><td style="padding:6px 0;color:#e8dcc8;">${esc(ORIGINE_LABELS_FR[origine] || origine)}</td></tr>` : ""}
       ${contexte ? `<tr><td style="padding:6px 12px 6px 0;color:#d9a35f99;vertical-align:top;">Contexte</td><td style="padding:6px 0;color:#e8dcc8;" dir="${li.dir}">${esc(contexte)}</td></tr>` : ""}
       <tr><td colspan="2" style="padding-top:20px;">
         <hr style="border:none;border-top:1px solid #d9a35f22;margin:0 0 16px;"/>
@@ -139,14 +150,16 @@ export async function POST(request) {
   const prenom   = get("prenom");
   const email    = get("email");
   const contexte = get("contexte");
-  const message  = get("message");
-  const lang     = get("lang") || "fr";
+  const message  = sanitizeMessage(formData.get("message") || "");
+  const langRaw  = get("lang") || "fr";
+  const lang     = LANG_INFO[langRaw] ? langRaw : "fr";
+  const pays     = get("pays").slice(0, 80);
   // Objet facultatif, liste fermée (cadre « Code déjà utilisé ! » de
   // /acces-analyses-eurofins et de l'espace client).
-  // V5.1 §22 : demande issue de l'assistance « Code client : problème ? » (indicateur seulement :
-  // aucun code n'est transmis, aucun nouveau code n'est jamais émis automatiquement).
-  const demande  = get("demande") === "acces-code-client" ? "acces-code-client" : "";
-  const objet    = demande ? "Problème d'accès code client" : get("objet") === "Contacter La Maison" ? "Contacter La Maison" : "";
+  // V9 §029-§031 (reprend V5.1 §22) : demande d'assistance à l'accès. Indicateurs seulement,
+  // listes fermées : aucun code n'est transmis, aucun nouveau code n'est jamais émis automatiquement.
+  const { demande, motif, origine } = parseAssistance({ demande: get("demande"), motif: get("motif"), origine: get("origine") });
+  const objet    = demande ? `Assistance accès${motif ? ` (${MOTIF_LABELS_FR[motif]})` : ""}` : get("objet") === "Contacter La Maison" ? "Contacter La Maison" : "";
 
   if (!nom || !prenom || !email || !message) {
     return NextResponse.json({ error: "Veuillez remplir tous les champs obligatoires." }, { status: 422 });
@@ -157,7 +170,7 @@ export async function POST(request) {
 
   const id        = generateId();
   const baseUrl   = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
-  const fields    = { id, lang, profil, nom, prenom, email, contexte, message, ...(demande ? { demande } : {}) };
+  const fields    = { id, lang, profil, nom, prenom, email, contexte, message, ...(pays ? { pays } : {}), ...(demande ? { demande, motif, origine } : {}) };
   // Adresse publique : contact@mayalabdel.com — livraison réelle dans la boîte Gmail
   const recipient = "mayalabdel@gmail.com";
   // Sujet ASCII-safe : pas de ® pour éviter les caractères bizarres dans Outlook
@@ -184,7 +197,7 @@ export async function POST(request) {
     to: recipient,
     subject,
     html: buildHtmlBody({ ...fields, baseUrl }),
-    text: `[${lang.toUpperCase()}] Profil: ${profil}\nPrenom: ${prenom}\nNom: ${nom}\nEmail: ${email}\nContexte: ${contexte}\n\n${message}`,
+    text: `[${lang.toUpperCase()}] Profil: ${profil}\nPrenom: ${prenom}\nNom: ${nom}\nEmail: ${email}${pays ? `\nPays: ${pays}` : ""}${motif ? `\nMotif: ${MOTIF_LABELS_FR[motif]}` : ""}${origine ? `\nEspace d'origine: ${ORIGINE_LABELS_FR[origine]}` : ""}\nContexte: ${contexte}\n\n${message}`,
   });
   if (!delivery.accepted?.length || delivery.rejected?.length) throw new Error("Destinataire refusé par SMTP");
   } catch (err) {

@@ -5,7 +5,7 @@ import "./correspondance-v0.css";
 import { useLanguage } from "@/context/LanguageContext";
 import { translations } from "@/data/translations";
 import withBrand from "@/components/ui/withBrand";
-import { CLIENT_HELP, HELP_DEMANDE } from "@/lib/clientHelp";
+import { CLIENT_HELP, HELP_DEMANDE, HELP_DEMANDES, ASSISTANCE_MOTIFS, ASSISTANCE_ORIGINES } from "@/lib/clientHelp";
 
 const CONTACT_ENDPOINT = "/api/contact";
 
@@ -25,11 +25,20 @@ export default function CorrespondancePriveePage() {
   // V5.1 §19-21 : arrivée depuis l'assistance « Code client : problème ? » — objet et message
   // préremplis dans la langue courante, modifiables, jamais envoyés automatiquement.
   const [demande, setDemande] = useState("");
+  // V9 §029-§031 : motif choisi par le client et espace d'origine (listes fermées, jamais de secret).
+  const [origine, setOrigine] = useState("");
+  const [motif, setMotif] = useState("");
   // Dès la première saisie, la clé est figée : un changement de langue ne remplace plus le texte modifié.
   const [frozen, setFrozen] = useState(null);
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("demande") !== HELP_DEMANDE) return undefined;
-    const id = setTimeout(() => setDemande(HELP_DEMANDE), 0);
+    const params = new URLSearchParams(window.location.search);
+    const d = params.get("demande");
+    if (!HELP_DEMANDES.includes(d)) return undefined;
+    const o = params.get("origine");
+    const id = setTimeout(() => {
+      setDemande(HELP_DEMANDE);
+      setOrigine(ASSISTANCE_ORIGINES.includes(o) ? o : "");
+    }, 0);
     return () => clearTimeout(id);
   }, []);
   const help = demande ? CLIENT_HELP[currentLang] || CLIENT_HELP.fr : null;
@@ -72,6 +81,7 @@ export default function CorrespondancePriveePage() {
         setStatus(t.successMsg);
         setIsSuccess(true);
         form.reset();
+        setMotif("");
       } else {
         setStatus(result?.error || t.errorMsg);
         setIsSuccess(false);
@@ -175,6 +185,7 @@ export default function CorrespondancePriveePage() {
             </div>
             <input type="hidden" name="lang" value={currentLang} />
             {demande && <input type="hidden" name="demande" value={demande} />}
+            {demande && origine && <input type="hidden" name="origine" value={origine} />}
 
             <div className="cpv-profile">
               <span className="cpv-profile-legend">{t.profileLegend} :</span>
@@ -194,6 +205,19 @@ export default function CorrespondancePriveePage() {
                 <PlainField id="prenom" name="prenom" label={t.fieldPrenom} required />
               </div>
               <PlainField id="email" type="email" name="email" label={t.fieldEmail} required />
+              {help && (
+                <>
+                  <div className="cpv-field">
+                    <label className="cpv-assist-label" htmlFor="motif">{help.motifLabel}</label>
+                    <select id="motif" name="motif" value={motif} onChange={(e) => setMotif(e.target.value)} required>
+                      <option value="" disabled>—</option>
+                      {ASSISTANCE_MOTIFS.map((m) => <option key={m} value={m}>{help.motifs[m]}</option>)}
+                    </select>
+                  </div>
+                  <PlainField id="pays" name="pays" label={help.countryLabel} />
+                  <p className="cpv-assist-notice">{help.notice}</p>
+                </>
+              )}
               <PlainField key={`c-${prefillKey}`} id="contexte" name="contexte" label={t.fieldContexte} defaultValue={help?.subject} onInput={() => setFrozen((f) => f || `help-${currentLang}`)} />
               <PlainTextarea key={`m-${prefillKey}`} id="message" name="message" label={t.fieldMessage} required defaultValue={help?.message} rows={help ? 10 : 3} onInput={() => setFrozen((f) => f || `help-${currentLang}`)} />
 

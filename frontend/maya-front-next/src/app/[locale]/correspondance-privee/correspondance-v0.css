@@ -467,6 +467,7 @@
 }
 
 .cpv-field input,
+.cpv-field select,
 .cpv-field textarea {
   width: 100%;
   display: block;
@@ -506,6 +507,30 @@
   max-width: 230px;
   resize: vertical;
   animation-delay: 4s;
+}
+
+/* V9 §029 — motif de la demande d'assistance (même cadre doré que les champs). */
+.cpv-field select {
+  min-height: 35.8px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.cpv-field select option { background: #050505; color: #e8e1d5; }
+.cpv-assist-label {
+  display: block;
+  margin: 0 0 6px;
+  color: #c58b4a;
+  font-size: 12.5px;
+  letter-spacing: 0.6px;
+  text-align: center;
+}
+.cpv-assist-notice {
+  margin: -4px 0 14px;
+  font-size: 12.5px;
+  font-style: italic;
+  line-height: 1.5;
+  color: rgba(232, 225, 213, 0.62);
+  text-align: center;
 }
 
 @keyframes cpvFieldLightTravel {

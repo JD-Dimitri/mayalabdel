@@ -1,0 +1,148 @@
+# Registre V9 — MAYALABDEL INTERNATIONAL
+
+Référentiel consolidé V9 (105 sections), reçu le 14/12/2026. Il reprend V2 à V8.3 ; en cas de contradiction, la directive la plus récente s'applique.
+Branche : `gestion-recoltes-codes-2026-12-04`. Registres antérieurs : `REGISTRE_V6.md` (V6 à V6.6), `CDC_V6_*.md`.
+
+[English summary at the end](#english-summary)
+
+## 1. Audit initial (14/12/2026)
+
+### 1.1 État Git
+- Branche `gestion-recoltes-codes-2026-12-04`, identique à `origin` au départ (0 en avance, 0 en retard).
+- Modifications locales de Dimitri **préservées et jamais commitées** :
+  - `data/products.json` ;
+  - les libellés `privateAccess` de `client/informations-gestion/page.js` ;
+  - `commit_msg.txt` ;
+  - les médias `public/images/heritage-images/` et `public/images/videos/`.
+- Les commits ne prennent que les fragments du lot en cours (indexation partielle).
+
+### 1.2 Architecture vérifiée
+- Next.js 16.5.1 (compilateur WebAssembly sur o2switch), React 19, nodemailer 10.6.6. Aucune autre dépendance.
+- Stockage : fichiers JSON dans `data/`, écriture atomique, file d'attente dans le processus, sauvegardes `.bak` et quotidiennes (`src/lib/gestion/store.mjs`). **Limite** : rien ne coordonne plusieurs processus Passenger, ce qui est insuffisant pour des réservations et des paiements concurrents (§044, §090).
+- Production : Node **22.24.0**. Le module intégré `node:sqlite` fonctionne (SQLite 3.54.1, contrôle en lecture seule le 14/12). On obtient ainsi une base transactionnelle sans dépendance native, ce qui évite le problème de glibc 2.28 déjà rencontré avec SWC.
+- Authentification :
+  - Admin : mot de passe et cookie `maya-admin` de 30 min, **session unique** pour tout le site.
+  - Client : session `maya-client` de 12 h, plafonnée au droit de 6 mois.
+  - Code e-mail : en place.
+  - SMS : désactivé (aucun fournisseur).
+  - Aucun rôle collaborateur ou partenaire.
+- Accès SSH à la production vérifié le 14/12 : IP autorisée dans le pare-feu, connexion par clé.
+
+### 1.3 Médias §022
+- Présents hors Git (non suivis) :
+  - `public/images/heritage-images/ruches-troncs-rucher.jpeg` (3,2 Mo) ;
+  - `public/images/videos/video-ruches-troncs-rucher.mp4` (91 Mo).
+- **Absent** : `ruches-troncs-rucher.webp`, qui n'existe nulle part dans le projet. Il pourra être produit à partir du JPEG authentique (Pillow et ffmpeg sont disponibles), sans aucune substitution.
+- Les deux fichiers ne sont pas encore utilisés dans la fiche client.
+
+## 2. Méthode des jauges
+
+Chaque section V9 d'un domaine compte **1** si elle est réalisée et testée, **0,5** si elle est partielle (existante mais incomplète, ou non testée), **0** si elle manque. La jauge est le total divisé par le nombre de sections.
+
+Une interface sans moteur ni test compte 0,5 au plus. Un service simulé ne compte jamais comme opérationnel (§101).
+
+## 3. Jauges (14/12/2026, après le lot V9-L18a)
+
+```
+GESTION SCIENTIFIQUE  [######----]  56 %   §008-§016 : 2 faites, 6 partielles, 1 manquante (organoleptique)
+TRAÇABILITÉ           [######----]  56 %   §017-§024 : 2 faites, 5 partielles, 1 manquante (image/vidéo ruches-troncs)
+COLLABORATEURS        [----------]   0 %   §035
+PARTENAIRES           [----------]   0 %   §036
+CLIENTS               [----------]   0 %   §037-§039 (seuls les droits d'accès aux coffrets existent)
+STOCKS                [----------]   0 %   §042-§045
+RÉSERVATIONS          [----------]   0 %   §040, §041, §044
+COMMANDES             [----------]   0 %   §034, §067
+PAIEMENTS             [----------]   0 %   §052-§054, §064-§066, §068
+DEVISES               [----------]   0 %   §055-§061, §069
+EXPÉDITIONS           [----------]   0 %   §048-§051
+SÉCURITÉ              [###-------]  31 %   §071-§081, §087, §092 : 1 faite, 6 partielles, 6 manquantes
+CORRESPONDANCES       [#######---]  67 %   §025-§031, §082-§086 : 4 faites, 8 partielles
+TRADUCTIONS           [######----]  63 %   12 espaces du §006 : 6 faits, 3 partiels, 3 absents
+RESPONSIVE            non mesuré           audit global du LOT 20 ; Eurofins et Correspondance vérifiées (320 à 1920 px)
+TESTS                 [###-------]  33 %   §093 11/31, §094 0/23, §095 5/19, §096 13/16
+
+GLOBAL (moyenne des 15 domaines mesurés)  [##--------]  20 %
+```
+
+## 4. Registre par section
+
+États : ✅ fait et testé · 🟡 partiel · ⬜ à faire · ⏸ décision ou service externe · 🔒 interdit tant que la condition n'est pas remplie.
+
+| § | Exigence | État | Preuve ou reste à faire |
+|---|---|---|---|
+| 001-002 | Audit, J3DS AI SYNC | ✅ | §1 ci-dessus ; un commit par lot |
+| 003 | Architecture centrale, services communs | 🟡 | Gestion centralisée ; base commerciale commune à créer (LOT 02) |
+| 004 | Identité graphique, champs consultation/édition | 🟡 | Charte respectée ; le mode « fond noir en consultation / fond blanc en modification » reste à généraliser |
+| 005 | Responsive global | 🟡 | LOT 20 |
+| 006 | 6 langues, drapeaux ronds, RTL | 🟡 | Site public et fiches ✅ ; nouveaux espaces à venir |
+| 007 | Administration générale | 🟡 | Gestion ✅ ; parties commerciales ⬜ |
+| 008-009 | Gestion, GPSGM | ✅ | V5.4.34–V5.4.38, tests `gpsgm.test.mjs` |
+| 010 | Captage automatique | 🟡 | Existant ; distinction mesuré, estimé ou saisi à vérifier |
+| 011 | Confidentialité des lieux | 🟡 | Précision de publication (V5.3) ; contrôle à compléter |
+| 012-014 | Récoltes, terroir, variétés | 🟡 | Heures et durée de récolte ⬜ (V6-10) |
+| 015 | Analyses Eurofins | 🟡 | Import, extraction, PDF protégés ✅ ; versionnement ⬜ |
+| 016 | Analyses organoleptiques | ⬜ | V6-11 |
+| 017 | Passeport de traçabilité | 🟡 | Les fiches alimentent l'espace coffret ; extension aux espaces commerciaux ⬜ |
+| 018 | Code produit `001-049/312` = accès au coffret | ✅ | Format validé le 06/12 ; voir le risque R1 (§6) |
+| 019 | Génération et administration des codes | 🟡 | États « attribué », « bloqué » et « expiré » à aligner |
+| 020 | Six mois après la première activation | ✅ | V6-16 |
+| 021 | Fiche du miel | 🟡 | Sommaire « Vos miels » ⬜ |
+| 022 | Image et vidéo des ruches-troncs | ⬜ | Médias présents (JPEG, MP4) ; WebP absent ; intégration à faire |
+| 023 | Cartographie client | 🟡 | Carte unique ✅ ; vérifier les boutons Monde, Océan Indien, La Réunion, Patrimoine mondial et Lieu de récolte |
+| 024 | Éditeur de l'espace client | 🟡 | `/admin/espace-client` existe ; à mesurer par rapport au §024 |
+| 025 | Trois accès distincts | 🟡 | Eurofins ✅ ; `/acces-collaborateur` et `/acces-espace-client` ⬜ |
+| 026 | Page Eurofins, terminologie | 🟡 | Harmoniser « référence du coffret », « code produit » et « code client » (libellé et texte d'intro) |
+| **027** | **Suppression du « ? »** | ✅ | **Lot V9-L18a** |
+| **028** | **Assistance discrète sous le bouton** | ✅ | **Lot V9-L18a** |
+| **029** | **Motifs, objet et message préremplis, jamais envoyés automatiquement** | ✅ | **Lot V9-L18a** |
+| **030** | **Réception Admin : motif, origine, pays, langue, suivi, réponse** | ✅ | **Lot V9-L18a** (code) ; ⏸ essai réel de réception à autoriser |
+| 031 | Assistance commune | 🟡 | Tous les accès existants ✅ ; futurs espaces à brancher au même composant |
+| 032-034 | Suivi de production, tableau de bord, statuts | ⬜ | LOTS 09 à 16 |
+| 035-039 | Collaborateurs, partenaires, clients, VIP, en attente | ⬜ | LOTS 06 et 07 |
+| 040-045 | Pré-réservations, prévisions, stock, journal | ⬜ | LOTS 08 à 10 |
+| 046-047 | Statistiques par pays | ⬜ | LOT 16 |
+| 048-051 | Expéditions, livraisons, retours | ⬜ | LOT 15 |
+| 052-054 | Virement et espèces (ni Stripe ni PayPal) | ⬜ | LOT 11 |
+| 055-061, 069 | Devises, API de change, conversion, précision | ⬜ | LOT 12 |
+| 062-066 | Coordonnées bancaires, taux figé, rapprochement | ⬜ ⏸ | Moteur à faire ; coordonnées réelles fournies par Admin |
+| 067-068 | Confirmation de paiement idempotente, statistiques | ⬜ | LOT 11 |
+| 070 | Paramètres commerciaux | ⬜ ⏸ | Conditions par pays : à fournir |
+| 071-079 | Comptes, 2FA, SMS, passkeys, sessions, permissions | 🟡 | Socle partiel (OTP e-mail) ; 🔒 SMS |
+| 080-081 | Sécurité applicative et financière | 🟡 | SEC-00 en ligne ; audit complet au LOT 21 |
+| 082-086 | E-mails, drapeaux, SMTP, WhatsApp | 🟡 | ⏸ D17 : réception réelle à confirmer |
+| 087-088 | Suppressions, nettoyage | ✅ / 🟡 | V6.2 ; à étendre aux données commerciales |
+| 089 | Maintenance | ✅ | Règle de parité appliquée |
+| 090-091 | Données, sauvegardes, production protégée | 🟡 | Base commerciale transactionnelle à créer |
+| 092 | Tableau de bord sécurité | ⬜ | SEC-04 |
+
+## 5. Lots livrés
+
+| Lot | Objet | Tests | Commit | Push | En ligne |
+|---|---|---|---|---|---|
+| V9-L18a | §027-§031 : « ? » supprimé, assistance commune, motifs, origine, pays, réception Admin | 8 unitaires + recette navigateur (6 langues, 320 à 1920 px) ; suite complète 146/146 | voir journal | voir journal | non (autorisation requise) |
+
+## 6. Risques et décisions ouvertes
+
+- **R1 — Référence gravée prévisible (§018 et ancien D22).** V9 fait de la référence gravée l'accès au coffret, sans second code permanent. Or `001-049/312` permet de deviner `002-049/312`. Mesures existantes et maintenues : limitation des tentatives, droit activé un par un par Admin, six mois.
+  - Proposition, sans inventer de second code : la première activation d'un coffret demande un code temporaire envoyé à l'e-mail du client enregistré par Admin (mécanisme `otpEmail.mjs` existant). **Décision du propriétaire attendue.**
+- **D-SQLite.** Base transactionnelle `node:sqlite` réservée aux nouvelles données commerciales (stocks, réservations, paiements). Aucune migration des données de Gestion existantes ; aucune mise en production sans autorisation.
+- **Services externes non bloquants (§101)** : coordonnées bancaires, fournisseur SMS, conditions par pays, transporteurs, choix définitif du fournisseur de change.
+
+---
+
+## English summary
+
+- **Audit (14 Dec 2026).**
+  - The branch is in sync with origin. The owner's local changes are preserved and never committed.
+  - Storage is per-process-serialised JSON, which is not enough for concurrent reservations and payments.
+  - Production runs Node 22.24, where the built-in `node:sqlite` works (SQLite 3.54.1). This gives a transactional store with no native dependency.
+- **Media (§022).** The authentic JPEG and MP4 are present but untracked. The requested `.webp` does not exist, and nothing has been substituted.
+- **Gauges** are computed per V9 section: 1 = done and tested, 0.5 = partial, 0 = missing.
+  - Global: 20 %.
+  - The commercial domains (stock, reservations, orders, payments, currencies, shipping, collaborators, partners, clients) are at 0 %.
+- **Lot V9-L18a delivered** (§027–§031):
+  - the "?" next to "Accéder" is removed and the button is centred;
+  - a discreet "Private correspondence" assistance link is shared by every access page;
+  - the prefilled form offers 6 reasons and an optional country, keeps the language, and never sends anything automatically;
+  - Admin sees the reason, origin, country and language, with the existing follow-up states and reply.
+- **Open risk R1.** The engraved reference is predictable. An e-mail one-time code at first activation is proposed; the owner must decide.

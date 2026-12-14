@@ -10,7 +10,7 @@
 // Les codes reçus ne sont jamais stockés côté navigateur.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DIAL_CODES } from "@/lib/gestion/phone.mjs";
-import ClientCodeHelp from "@/components/ClientCodeHelp";
+import AccessAssistance from "@/components/AccessAssistance";
 
 const JOURNEY_KEY = "maya-client-journey";
 
@@ -264,7 +264,6 @@ export default function ClientVerify({ lang = "fr", initialCode = "", onSession 
             <label className="cv-label" htmlFor="cv-code">{t.code}</label>
             <div className="cv-code-row">
               <input id="cv-code" className="cv-input" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} dir="ltr" placeholder="001-049/312" required />
-              <ClientCodeHelp lang={lang} />
             </div>
           </div>
           <div className="cv-field">
@@ -320,6 +319,7 @@ export default function ClientVerify({ lang = "fr", initialCode = "", onSession 
         </div>
       )}
       {msg && <p className="cv-err" role="alert" style={{ textAlign: "center" }}>{msg}</p>}
+      <AccessAssistance lang={lang} origine={journey ? "double-authentification" : "eurofins"} />
     </div>
   );
 }

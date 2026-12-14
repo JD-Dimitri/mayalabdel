@@ -10,7 +10,7 @@ import { useCallback, useEffect, useState } from "react";
 import NextLink from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
 import UsedCodeNotice from "@/components/UsedCodeNotice";
-import ClientCodeHelp from "@/components/ClientCodeHelp";
+import AccessAssistance from "@/components/AccessAssistance";
 import ClientVerify from "./ClientVerify";
 import { translateWeather, localizedVarietyText } from "@/lib/gestion/i18n.mjs";
 import { APIARY_TEXT, SECTORS, RELIEFS, ENVIRONMENTS, ACCESS_MODES, DIFFICULTIES, labelOf } from "@/lib/gestion/apiary.mjs";
@@ -489,11 +489,10 @@ export default function ClientInformationsPage() {
               <label className="ci-label" htmlFor="ci-code">{t.code}</label>
               <input id="ci-code" className="ci-input" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} dir="ltr" placeholder="001-049/312" />
               <div className="ci-submit-row">
-                <span style={{ width: 44, flex: "0 0 44px" }} aria-hidden="true" />
                 <button type="submit" className="ci-btn" disabled={status === "loading" || !code.trim()}>{status === "loading" ? t.loading : t.submit}</button>
-                <ClientCodeHelp lang={lang} />
               </div>
             </form>
+            <AccessAssistance lang={lang} origine="eurofins" />
             <p className="ci-validity" style={{ textAlign: "center", fontStyle: "italic", fontSize: 14, color: "rgba(245,240,232,.6)", margin: "14px 0 0" }}>{t.validity}</p>
             {status === "refused" && (message === "alreadyUsed" || message === "expired") && <UsedCodeNotice code={lastCode} lang={lang} expired={message === "expired"} />}
             {status === "refused" && message !== "alreadyUsed" && message !== "expired" && <p className="ci-msg" role="alert">{t[message] || t.notFound}</p>}
