@@ -20,7 +20,7 @@ import { codeSecret } from "../gestion/clientCodes.mjs";
 export const SPACES_SETTING = "comptes.espacesOuverts";
 export const ACTIVATION_TTL_MS = 72 * 3600e3;
 export const RECOVERY_TTL_MS = 30 * 60e3;
-export const CODE_TTL_MS = 10 * 60e3;
+export const CODE_TTL_MS = 5 * 60e3; // V9.2 : 5 minutes pour tous les comptes
 export const CODE_MAX_ATTEMPTS = 5;
 export const CODE_RESEND_MS = 60e3;
 export const CODE_MAX_SENDS_PER_HOUR = 5;

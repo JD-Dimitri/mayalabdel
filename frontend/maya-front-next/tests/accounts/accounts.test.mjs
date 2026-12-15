@@ -151,7 +151,8 @@ test("portefeuilles étanches et moindre privilège", () => {
   portalAction(db, un, "demande", { clientId: cli1, varietyKey: "v", qty: "3" });
   assert.equal(voir(un).requests.length, 1); assert.equal(voir(client).requests.length, 1); assert.equal(voir(deux).requests.length, 0);
   assert.throws(() => portalAction(db, deux, "demande", { clientId: cli1, varietyKey: "v", qty: "3" }), refuse("INTERDIT"));
-  portalAction(db, client, "prereservation", { clientId: cli2, varietyKey: "v", qty: "1" });
+  // V9.2 (16/12) : le client d'un collaborateur ne consulte que les fiches produits et analyses : aucune opération.
+  assert.throws(() => portalAction(db, client, "prereservation", { clientId: cli2, varietyKey: "v", qty: "1" }), refuse("INTERDIT"));
   assert.equal(voir(deux).requests.length, 0, "un client n'agit que pour lui-même");
   assert.throws(() => portalAction(db, client, "client.creer", { lastName: "X" }), refuse("INTERDIT"));
   const n = portalAction(db, un, "client.creer", { lastName: "Nouveau", ownerActorId: col2, category: "vip" }).id;

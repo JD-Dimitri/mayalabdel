@@ -9,6 +9,7 @@ import { Link } from "@/i18n/navigation";
 // Lien Admin hors routage par langue : next/link sans préfixe de locale.
 import NextLink from "next/link";
 import { TEXTES } from "./espaceTextes.mjs";
+import CodeInput, { cleanCode, useRemaining, mmss } from "@/components/security/CodeInput";
 
 const LANGUES = [["fr", "Français"], ["en", "English"], ["ar", "العربية"], ["zh", "中文"], ["ja", "日本語"], ["ko", "한국어"]];
 const SECRET = { autoComplete: "new-password" };
@@ -53,6 +54,9 @@ export default function EspaceIndividuel({ espace, admin = false }) {
   const [etape, setEtape] = useState("chargement");
   const [data, setData] = useState(null);
   const [defi, setDefi] = useState(null);
+  const [saisie, setSaisie] = useState("");
+  const restant = useRemaining(defi?.expiresAt);
+  const attenteRenvoi = useRemaining(defi?.resendAt);
   const [jeton, setJeton] = useState("");
   const [info, setInfo] = useState("");
   const [erreur, setErreur] = useState("");
@@ -102,7 +106,13 @@ export default function EspaceIndividuel({ espace, admin = false }) {
     if (j) { setDefi(j); setEtape("code"); }
   }
   async function code(e) {
-    if (await envoyer({ action: "code", challenge: defi.challenge, ...champs(e) })) { setDefi(null); await charger(); }
+    e.preventDefault();
+    if (cleanCode(saisie).length !== 16) { setErreur(t.longueur); return; }
+    if (await envoyer({ action: "code", challenge: defi.challenge, code: saisie })) { setDefi(null); setSaisie(""); await charger(); }
+  }
+  async function renvoi() {
+    const j = await envoyer({ action: "renvoi", challenge: defi.challenge });
+    if (j) { setSaisie(""); setDefi((d) => ({ ...d, expiresAt: j.expiresAt, resendAt: j.resendAt })); setInfo(t.renvoye); }
   }
   async function motDePasse(e) {
     const v = champs(e);
@@ -144,10 +154,11 @@ export default function EspaceIndividuel({ espace, admin = false }) {
         <form className="ei-form ei-etroit" onSubmit={code}>
           <h2>{t.codeTitre}</h2>
           <p className="ei-note">{t.codeEnvoye} <bdi dir="ltr">{defi.masked}</bdi></p>
-          <Champ nom="code" libelle={t.code} requis autoComplete="one-time-code" dir="ltr" placeholder="XXXX-XXXX-XXXX-XXXX" maxLength={24} autoCapitalize="characters" spellCheck={false} />
-          <button className="ei-btn" disabled={occupe}>{t.valider}</button>
-          <button type="button" className="ei-lien" disabled={occupe} onClick={async () => { if (await envoyer({ action: "renvoi", challenge: defi.challenge })) setInfo(t.renvoye); }}>{t.renvoyer}</button>
-          <button type="button" className="ei-lien" onClick={() => aller("connexion")}>{t.retour}</button>
+          <CodeInput value={saisie} onChange={setSaisie} disabled={occupe} label={t.code} boxLabel={(i) => `${t.caseCode} ${i + 1}/4`} boxClassName="ei-case" />
+          <p className="ei-note" aria-live="polite">{restant > 0 ? <>{t.restant} <span dir="ltr">{mmss(restant)}</span></> : t.expire}</p>
+          <button className="ei-btn" disabled={occupe || restant === 0}>{t.valider}</button>
+          <button type="button" className="ei-lien" disabled={occupe || attenteRenvoi > 0} onClick={renvoi}>{t.renvoyer}{attenteRenvoi > 0 && <> (<span dir="ltr">{attenteRenvoi}</span> s)</>}</button>
+          <button type="button" className="ei-lien" onClick={() => { setDefi(null); setSaisie(""); aller("connexion"); }}>{t.retour}</button>
         </form>
       )}
 
@@ -234,11 +245,14 @@ function Espace({ t, lang, data, operation, occupe, quitter }) {
     <div>
       <p className="ei-nom">{data.name}{data.vip && <span className="ei-vip"> VIP</span>}</p>
       <nav className="ei-barre">
-        {data.role === "client" && <Link className="ei-lien" href="/client/informations-gestion">{t.coffrets}</Link>}
+        <Link className="ei-lien" href="/client/informations-gestion?vue=compte">{t.fiches}</Link>
+        {data.role === "client" && !data.limited && <Link className="ei-lien" href="/client/informations-gestion">{t.coffrets}</Link>}
         <Link className="ei-lien" href="/correspondance-privee">{t.contact}</Link>
         <button type="button" className="ei-lien" onClick={() => quitter(false)}>{t.quitter}</button>
         <button type="button" className="ei-lien" onClick={() => quitter(true)}>{t.quitterPartout}</button>
       </nav>
+      {data.limited && <p className="ei-note">{t.vueLimitee}</p>}
+      {data.limited ? null : <>
       {!data.operationsOpen && <p className="ei-verrou">{t.verrou}</p>}
 
       {data.clients && (
@@ -277,6 +291,7 @@ function Espace({ t, lang, data, operation, occupe, quitter }) {
       <h2 className="ei-h2">{t.commandes}</h2>
       {!data.orders.length && <p className="ei-note">{t.aucun}</p>}
       {data.orders.map((o) => <Commande key={o.id} t={t} o={o} data={data} prix={prix} jour={jour} lang={lang} operation={operation} occupe={occupe} />)}
+      </>}
     </div>
   );
 }
@@ -325,6 +340,7 @@ const CSS = `
 .ei-champ { display:flex; flex-direction:column; gap:6px; font-size:16px; color:#fff; min-width:0; }
 .ei-requis { font-weight:700; }
 .ei-champ input, .ei-champ select, .ei-champ textarea { background:#fff; color:#000; border:1px solid #d9a35f; border-radius:0; min-height:46px; padding:8px 12px; font:inherit; font-size:16px; width:100%; }
+.ei-case { background:#fff; color:#000; border:1px solid #d9a35f; border-radius:0; font-family:inherit; min-width:0; flex:1 1 0; max-width:6ch; }
 .ei-btn { min-height:46px; padding:8px 24px; background:transparent; color:#f4c77c; border:1.5px solid #d9a35f; border-radius:999px; font:inherit; font-size:16px; cursor:pointer; }
 a.ei-btn { display:inline-flex; align-items:center; text-decoration:none; }
 .ei-retour { margin:0 0 26px; }

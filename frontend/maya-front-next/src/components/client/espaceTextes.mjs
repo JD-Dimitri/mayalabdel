@@ -3,7 +3,7 @@
 export const TEXTES = {
   fr: {
     titreCollaborateur: "Espace collaborateur", titrePartenaire: "Espace partenaire", ferme: "Cet espace n’est pas encore ouvert. Vous recevrez une invitation personnelle de La Maison.", retourAcces: "Retour", titreClient: "Espace client privé", connexion: "Connexion", email: "Adresse e-mail", motDePasse: "Mot de passe", entrer: "Se connecter", oublie: "Mot de passe oublié",
-    codeTitre: "Code de connexion", codeEnvoye: "Un code a été envoyé à", code: "Code reçu", valider: "Valider", renvoyer: "Recevoir un nouveau code", renvoye: "Un nouveau code a été envoyé.", retour: "Retour à la connexion",
+    codeTitre: "Vérification de votre identité", codeEnvoye: "Un code a été envoyé à", code: "Code reçu", valider: "Valider", renvoyer: "Renvoyer un code", renvoye: "Un nouveau code a été envoyé.", retour: "Retour à la connexion", fiches: "Fiches produits et analyses", vueLimitee: "Votre espace donne accès aux fiches produits et à leurs analyses. Pour toute demande, contactez la personne qui vous accompagne ou La Maison.", restant: "Code valable encore", expire: "Code expiré : demandez un nouveau code.", longueur: "Le code comporte 16 caractères (4 cases de 4).", caseCode: "Case",
     recTexte: "Indiquez votre adresse. Si un compte y est rattaché, un lien vous sera envoyé.", envoyer: "Envoyer", recFait: "Si un compte existe pour cette adresse, un lien vient d’être envoyé.",
     mdpTitre: "Choisissez votre mot de passe", mdpRegle: "De 12 à 128 caractères, sans votre adresse e-mail.", mdpConfirme: "Confirmez le mot de passe", enregistrer: "Enregistrer", mdpFait: "Votre mot de passe est enregistré. Vous pouvez vous connecter.", mdpDifferent: "Les deux mots de passe sont différents.",
     quitter: "Se déconnecter", quitterPartout: "Se déconnecter de tous les appareils", chargement: "Chargement…", verrou: "Les réservations et les paiements ne sont pas encore ouverts. Vous pouvez déjà enregistrer une demande ou une pré-réservation.",
@@ -19,7 +19,7 @@ export const TEXTES = {
   },
   en: {
     titreCollaborateur: "Associate area", titrePartenaire: "Partner area", ferme: "This area is not open yet. La Maison will send you a personal invitation.", retourAcces: "Back", titreClient: "Private client area", connexion: "Sign in", email: "Email address", motDePasse: "Password", entrer: "Sign in", oublie: "Forgotten password",
-    codeTitre: "Sign-in code", codeEnvoye: "A code has been sent to", code: "Code received", valider: "Confirm", renvoyer: "Send a new code", renvoye: "A new code has been sent.", retour: "Back to sign in",
+    codeTitre: "Verifying your identity", codeEnvoye: "A code has been sent to", code: "Code received", valider: "Confirm", renvoyer: "Resend a code", renvoye: "A new code has been sent.", retour: "Back to sign in", fiches: "Product sheets and analyses", vueLimitee: "Your area gives access to the product sheets and their analyses. For any request, contact the person who looks after you or La Maison.", restant: "Code valid for", expire: "Code expired: request a new code.", longueur: "The code has 16 characters (4 boxes of 4).", caseCode: "Box",
     recTexte: "Enter your address. If an account is linked to it, you will receive a link.", envoyer: "Send", recFait: "If an account exists for this address, a link has just been sent.",
     mdpTitre: "Choose your password", mdpRegle: "12 to 128 characters, without your email address.", mdpConfirme: "Confirm the password", enregistrer: "Save", mdpFait: "Your password has been saved. You can now sign in.", mdpDifferent: "The two passwords do not match.",
     quitter: "Sign out", quitterPartout: "Sign out of all devices", chargement: "Loading…", verrou: "Reservations and payments are not open yet. You can already record a request or a pre-reservation.",
@@ -35,7 +35,7 @@ export const TEXTES = {
   },
   ar: {
     titreCollaborateur: "فضاء المتعاون", titrePartenaire: "فضاء الشريك", ferme: "لم يُفتح هذا الفضاء بعد. ستتلقى دعوة شخصية من الدار.", retourAcces: "رجوع", titreClient: "فضاء العميل الخاص", connexion: "تسجيل الدخول", email: "البريد الإلكتروني", motDePasse: "كلمة المرور", entrer: "دخول", oublie: "نسيت كلمة المرور",
-    codeTitre: "رمز الدخول", codeEnvoye: "أُرسل رمز إلى", code: "الرمز المستلم", valider: "تأكيد", renvoyer: "إرسال رمز جديد", renvoye: "أُرسل رمز جديد.", retour: "العودة إلى تسجيل الدخول",
+    codeTitre: "التحقق من هويتك", codeEnvoye: "أُرسل رمز إلى", code: "الرمز المستلم", valider: "تأكيد", renvoyer: "إعادة إرسال رمز", renvoye: "أُرسل رمز جديد.", retour: "العودة إلى تسجيل الدخول", fiches: "بطاقات المنتجات والتحاليل", vueLimitee: "يتيح لك فضاؤك الاطلاع على بطاقات المنتجات وتحاليلها. لأي طلب، تواصل مع الشخص الذي يرافقك أو مع الدار.", restant: "الرمز صالح لمدة", expire: "انتهت صلاحية الرمز: اطلب رمزًا جديدًا.", longueur: "يتكوّن الرمز من 16 حرفًا (4 خانات من 4).", caseCode: "الخانة",
     recTexte: "أدخل بريدك الإلكتروني. إذا كان مرتبطًا بحساب، فستتلقى رابطًا.", envoyer: "إرسال", recFait: "إذا كان هناك حساب بهذا البريد، فقد أُرسل إليه رابط الآن.",
     mdpTitre: "اختر كلمة المرور", mdpRegle: "من 12 إلى 128 حرفًا، من دون بريدك الإلكتروني.", mdpConfirme: "أكّد كلمة المرور", enregistrer: "حفظ", mdpFait: "حُفظت كلمة المرور. يمكنك الآن تسجيل الدخول.", mdpDifferent: "كلمتا المرور غير متطابقتين.",
     quitter: "تسجيل الخروج", quitterPartout: "تسجيل الخروج من جميع الأجهزة", chargement: "جارٍ التحميل…", verrou: "لم يُفتح الحجز والدفع بعد. يمكنك منذ الآن تسجيل طلب أو حجز مسبق.",
@@ -51,7 +51,7 @@ export const TEXTES = {
   },
   zh: {
     titreCollaborateur: "协作者专区", titrePartenaire: "合作伙伴专区", ferme: "此专区尚未开放。我们将向您发送个人邀请。", retourAcces: "返回", titreClient: "客户私享专区", connexion: "登录", email: "电子邮箱", motDePasse: "密码", entrer: "登录", oublie: "忘记密码",
-    codeTitre: "登录验证码", codeEnvoye: "验证码已发送至", code: "收到的验证码", valider: "确认", renvoyer: "重新发送验证码", renvoye: "新的验证码已发送。", retour: "返回登录",
+    codeTitre: "身份验证", codeEnvoye: "验证码已发送至", code: "收到的验证码", valider: "确认", renvoyer: "重新发送验证码", renvoye: "新的验证码已发送。", retour: "返回登录", fiches: "产品资料与检测报告", vueLimitee: "您的专区可查看产品资料及其检测报告。如有任何需求，请联系为您服务的联系人或本品牌。", restant: "验证码剩余有效时间", expire: "验证码已过期，请重新获取。", longueur: "验证码共 16 位（4 格，每格 4 位）。", caseCode: "格",
     recTexte: "请输入您的邮箱。如果该邮箱已关联账户，您将收到一个链接。", envoyer: "发送", recFait: "如果该邮箱已有账户，链接已发送。",
     mdpTitre: "请设置密码", mdpRegle: "12 至 128 个字符，不得包含您的邮箱。", mdpConfirme: "确认密码", enregistrer: "保存", mdpFait: "密码已保存，您现在可以登录。", mdpDifferent: "两次输入的密码不一致。",
     quitter: "退出登录", quitterPartout: "退出所有设备", chargement: "加载中…", verrou: "预订与付款尚未开放。您现在可以登记需求或预约。",
@@ -67,7 +67,7 @@ export const TEXTES = {
   },
   ja: {
     titreCollaborateur: "協力者専用ページ", titrePartenaire: "パートナー専用ページ", ferme: "このページはまだ公開されておりません。メゾンより個別にご招待をお送りします。", retourAcces: "戻る", titreClient: "お客様専用プライベートページ", connexion: "ログイン", email: "メールアドレス", motDePasse: "パスワード", entrer: "ログイン", oublie: "パスワードをお忘れの方",
-    codeTitre: "ログインコード", codeEnvoye: "コードの送信先：", code: "届いたコード", valider: "確認", renvoyer: "新しいコードを送る", renvoye: "新しいコードを送信しました。", retour: "ログインに戻る",
+    codeTitre: "ご本人確認", codeEnvoye: "コードの送信先：", code: "届いたコード", valider: "確認", renvoyer: "コードを再送する", renvoye: "新しいコードを送信しました。", retour: "ログインに戻る", fiches: "製品情報と分析報告", vueLimitee: "このページでは製品情報とその分析報告をご覧いただけます。ご要望は担当者またはメゾンまでご連絡ください。", restant: "コードの残り有効時間", expire: "コードの有効期限が切れました。新しいコードをご請求ください。", longueur: "コードは16文字です（4文字×4欄）。", caseCode: "欄",
     recTexte: "メールアドレスをご入力ください。アカウントがある場合、リンクをお送りします。", envoyer: "送信", recFait: "このアドレスのアカウントがある場合、リンクを送信しました。",
     mdpTitre: "パスワードの設定", mdpRegle: "12～128文字。メールアドレスは含めないでください。", mdpConfirme: "パスワードの確認", enregistrer: "保存", mdpFait: "パスワードを保存しました。ログインしていただけます。", mdpDifferent: "2つのパスワードが一致しません。",
     quitter: "ログアウト", quitterPartout: "すべての端末からログアウト", chargement: "読み込み中…", verrou: "ご予約とお支払いはまだ受け付けておりません。ご希望の登録と事前予約はすでにご利用いただけます。",
@@ -83,7 +83,7 @@ export const TEXTES = {
   },
   ko: {
     titreCollaborateur: "협력자 전용 공간", titrePartenaire: "파트너 전용 공간", ferme: "이 공간은 아직 열리지 않았습니다. 메종에서 개인 초대장을 보내 드립니다.", retourAcces: "돌아가기", titreClient: "고객 전용 프라이빗 공간", connexion: "로그인", email: "이메일 주소", motDePasse: "비밀번호", entrer: "로그인", oublie: "비밀번호 찾기",
-    codeTitre: "로그인 코드", codeEnvoye: "코드를 보낸 주소:", code: "받은 코드", valider: "확인", renvoyer: "새 코드 받기", renvoye: "새 코드를 보냈습니다.", retour: "로그인으로 돌아가기",
+    codeTitre: "본인 확인", codeEnvoye: "코드를 보낸 주소:", code: "받은 코드", valider: "확인", renvoyer: "코드 다시 보내기", renvoye: "새 코드를 보냈습니다.", retour: "로그인으로 돌아가기", fiches: "제품 정보와 분석 보고서", vueLimitee: "이 공간에서 제품 정보와 분석 보고서를 확인할 수 있습니다. 요청 사항은 담당자 또는 메종에 문의하세요.", restant: "코드 남은 유효 시간", expire: "코드가 만료되었습니다. 새 코드를 요청하세요.", longueur: "코드는 16자입니다(4칸 × 4자).", caseCode: "칸",
     recTexte: "이메일 주소를 입력하세요. 연결된 계정이 있으면 링크를 보내 드립니다.", envoyer: "보내기", recFait: "이 주소에 계정이 있으면 방금 링크를 보냈습니다.",
     mdpTitre: "비밀번호 설정", mdpRegle: "12~128자이며 이메일 주소를 포함할 수 없습니다.", mdpConfirme: "비밀번호 확인", enregistrer: "저장", mdpFait: "비밀번호가 저장되었습니다. 이제 로그인할 수 있습니다.", mdpDifferent: "두 비밀번호가 일치하지 않습니다.",
     quitter: "로그아웃", quitterPartout: "모든 기기에서 로그아웃", chargement: "불러오는 중…", verrou: "예약과 결제는 아직 열리지 않았습니다. 희망 사항과 사전 예약은 지금 등록할 수 있습니다.",

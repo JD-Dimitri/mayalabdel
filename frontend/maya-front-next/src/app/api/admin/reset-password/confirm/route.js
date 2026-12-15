@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { consumeResetToken, setPassword } from "@/lib/admin-auth";
 import { revokeAllSessions } from "@/lib/admin-session.mjs";
+import { cancelChallenge } from "@/lib/admin-2fa.mjs";
 import { hit, clientIp } from "@/lib/rateLimit";
 
 export async function POST(request) {
@@ -24,6 +25,8 @@ export async function POST(request) {
   setPassword(password);
   // Toute session Admin ouverte (éventuellement par un tiers) est fermée : nouvelle connexion obligatoire.
   revokeAllSessions();
+  // V9.2 : la réinitialisation annule aussi toute demande de code en cours.
+  try { cancelChallenge("code.annule-reinitialisation", { ip: clientIp(request) }); } catch { /* rien en cours */ }
 
   // Ni identifiant ni mot de passe dans un cookie ou une adresse : Admin les saisit lui-même.
   return NextResponse.json({ ok: true });

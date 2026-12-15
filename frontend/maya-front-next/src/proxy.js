@@ -79,7 +79,7 @@ function adminState(request) {
 
 // La connexion et la déconnexion posent elles-mêmes le cookie : le proxy ne doit
 // jamais le réécrire avec l'ancien jeton (sinon le nouveau cookie serait écrasé).
-const SKIP_RENEW = ["/api/admin/login", "/api/admin/logout"];
+const SKIP_RENEW = ["/api/admin/login", "/api/admin/login/code", "/api/admin/logout"];
 
 // Renouvelle le cookie admin (fenêtre glissante) sur la réponse donnée, quelle
 // que soit son origine (réponse "legacy" ou réponse next-intl).

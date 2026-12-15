@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { openCommerceDb } from "@/lib/commerce/db.mjs";
 import { autoSync } from "@/lib/commerce/service.mjs";
-import { spacesOpen, startLogin, resendCode, finishLogin, startRecovery, setPasswordWithToken, readSession, logout, cancelChallenge } from "@/lib/accounts/accounts.mjs";
+import { spacesOpen, startLogin, resendCode, finishLogin, startRecovery, setPasswordWithToken, readSession, logout, cancelChallenge, CODE_TTL_MS, CODE_RESEND_MS } from "@/lib/accounts/accounts.mjs";
 import { portalView, portalAction } from "@/lib/accounts/portal.mjs";
 import { sendCode, sendRecovery } from "@/lib/accounts/mail.mjs";
 import { mailOrigin } from "@/lib/email/luxury.js";
@@ -66,7 +66,8 @@ export async function POST(request) {
           cancelChallenge(db, r.challengeId);
           return json({ ok: false, code: "ENVOI_IMPOSSIBLE" }, 502);
         }
-        return json({ ok: true, challenge: r.challengeId, masked: r.masked });
+        const at = Date.now();
+        return json({ ok: true, challenge: r.challengeId, masked: r.masked, channel: "email", expiresAt: at + CODE_TTL_MS, resendAt: at + CODE_RESEND_MS });
       }
       case "renvoi": {
         if (limited("renvoi", 10)) return tooMany();
@@ -76,7 +77,8 @@ export async function POST(request) {
           cancelChallenge(db, str(body.challenge, 80));
           return json({ ok: false, code: "ENVOI_IMPOSSIBLE" }, 502);
         }
-        return json({ ok: true });
+        const at = Date.now();
+        return json({ ok: true, expiresAt: at + CODE_TTL_MS, resendAt: at + CODE_RESEND_MS });
       }
       case "code": {
         if (limited("code", 30)) return tooMany();

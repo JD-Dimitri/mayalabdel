@@ -381,6 +381,14 @@ export default function ClientInformationsPage() {
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
       id = setTimeout(() => check(value), 0);
     };
+    // V9.2 : vue des comptes (collaborateur, partenaire, client) — fiches produits et analyses,
+    // lecture seule, sans code produit ; la session de compte est vérifiée par le serveur.
+    if (new URLSearchParams(window.location.search).get("vue") === "compte") {
+      fetch(`/api/client/informations?espace=1&lang=${lang}`, { cache: "no-store" }).then((r) => r.json()).then((d) => {
+        if (d?.ok) { setData(d); setStatus("ok"); } else { setStatus("refused"); setMessage("notFound"); }
+      }).catch(() => { setStatus("refused"); setMessage("error"); });
+      return undefined;
+    }
     // Aperçu administrateur (?apercu=1) : jamais de code ni de session client.
     if (new URLSearchParams(window.location.search).get("apercu") === "1") {
       id = setTimeout(() => loadPreview(), 0);
@@ -637,7 +645,7 @@ export default function ClientInformationsPage() {
                 {data.documents.length > 0 && <p className="ci-desc" style={{ marginTop: 10, fontStyle: "italic" }}>{A.download}</p>}
               </section>
             )}
-            {!preview && <p style={{ textAlign: "center" }}><button type="button" className="ci-btn" onClick={() => { fetch("/api/client/informations", { method: "DELETE" }).catch(() => {}); setData(null); setChoices(null); setStatus("idle"); }}>{t.other}</button></p>}
+            {!preview && !data.accountView && <p style={{ textAlign: "center" }}><button type="button" className="ci-btn" onClick={() => { fetch("/api/client/informations", { method: "DELETE" }).catch(() => {}); setData(null); setChoices(null); setStatus("idle"); }}>{t.other}</button></p>}
           </>
         )}
       </div>

@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import LogoText from "@/components/ui/LogoText";
 import PasswordInput from "@/components/ui/PasswordInput";
+import CodeInput, { cleanCode, useRemaining, mmss } from "@/components/security/CodeInput";
 
 // Alvéoles de miel — motif de base (discret)
 const HONEYCOMB_SVG = `
@@ -50,9 +51,34 @@ export default function AdminLoginPage() {
   // Retour de réinitialisation : simple message. Le mot de passe n'est jamais transmis ni prérempli.
   const resetSuccess = useSyncExternalStore(noSubscribe, () => new URLSearchParams(window.location.search).get("reset") === "1", () => false);
 
+  // V9.2 : deuxième étape obligatoire (code XXXX-XXXX-XXXX-XXXX envoyé à l'adresse Admin).
+  const [defi, setDefi] = useState(null); // { masked, delivered, expiresAt, resendAt }
+  const [code, setCode] = useState("");
+  const [info, setInfo] = useState("");
+  const restant = useRemaining(defi?.expiresAt);
+  const attenteRenvoi = useRemaining(defi?.resendAt);
+
+  // Rafraîchissement de la page pendant l'étape du code : la demande en cours est reprise, sans nouvel envoi.
+  useEffect(() => {
+    let actif = true;
+    fetch("/api/admin/login/code", { cache: "no-store" }).then((r) => r.json()).then((d) => {
+      if (actif && d?.pending) setDefi({ masked: d.masked, delivered: true, expiresAt: d.expiresAt, resendAt: d.resendAt });
+    }).catch(() => {});
+    return () => { actif = false; };
+  }, []);
+
+  function allerVersDestination() {
+    // Retour vers la page demandée (ex. /gestion -> /admin/gestion),
+    // limité aux chemins internes /admin pour éviter toute redirection ouverte.
+    const next = new URLSearchParams(window.location.search).get("next") || "";
+    // V9-07 : remplace la page de connexion dans l'historique (le retour arrière ne la réaffiche pas).
+    router.replace(/^\/admin(\/[a-z-]*)*$/.test(next) && next !== "/admin/login" ? next : "/admin");
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     setError("");
+    setInfo("");
     setLoading(true);
 
     try {
@@ -61,15 +87,12 @@ export default function AdminLoginPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, password }),
       });
-
-      if (res.ok) {
-        // Retour vers la page demandée (ex. /gestion -> /admin/gestion),
-        // limité aux chemins internes /admin pour éviter toute redirection ouverte.
-        const next = new URLSearchParams(window.location.search).get("next") || "";
-        // V9-07 : remplace la page de connexion dans l'historique (le retour arrière ne la réaffiche pas).
-        router.replace(/^\/admin(\/[a-z-]*)*$/.test(next) ? next : "/admin");
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.step === "code") {
+        setPassword(""); // le mot de passe n'est plus conservé dans la page
+        setCode("");
+        setDefi({ masked: data.masked, delivered: data.delivered, expiresAt: data.expiresAt, resendAt: data.resendAt });
       } else {
-        const data = await res.json();
         setError(data.error || "Identifiants incorrects");
       }
     } catch {
@@ -77,6 +100,54 @@ export default function AdminLoginPage() {
     } finally {
       setLoading(false);
     }
+  }
+
+  async function validerCode(e) {
+    e.preventDefault();
+    if (cleanCode(code).length !== 16) { setError("Le code comporte 16 caractères (4 cases de 4)."); return; }
+    setError("");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/admin/login/code", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "valider", code }) });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) { allerVersDestination(); return; }
+      setError(data.error || "Code incorrect.");
+      if (data.code === "CODE_EXPIRE") { setDefi(null); setCode(""); }
+    } catch {
+      setError("Erreur réseau. Veuillez réessayer.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function renvoyerCode() {
+    setError("");
+    setInfo("");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/admin/login/code", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "renvoyer" }) });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setCode("");
+        setDefi((d) => ({ ...d, delivered: data.delivered, expiresAt: data.expiresAt, resendAt: data.resendAt }));
+        setInfo(data.delivered ? "Nouveau code envoyé. L’ancien code ne fonctionne plus." : "");
+      } else {
+        setError(data.error || "Renvoi impossible.");
+        if (data.code === "CODE_EXPIRE") { setDefi(null); setCode(""); }
+      }
+    } catch {
+      setError("Erreur réseau. Veuillez réessayer.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function retourConnexion() {
+    await fetch("/api/admin/login", { method: "DELETE" }).catch(() => {});
+    setDefi(null);
+    setCode("");
+    setError("");
+    setInfo("");
   }
 
   return (
@@ -323,7 +394,39 @@ export default function AdminLoginPage() {
           </div>
         </div>
 
-        {/* Formulaire */}
+        {defi ? (
+          <form onSubmit={validerCode} className="space-y-4" data-testid="admin-etape-code">
+            <p className="text-center" style={{ fontFamily:"var(--font-cormorant),serif", fontSize:"15px", color:"#f4e4b0", lineHeight:1.5 }}>
+              Vérification de votre identité
+            </p>
+            <p className="text-center" style={{ fontFamily:"var(--font-cormorant),serif", fontSize:"14px", color:"rgba(244,228,176,0.85)", lineHeight:1.5 }}>
+              {defi.delivered
+                ? <>Un code a été envoyé par e-mail à <bdi dir="ltr">{defi.masked}</bdi>.</>
+                : <>L’envoi du code a échoué. Réessayez avec « Renvoyer un code », ou utilisez la procédure de secours sur le serveur.</>}
+            </p>
+            <CodeInput
+              value={code} onChange={setCode} disabled={loading} label="Code de vérification"
+              boxStyle={{ background:"transparent", color:"#f4e4b0", fontFamily:"var(--font-cormorant),serif", border:"1px solid rgba(217,163,95,0.45)", fontSize:18, width:"4.6ch", minWidth:0, padding:"0 2px" }}
+            />
+            <p className="text-center" aria-live="polite" style={{ fontFamily:"var(--font-cormorant),serif", fontSize:"13px", color:"rgba(244,199,124,0.75)" }}>
+              {restant > 0 ? <>Code valable encore <span dir="ltr">{mmss(restant)}</span></> : "Code expiré : demandez-en un nouveau."}
+            </p>
+            {info && <p className="text-center" style={{ fontFamily:"var(--font-cormorant),serif", fontSize:"14px", color:"rgba(168,216,168,0.90)" }}>{info}</p>}
+            {error && <p className="text-center" role="alert" style={{ fontFamily:"var(--font-cormorant),serif", fontSize:"14px", color:"#e57373" }}>{error}</p>}
+            <button type="submit" disabled={loading || restant === 0} className="w-full py-2 tracking-[0.3em] uppercase disabled:opacity-40"
+              style={{ fontFamily:"var(--font-cormorant),serif", fontSize:"12px", color:"#f4c77c", border:"1px solid rgba(244,199,124,0.50)", background:"rgba(217,163,95,0.08)", minHeight:44 }}>
+              {loading ? "…" : "Valider"}
+            </button>
+            <button type="button" onClick={renvoyerCode} disabled={loading || attenteRenvoi > 0} className="w-full py-2 tracking-[0.2em] uppercase disabled:opacity-40"
+              style={{ fontFamily:"var(--font-cormorant),serif", fontSize:"11px", color:"rgba(244,199,124,0.8)", border:"1px solid rgba(217,163,95,0.30)", background:"transparent", minHeight:44 }}>
+              {attenteRenvoi > 0 ? <>Renvoyer un code (<span dir="ltr">{attenteRenvoi}</span> s)</> : "Renvoyer un code"}
+            </button>
+            <button type="button" onClick={retourConnexion} className="w-full py-2 tracking-[0.2em] uppercase"
+              style={{ fontFamily:"var(--font-cormorant),serif", fontSize:"11px", color:"rgba(244,199,124,0.6)", background:"transparent", border:0, minHeight:44 }}>
+              Retour à la connexion
+            </button>
+          </form>
+        ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <input
@@ -382,6 +485,7 @@ export default function AdminLoginPage() {
             {loading ? "…" : "Accéder"}
           </button>
         </form>
+        )}
 
         <div className="text-center mt-3">
           <Link href="/admin/forgot-password"

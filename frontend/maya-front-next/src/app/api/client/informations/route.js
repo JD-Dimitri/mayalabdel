@@ -5,6 +5,8 @@ import { isAdmin } from "@/lib/gestion/http";
 import { CLIENT_COOKIE, makeClientSession, readClientSession } from "@/lib/gestion/clientSession.mjs";
 import { makeDocToken } from "@/lib/eurofinsDocs";
 import { hit, clientIp } from "@/lib/rateLimit";
+import { openCommerceDb } from "@/lib/commerce/db.mjs";
+import { readSession } from "@/lib/accounts/accounts.mjs";
 import { translateClientPayload, requestLang, collectTexts, warmTranslations, TARGET_LANGS } from "@/lib/gestion/contentTranslate.mjs";
 
 // Espace client /client/informations-gestion (V2 du module /gestion) :
@@ -99,6 +101,15 @@ export async function GET(request) {
     return NextResponse.json(await localized(publicPayload(clientSpacePreview("real")), lang, { warmAll: true }), { headers: NO_STORE });
   }
   const jar = await cookies();
+  // V9.2 (demande de Dimitri, 16/12) : collaborateurs, partenaires et leurs clients consultent les fiches
+  // produits et leurs analyses telles que les voit un client (vue publiée, lecture seule, point GPS publiable
+  // seulement). La session de compte est relue en base à chaque requête ; aucun code produit n'est consommé.
+  if (params.get("espace") === "1") {
+    let compte = null;
+    try { compte = readSession(openCommerceDb(), jar.get("maya-compte")?.value); } catch (e) { console.error("[client-infos] compte :", e?.message || e); }
+    if (!compte) return NextResponse.json({ ok: false, reason: "no_session" }, { status: 401, headers: NO_STORE });
+    return NextResponse.json({ ...(await localized(publicPayload(clientSpacePreview("real")), lang)), preview: false, accountView: true }, { headers: NO_STORE });
+  }
   const session = readClientSession(jar.get(CLIENT_COOKIE)?.value);
   if (!session) return NextResponse.json({ ok: false, reason: "no_session" }, { headers: NO_STORE });
   // V5.1 : session « email » = tous les coffrets actifs de l'adresse vérifiée (état relu à chaque requête :
