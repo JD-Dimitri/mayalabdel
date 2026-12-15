@@ -18,6 +18,7 @@ import { DeleteButton, DeleteAllButton, DeleteSelectionButton, SelectionBar, Row
 import { ModeBar, ModeFieldset, useEditMode } from "./EditMode";
 import { FilePicker } from "./Uploads";
 import { parseGpsQuery, searchSites, inReunion } from "./gpsgmPoint.mjs";
+import { HarvestHives } from "./HiveTools";
 
 const COMPLEMENT_TYPES = [["rapport-complementaire", "Rapport complémentaire"], ["analyse-pollinique", "Analyse pollinique"], ["certificat", "Certificat"], ["fiche-technique", "Fiche technique"], ["autre", "Autre document"]];
 const DOC_TYPE_LABEL = Object.fromEntries([["analyse-eurofins", "Analyse principale Eurofins"], ...COMPLEMENT_TYPES]);
@@ -49,7 +50,7 @@ const r6 = (n) => Math.round(n * 1e6) / 1e6;
 const googleSrc = (c, z, layer) => `https://maps.google.com/maps?ll=${r6(c.lat)},${r6(c.lon)}&z=${z}&t=${layer}&output=embed`;
 const windySrc = (c, z) => `https://embed.windy.com/embed.html?${new URLSearchParams({ type: "map", location: "coordinates", metricRain: "mm", metricTemp: "°C", metricWind: "km/h", zoom: String(z), overlay: "wind", product: "ecmwf", level: "surface", lat: String(r6(c.lat)), lon: String(r6(c.lon)) })}`;
 
-export function GpsgmMap({ sites, selectedId, draft, onPick, onSelect }) {
+export function GpsgmMap({ sites, selectedId, draft, onPick, onSelect, hives = [], focus = null }) {
   const box = useRef(null);
   const drag = useRef(null);
   const wheelAt = useRef(0);
@@ -74,6 +75,10 @@ export function GpsgmMap({ sites, selectedId, draft, onPick, onSelect }) {
   const sel = sites.find((s) => s.id === selectedId);
   const [seenSel, setSeenSel] = useState(selectedId);
   if (seenSel !== selectedId) { setSeenSel(selectedId); if (sel) { setCenter({ lat: sel.lat, lon: sel.lon }); setZoom((z) => Math.max(z, 14)); } }
+  // V9.1-04 : recentrage demandé de l'extérieur (point capté sur place, « Voir sur la carte » d'une ruche).
+  const focusKey = focus && Number.isFinite(focus.lat) ? `${focus.lat},${focus.lon},${focus.n || 0}` : "";
+  const [seenFocus, setSeenFocus] = useState(focusKey);
+  if (seenFocus !== focusKey) { setSeenFocus(focusKey); if (focusKey) { setCenter({ lat: focus.lat, lon: focus.lon }); setZoom((z) => Math.max(z, focus.zoom || 18)); setCapture(true); } }
   const c = project(center.lat, center.lon, zoom);
   const toPx = (p) => { const q = project(p.lat, p.lon, zoom); return { x: q.x - c.x + size.w / 2 + off.x, y: q.y - c.y + size.h / 2 + off.y }; };
   const zoomBy = (d) => setZoom((z) => Math.min(MAX_Z, Math.max(MIN_Z, z + d)));
@@ -243,6 +248,12 @@ export function GpsgmMap({ sites, selectedId, draft, onPick, onSelect }) {
             if (q.x < -20 || q.y < -20 || q.x > size.w + 20 || q.y > size.h + 20) return null;
             const on = p.id === selectedId || p.id === "__new";
             return <button key={p.id} type="button" className={`hf-pin${on ? " is-active" : ""}`} style={{ left: q.x, top: q.y }} title={`${p.name || "Nouveau point"} — ${p.lat}, ${p.lon}`} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); if (p.id !== "__new") onSelect(p.id); }}>{p.id === "__new" ? "+" : i + 1}</button>;
+          })}
+          {capture && size.w > 0 && hives.filter((h) => Number.isFinite(h.lat)).map((h) => {
+            const q = toPx(h);
+            if (q.x < -20 || q.y < -20 || q.x > size.w + 20 || q.y > size.h + 20) return null;
+            // Repère vert GPSR (non cliquable : un clic à cet endroit reste un captage de carte).
+            return <span key={h.id} className={`hf-pin-gpsr${h.status === "retiree" ? " is-retired" : ""}`} style={{ left: q.x, top: q.y }} title={`${h.code}${h.name ? ` — ${h.name}` : ""}`} aria-hidden="true">{String(h.code).slice(-3).replace(/^0+/, "")}</span>;
           })}
         </div>
       </div>
@@ -652,6 +663,8 @@ function HarvestEditor({ harvest, snap, dataset, run, reload, setError, setNotic
             </div>
           );
         }) : <p className="pcms-hint">Associez un point GPSGM à la récolte ou aux variétés (sections 1 et 2) pour choisir sa météo.</p>}
+        {usedSites.length > 0 && <HarvestHives key={`${harvestId}|${(h?.hives?.updatedAt) || ""}`} harvest={h} sites={usedSites} hives={snap.hives || []} run={run}
+          onCounts={(v, r) => { set("hivesVisited", String(v)); set("hivesProductive", String(r)); if (hMode.isView) hMode.edit(); }} />}
       </section>
 
       <section className="pcms-panel">
@@ -785,6 +798,8 @@ export const harvestFlowCss = `
   .gm-capmap-layer.is-on { touch-action:none; overscroll-behavior:contain; }
   .gm-capmap-layer:focus-visible { outline:3px solid #d9a35f; outline-offset:-3px; }
   .hf-pin { position:absolute; transform:translate(-50%,-50%); width:28px; height:28px; border-radius:50%; background:rgba(0,0,0,.8); border:2px solid #d9a35f; color:#f4c77c; font-size:12px; line-height:22px; text-align:center; padding:0; cursor:pointer; }
+  .hf-pin-gpsr { position:absolute; transform:translate(-50%,-50%); min-width:20px; height:20px; border-radius:50%; background:#2e7d32; border:2px solid #b9f6ca; color:#fff; font-size:10px; line-height:16px; text-align:center; padding:0 2px; pointer-events:none; box-shadow:0 0 0 2px rgba(0,0,0,.55); }
+  .hf-pin-gpsr.is-retired { background:#555; border-color:#999; }
   .hf-pin.is-active { background:#d9a35f; color:#000; box-shadow:0 0 0 5px rgba(217,163,95,.35); }
   .hf-balance { display:flex; flex-wrap:wrap; gap:10px 26px; align-items:center; padding:14px 16px; border:1px solid rgba(217,163,95,.3); margin:8px 0 12px; color:rgba(255,255,255,.8); }
   .hf-balance b { color:#f4c77c; font-size:22px; font-weight:400; margin-right:4px; }

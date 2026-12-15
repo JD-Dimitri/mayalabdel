@@ -13,6 +13,7 @@ import { GpsgmMap, GpsgmPointForm, CONDITIONS, SEASONS } from "./HarvestFlow";
 import { DeleteButton, DeleteAllButton, SelectionBar, RowCheck, useSelection } from "./Deletion";
 import { ModeBar, ModeFieldset, useEditMode } from "./EditMode";
 import { climateText } from "./PointCapture";
+import { HivePanel, phonePosition, accuracyText, LOW_ACCURACY_M } from "./HiveTools";
 import { emptyPoint, editablePoint, checkPoint, needsExactConfirm, parseCoord, applyCapture, samePlace, reliefSummary, weatherSummary, observationFromWeather } from "./gpsgmPoint.mjs";
 
 // V5.4.34.8 — une seule carte (GpsgmMap), un seul formulaire (GpsgmPointForm), un seul état `point`.
@@ -152,6 +153,22 @@ export default function TerrainTab({ snap, run, ui }) {
     setBusy(false);
     if (r) setObs(null);
   };
+  // V9.1-04 (§032-§033) : captage du GPSGM sur place (position du téléphone) ou hors site (carte, recherche, coordonnées).
+  const [focus, setFocus] = useState(null);
+  const focusOn = (pt) => setFocus((f) => ({ lat: pt.lat, lon: pt.lon, n: (f?.n || 0) + 1 }));
+  const [locating, setLocating] = useState(false);
+  const [onsiteMsg, setOnsiteMsg] = useState(null);
+  const captureOnSite = async () => {
+    if (locating) return;
+    setLocating(true); setOnsiteMsg({ ok: true, text: "Localisation du téléphone en cours… Acceptez la demande d'autorisation si elle s'affiche." });
+    try {
+      const p = await phonePosition();
+      focusOn(p);
+      pickOnMap({ lat: p.lat, lon: p.lon });
+      setOnsiteMsg({ ok: p.accuracyM === null || p.accuracyM <= LOW_ACCURACY_M, text: `Point GPSGM capté sur place (${accuracyText(p.accuracyM)}). Le formulaire se remplit automatiquement ; corrigez si besoin puis « Enregistrer le point GPSGM ». Placez-vous ensuite devant chaque ruche pour capter son point GPSR.` });
+    } catch (e) { setOnsiteMsg({ ok: false, text: e.message }); }
+    setLocating(false);
+  };
   const siteObs = point?.id ? observations.filter((o) => o.siteId === point.id) : [];
   const siteSel = useSelection(sites.map((x) => x.id));
   const obsSel = useSelection(siteObs.map((x) => x.id));
@@ -160,7 +177,19 @@ export default function TerrainTab({ snap, run, ui }) {
     <section className="pcms-panel">
       <p className="pcms-panel-title">1. Données terrestres — carte GPSGM</p>
       <p className="pcms-hint">GPSGM : point GPS géo-météorologique. Un clic sur la carte = un point ; chaque point réunit ses données GPS, ses données géologiques et ses observations météo. Les coordonnées exactes restent internes.</p>
-      <GpsgmMap sites={sites} selectedId={point?.id || null} draft={point} onPick={pickOnMap} onSelect={openSite} />
+      <div className="gm-capture-modes">
+        <div className="gm-capture-mode">
+          <p className="gm-capture-mode-title">Captage sur place</p>
+          <p className="gm-capture-mode-text">En arrivant au rucher, captez le point GPSGM global. Placez-vous ensuite devant chaque ruche pour capter son point GPSR.</p>
+          <button type="button" className="pcms-btn gm-capture-big" disabled={locating} onClick={captureOnSite}>{locating ? "Localisation en cours…" : "Capter point GPSGM"}</button>
+        </div>
+        <div className="gm-capture-mode">
+          <p className="gm-capture-mode-title">Captage hors site</p>
+          <p className="gm-capture-mode-text">Vous êtes à la maison et connaissez l&apos;adresse ou l&apos;emplacement du rucher : vous pouvez capter le point GPSGM à distance (recherche ci-dessous, clic sur la carte ou coordonnées). La position du téléphone n&apos;est pas utilisée.</p>
+        </div>
+      </div>
+      {onsiteMsg && <p className={onsiteMsg.ok ? "pcms-notice" : "pcms-error"} role={onsiteMsg.ok ? "status" : "alert"}>{onsiteMsg.text}</p>}
+      <GpsgmMap sites={sites} selectedId={point?.id || null} draft={point} onPick={pickOnMap} onSelect={openSite} hives={snap.hives || []} focus={focus} />
       {point ? (
         <div className="tt-map-actions" data-testid="gpsgm-point">
           {/* Enregistrement directement sous la carte, puis l'unique formulaire du point. */}
@@ -206,7 +235,7 @@ export default function TerrainTab({ snap, run, ui }) {
       {sites.length > 0 && <SelectionBar kind="site" s={siteSel} total={sites.length} ctx={del} />}
       {sites.length > 0 ? (
         <div className="gm-scroll"><table className="gm-table gm-cards">
-          <thead><tr><th><span className="sr-only">Sélection</span></th><th>N°</th><th>Point</th><th>GPS (interne)</th><th>Altitude</th><th>Commune · lieu-dit</th><th>Observations</th><th>Récoltes</th><th /></tr></thead>
+          <thead><tr><th><span className="sr-only">Sélection</span></th><th>N°</th><th>Point</th><th>GPS (interne)</th><th>Altitude</th><th>Commune · lieu-dit</th><th>Ruches</th><th>Observations</th><th>Récoltes</th><th /></tr></thead>
           <tbody>{sites.map((s, i) => (
             <tr key={s.id} aria-selected={point?.id === s.id}>
               <td data-label="Sélection"><RowCheck s={siteSel} id={s.id} label={s.name} /></td>
@@ -215,6 +244,7 @@ export default function TerrainTab({ snap, run, ui }) {
               <td data-label="GPS" dir="ltr" className="gm-num">{s.lat}, {s.lon}</td>
               <td data-label="Altitude">{s.altitudeM != null ? `${s.altitudeM} m` : "—"}</td>
               <td data-label="Commune">{[s.apiary?.commune, s.apiary?.place].filter(Boolean).join(" · ") || "—"}</td>
+              <td data-label="Ruches">{(snap.hives || []).filter((h) => h.siteId === s.id).length}</td>
               <td data-label="Observations">{observations.filter((o) => o.siteId === s.id).length}</td>
               <td data-label="Récoltes">{usedBy(s)}</td>
               <td className="hf-row-actions"><button type="button" className="pcms-btn gm-mini" onClick={() => { openSite(s.id); requestAnimationFrame(() => document.querySelector(".gm-root .hf-map")?.scrollIntoView?.({ block: "start", behavior: "smooth" })); }}>Consulter / modifier</button><DeleteButton kind="site" id={s.id} ctx={del} /></td>
@@ -224,6 +254,9 @@ export default function TerrainTab({ snap, run, ui }) {
       ) : <p className="pcms-analysis-empty">Aucun point : cliquez sur la carte ou saisissez des coordonnées.</p>}
 
 
+      {point?.id && sites.some((s) => s.id === point.id) && (
+        <HivePanel site={sites.find((s) => s.id === point.id)} hives={snap.hives || []} harvests={snap.harvests || []} run={run} onFocus={(pt) => { focusOn(pt); requestAnimationFrame(() => document.querySelector(".gm-root .hf-map")?.scrollIntoView?.({ block: "start", behavior: "smooth" })); }} />
+      )}
       {point?.id && (
         <div className="gm-box">
           <div className="pcms-actions" style={{ marginTop: 0, alignItems: "center" }}>

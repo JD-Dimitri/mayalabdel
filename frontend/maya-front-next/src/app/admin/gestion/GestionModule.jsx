@@ -117,6 +117,9 @@ const css = `
   .gm-capture-mode-text { margin:0; font-size:.9rem; opacity:.85; line-height:1.5; }
   .gm-capture-big { min-height:52px; width:100%; font-size:.95rem; margin-top:auto; }
   .gm-capture-big.is-on { background:rgba(217,163,95,.22); border-color:#d9a35f; color:#f4c77c; }
+  .gpsr-nowrap { white-space:nowrap; }
+  .gpsr-table td.gpsr-actions { display:flex; flex-wrap:wrap; gap:4px; min-width:200px; max-width:260px; }
+  .gpsr-table td.gpsr-actions .gm-mini { white-space:nowrap; }
   .gm-capmaps { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
   @media (max-width: 860px) { .gm-capmaps { grid-template-columns:1fr; } }
   .gm-capmap-title { font-size:14px; color:#d9a35f; margin:0 0 4px; }

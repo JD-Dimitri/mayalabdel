@@ -25,6 +25,7 @@ import { validateTemplate, formatReference, findCollisions } from "./referenceFo
 import { suggestColor, colorByKey, autoVarietyCode, normalizeName, COLORS } from "./varietyColors.mjs";
 import { analysePoint, checkPoint } from "./terrain.mjs";
 import { cleanApiary, publicApiary, RELIEFS } from "./apiary.mjs";
+import { saveHive as saveHiveRaw, deleteHive as deleteHiveRaw, setHarvestHives as setHarvestHivesRaw, hivesOf, HiveError } from "./hives.mjs";
 import { cleanResults } from "./eurofinsExtract.mjs";
 import { generateClientCode, hashClientCode, codeHint, sameHash, sanitizeFormat, normalizeClientCode } from "./clientCodes.mjs";
 import { generateOtp, generateSmsOtp, normalizeOtp, OTP_PATTERN, SMS_OTP_PATTERN, hashOtp, sameOtp, normalizeEmail, emailKey, phoneKey, maskEmail, OTP_TTL_MS, OTP_MAX_ATTEMPTS, OTP_RESEND_MS, OTP_MAX_SENDS_PER_HOUR } from "./otp.mjs";
@@ -252,6 +253,8 @@ export function snapshot(dataset) {
     colorPalette: COLORS,
     weatherReadings: (store.weatherReadings || []).slice(0, 200),
     harvestSites: store.harvestSites || [],
+    // V9.1-04 : ruches GPSR (coordonnées exactes, vue Admin uniquement).
+    hives: hivesOf(store),
     fiches: store.fiches || [],
     observations: store.observations || [],
     clientSpace: spaceOf(store),
@@ -2657,6 +2660,8 @@ function planOne(store, kind, id) {
     if (hs.length) blockers.push(`${hs.length} récolte(s) utilisent ce point : changez-le d'abord dans « Descriptions des récoltes, fiches/codes produits ».`);
     if (fs.length) blockers.push(`${fs.length} fiche(s) de miel affichent ce point.`);
     if (usedObs.length) blockers.push(`${usedObs.length} observation(s) météo de ce point sont choisies par une récolte.`);
+    const hv = hivesOf(store).filter((x) => x.siteId === s.id);
+    if (hv.length) blockers.push(`${hv.length} ruche(s) GPSR appartiennent à ce rucher : supprimez-les d'abord (une ruche citée par une récolte se passe à l'état « retirée »).`);
     if (obs.length) effects.push(`${obs.length} observation(s) météo de ce point`);
     if ((store.weatherReadings || []).some((r) => r.siteId === s.id)) effects.push("relevés automatiques de ce point (détachés du point, conservés)");
     return { kind, id, label: s.name, blockers, effects };
@@ -2936,6 +2941,14 @@ function deleteAll(store, actor, p, dataset) {
   return { kind, deleted: deleted.length, blocked, backup };
 }
 
+// ── Ruches GPSR (V9.1-04) ─────────────────────────────────────────────────
+const hiveAction = (fn) => (store, actor, p) => {
+  try { return fn(store, actor, p, { audit }); } catch (e) { if (e instanceof HiveError) throw new GestionError(e.message, e.status); throw e; }
+};
+const saveHive = hiveAction(saveHiveRaw);
+const deleteHive = hiveAction(deleteHiveRaw);
+const setHarvestHives = hiveAction(setHarvestHivesRaw);
+
 // ── Aiguillage des actions ────────────────────────────────────────────────
 const ACTIONS = {
   createYear, updateYear,
@@ -2950,6 +2963,7 @@ const ACTIONS = {
   saveObservation, linkObservation, deleteItem, deleteMany, deleteAll, resetInformation,
   blockClientAccess, unblockClientAccess, renewClientAccess,
   updateInstance, deleteInstances, mailPrepare, mailFinalize, removeVarietyImage, grantClientAccess, reactivateCodes, saveHarvestSite, deleteHarvestSite, attachWeather, deleteWeatherReading,
+  saveHive, deleteHive, setHarvestHives,
   saveClientSpace, removeSpaceImage, markClientSpaceSent,
   issueCodes, resetSeriesCodes, deleteSeriesCodes, revokeCode,
   updateDocument, linkDocument, unlinkDocument,
