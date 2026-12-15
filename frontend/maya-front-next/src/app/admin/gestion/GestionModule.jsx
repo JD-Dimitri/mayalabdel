@@ -110,6 +110,13 @@ const css = `
   .gm-capture-results { list-style:none; padding:0; margin:0 0 10px; border:1px solid rgba(217,163,95,.3); border-radius:8px; }
   .gm-capture-results button { all:unset; display:block; cursor:pointer; padding:10px 12px; width:100%; box-sizing:border-box; border-bottom:1px solid rgba(217,163,95,.15); }
   .gm-capture-results button:hover, .gm-capture-results button:focus-visible { background:rgba(217,163,95,.12); }
+  .gm-capture-modes { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:8px 0 14px; }
+  @media (max-width: 760px) { .gm-capture-modes { grid-template-columns:1fr; } }
+  .gm-capture-mode { border:1px solid rgba(217,163,95,.35); border-radius:8px; padding:14px; background:rgba(217,163,95,.05); display:flex; flex-direction:column; gap:8px; }
+  .gm-capture-mode-title { margin:0; color:#f4c77c; font-weight:700; letter-spacing:.08em; text-transform:uppercase; font-size:.85rem; }
+  .gm-capture-mode-text { margin:0; font-size:.9rem; opacity:.85; line-height:1.5; }
+  .gm-capture-big { min-height:52px; width:100%; font-size:.95rem; margin-top:auto; }
+  .gm-capture-big.is-on { background:rgba(217,163,95,.22); border-color:#d9a35f; color:#f4c77c; }
   .gm-capmaps { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
   @media (max-width: 860px) { .gm-capmaps { grid-template-columns:1fr; } }
   .gm-capmap-title { font-size:14px; color:#d9a35f; margin:0 0 4px; }

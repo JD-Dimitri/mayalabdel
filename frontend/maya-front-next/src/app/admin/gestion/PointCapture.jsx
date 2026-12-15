@@ -196,13 +196,46 @@ export default function PointCapture({ dataset, initialLat, initialLon, onSaved,
     } catch (e) { setMsg({ ok: false, text: e.message }); }
     setBusy(false);
   };
+  // V9.1-04 (§033, §040) — CAPTAGE SUR PLACE : position actuelle du téléphone, haute précision,
+  // précision affichée telle que fournie par l'appareil, jamais de position inventée.
+  const [locating, setLocating] = useState(false);
+  const [offsite, setOffsite] = useState(false);
+  const searchRef = useRef(null);
   const myPosition = () => {
-    if (!navigator.geolocation) return setMsg({ ok: false, text: "Position indisponible sur cet appareil." });
+    if (locating) return; // double clic
+    if (typeof window !== "undefined" && !window.isSecureContext) return setMsg({ ok: false, text: "La localisation exige une connexion sécurisée (HTTPS)." });
+    if (!navigator.geolocation) return setMsg({ ok: false, text: "Localisation indisponible sur cet appareil : utilisez le captage hors lieu de récolte." });
+    setOffsite(false); setLocating(true);
+    setMsg({ ok: true, text: "Localisation du téléphone en cours… Acceptez la demande d'autorisation si elle s'affiche." });
     navigator.geolocation.getCurrentPosition(
-      (p) => { const pt = { lat: r6(p.coords.latitude), lon: r6(p.coords.longitude) }; setCenter(pt); analyse(pt, "Position du téléphone"); },
-      () => setMsg({ ok: false, text: "Position refusée ou indisponible." }),
-      { enableHighAccuracy: true, timeout: 15000 },
+      (p) => {
+        setLocating(false);
+        const acc = Number.isFinite(p.coords.accuracy) ? Math.round(p.coords.accuracy) : null;
+        const pt = { lat: r6(p.coords.latitude), lon: r6(p.coords.longitude) };
+        setCenter(pt); setZoom((z) => Math.max(z, 17)); setNonce((n) => n + 1);
+        analyse(pt, `Capté sur place${acc !== null ? ` (précision ± ${acc} m)` : ""}`);
+        if (acc !== null) setInfo((v) => ({ ...v, precision: `± ${acc} m (téléphone)` }));
+        setMsg(acc !== null && acc > 50
+          ? { ok: false, text: `Point capté, mais précision faible (± ${acc} m). Placez-vous à découvert et recaptez si besoin.` }
+          : { ok: true, text: `Point capté sur place${acc !== null ? ` (précision ± ${acc} m)` : ""}. Le relief et le climat se remplissent ; vérifiez puis « Enregistrer ce point ».` });
+      },
+      (err) => {
+        setLocating(false);
+        const text = err?.code === 1 ? "Localisation refusée : autorisez la position pour ce site dans les réglages du navigateur, puis recommencez."
+          : err?.code === 3 ? "Délai dépassé : le GPS n'a pas répondu. Vérifiez qu'il est activé et recommencez."
+          : "Position indisponible (GPS désactivé ou signal insuffisant).";
+        setMsg({ ok: false, text });
+      },
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
     );
+  };
+  // CAPTAGE HORS LIEU DE RÉCOLTE (§032) : recherche, coordonnées ou clic sur la carte ; la position
+  // du téléphone n'est jamais utilisée dans ce mode.
+  const startOffsite = () => {
+    setOffsite(true);
+    if (!capture) { setCapture(true); setNonce((n) => n + 1); }
+    setMsg(null);
+    setTimeout(() => searchRef.current?.focus(), 0);
   };
   const zoomBy = (d) => setZoom((z) => Math.min(MAX_Z, Math.max(MIN_Z, z + d)));
   const pick = (pt) => analyse(pt);
@@ -217,6 +250,19 @@ export default function PointCapture({ dataset, initialLat, initialLon, onSaved,
   return (
     <div className="gm-capture">
       <p className="pcms-panel-title" style={{ marginTop: 18 }}>2. Point de récolte : GPS, relief, climat</p>
+      <div className="gm-capture-modes">
+        <div className="gm-capture-mode">
+          <p className="gm-capture-mode-title">Captage sur place</p>
+          <p className="gm-capture-mode-text">Vous êtes au rucher : le téléphone donne sa position actuelle (autorisation demandée).</p>
+          <button type="button" className="pcms-btn gm-capture-big" disabled={locating} onClick={myPosition}>{locating ? "Localisation en cours…" : "Capter le point GPS sur le lieu de récolte"}</button>
+        </div>
+        <div className="gm-capture-mode">
+          <p className="gm-capture-mode-title">Captage hors lieu de récolte</p>
+          <p className="gm-capture-mode-text">Vous êtes à la maison et connaissez l&apos;adresse ou l&apos;emplacement du rucher : captez le point à distance.</p>
+          <button type="button" className={`pcms-btn gm-capture-big${offsite ? " is-on" : ""}`} onClick={startOffsite}>Ajouter un point hors lieu de récolte</button>
+        </div>
+      </div>
+      {offsite && <p className="pcms-notice">Captage hors lieu de récolte : saisissez l&apos;adresse, le lieu-dit ou les coordonnées ci-dessous, ou touchez la carte. La position du téléphone n&apos;est pas utilisée.</p>}
       <div className="gm-capmaps">
         <CaptureMap title={`Windy — météo${zoom > WINDY_MAX_Z ? ` (zoom ${WINDY_MAX_Z} maximum)` : ""}`} src={windySrc(center, Math.min(zoom, WINDY_MAX_Z))} nonce={nonce} center={center} zoom={Math.min(zoom, WINDY_MAX_Z)} points={pins} active={active} capture={capture} onPick={pick} onPinClick={(i) => remove(pins[i].id)} onPan={setCenter} onZoom={zoomBy} />
         <CaptureMap title={`Google Maps — ${layer === "k" ? "satellite" : layer === "p" ? "relief" : "plan"}`} src={googleSrc(center, zoom, layer)} nonce={nonce} center={center} zoom={zoom} points={pins} active={active} capture={capture} onPick={pick} onPinClick={(i) => remove(pins[i].id)} onPan={setCenter} onZoom={zoomBy} />
@@ -248,9 +294,8 @@ export default function PointCapture({ dataset, initialLat, initialLon, onSaved,
 
       <p className="gm-weather-help">Saisissez l&apos;<b>adresse approximative</b> du point de récolte (ou à proximité) <b>ou son point GPS</b>, ou bien <b>cliquez / touchez directement l&apos;une des deux cartes</b> ci-dessus. Chaque point donne automatiquement : <b>coordonnées GPS</b>, <b>relief dans un rayon de 1 km</b>, <b>climat des 12 derniers mois</b> et <b>itinéraire à pied</b>.</p>
       <div className="gm-weather-row">
-        <input className="pcms-input" style={{ flex: "1 1 260px" }} value={q} placeholder="Adresse approximative ou point GPS du point de récolte" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); search(); } }} />
+        <input ref={searchRef} className="pcms-input" style={{ flex: "1 1 260px" }} value={q} placeholder="Adresse approximative ou point GPS du point de récolte" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); search(); } }} />
         <button type="button" className="pcms-btn gm-mini" disabled={busy || !q.trim()} onClick={search}>Chercher</button>
-        <button type="button" className="pcms-btn gm-mini" onClick={myPosition}>Ma position</button>
         <a className="pcms-btn gm-mini" href="https://meteofrance.re/fr" target="_blank" rel="noopener noreferrer">Météo-France</a>
       </div>
       {msg && <p className={msg.ok ? "pcms-notice" : "pcms-error"}>{msg.text}</p>}
