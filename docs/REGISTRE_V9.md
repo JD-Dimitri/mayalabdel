@@ -169,9 +169,9 @@ GLOBAL validé en production (G)             [#---------]  15 %
 
 | Réf. | Exigence | État au 15/12 22:20 |
 |---|---|---|
-| V9.2-A01 | « COLLABORATION PRIVÉE » dans ACCÈS PRIVÉ (6 langues) | à faire (base : travail V9-07 local) |
-| V9.2-A02 | Page de choix COLLABORATEUR / PARTENAIRE | à faire |
-| V9.2-A03 | Connexion reliée à l'espace correspondant (rôle vérifié côté serveur) | partiel : espaces V9-05 (fermés) ; connexions séparées dans V9-07 local |
+| V9.2-A01 | « COLLABORATION PRIVÉE » dans ACCÈS PRIVÉ (6 langues) | ✅ en ligne (`a6a5def`, BUILD_ID `ggqDco7r2OfN0IdxQVe81`) |
+| V9.2-A02 | Page de choix COLLABORATEUR / PARTENAIRE | ✅ en ligne (recette 24/24) |
+| V9.2-A03 | Connexion reliée à l'espace correspondant (rôle vérifié côté serveur) | ✅ en ligne (pages séparées, rôle exact exigé) |
 | V9.2-A04 | Mot de passe obligatoire pour tous | ✅ comptes V9-05 ; ✅ Admin |
 | V9.2-A05 | Code `XXXX-XXXX-XXXX-XXXX` obligatoire pour tous | ✅ comptes V9-05 ; **Admin : à faire** |
 | V9.2-A06 | Authentification complète dès la première connexion | ✅ comptes V9-05 (à recontrôler) |

@@ -87,6 +87,21 @@ Restaurer les fichiers de la sauvegarde ci-dessus, `next_avant` vers `.next`, pu
 - **Confidentialité** : coordonnées GPSR dans la vue Admin seulement ; test : aucune trace dans la réponse client.
 - **Reste** : essai terrain réel sur téléphone par Abdel (précision réelle, autorisation du navigateur) ; brouillon local hors réseau non livré (non annoncé).
 
+# V9.2-01 — Collaboration privée (15/12/2026, 22:35)
+
+| | V9.2-01 |
+|---|---|
+| Commit | `a6a5def` |
+| BUILD_ID | `ggqDco7r2OfN0IdxQVe81` |
+| Sauvegarde | `~/backups/maya-front-next_AVANT_V9201_20261215-223351.tar.gz` (18 fichiers existants) + `next_avant` |
+| Tests | 213/213 local ; 37/37 sur le serveur (portail, comptes, menu) ; recette navigateur 24/24 (serveur local isolé, données factices) |
+
+- **Menu** : ACCÈS PRIVÉ devient un sous-menu, avec Correspondance privée (inchangée) et Collaboration privée (six langues, PC et mobile).
+- **Portail `/collaboration-privee`** : titre « COLLABORATION PRIVÉE », sous-titre « Sélectionnez votre espace confidentiel. », encadrés COLLABORATEUR et PARTENAIRE (côte à côte sur PC, empilés sur mobile, sans débordement à 360 px, arabe en RTL). Page non indexée, sans aucune donnée privée.
+- **Connexions séparées** : `/acces-collaborateur` et `/acces-partenaire` (travail V9-07 livré). La page utilisée doit correspondre au rôle réel du compte, vérifié par le serveur ; un partenaire ne peut pas entrer par la page collaborateur, et inversement. Le lien « Retour » des espaces mène au portail.
+- **Admin** : après connexion, la page de connexion est remplacée dans l'historique ; un Admin déjà connecté qui ouvre `/admin/login` est renvoyé vers sa destination (sauf `reset=1`).
+- **Point connu (préexistant)** : à la première arrivée par le menu, la mise en forme apparaît après environ 0,3 s ; la page Correspondance privée existante a le même comportement.
+
 ---
 
 ## English summary
@@ -99,3 +114,4 @@ Restaurer les fichiers de la sauvegarde ci-dessus, `next_avant` vers `.next`, pu
 - **V9.1-04a (live, `KVLbaSLkWnfZq4dYntpZn`):** two capture buttons in Gestion: on-site phone GPS (high accuracy, accuracy shown) and off-site point (address, coordinates or map, phone position never used). Field test on a phone still pending.
 - Receipt of the Admin reset e-mail confirmed by the owner.
 - **V9.1-04b (live, `ucTcM9leodlstRbtSh6eu`):** GPSR hives: on-site GPSGM capture, per-hive capture with stable GPSR-001 ids, history of moves, green markers, visited/harvested hives per harvest. Admin-only coordinates. Field test pending.
+- **V9.2-01 (live, `ggqDco7r2OfN0IdxQVe81`):** PRIVATE ACCESS submenu (Private Correspondence, Private Collaboration); portal with ASSOCIATE / PARTNER boxes in six languages; separate sign-in pages, role checked server-side; logged-in Admin no longer sees the login page again.
