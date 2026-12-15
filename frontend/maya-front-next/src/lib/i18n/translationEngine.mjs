@@ -239,7 +239,32 @@ export async function within(promise, ms) {
 // ── Lecture ─────────────────────────────────────────────────────────────────
 function manualOf(text, lang) {
   const m = store().manual[k2(text, lang)];
-  return live(m) && typeof m.t === "string" ? m : null;
+  if (live(m) && typeof m.t === "string") return m;
+  return numberVariantOf(String(text), lang);
+}
+
+// V9.1-02 (§023) : une correction reste valable quand seuls les nombres du texte français
+// changent (« millésime 2026 » → « millésime 2027 ») : l'année n'est jamais figée dans la
+// traduction. Chaque nombre de l'ancien texte doit figurer dans la traduction, sinon rien.
+const NUM = /\d+/g;
+function numberVariantOf(text, lang) {
+  const nums = text.match(NUM);
+  if (!nums) return null;
+  const tpl = text.replace(NUM, "#");
+  for (const [k, m] of Object.entries(store().manual)) {
+    if (!k.startsWith(`${lang}:`) || !live(m) || typeof m.t !== "string" || typeof m.s !== "string") continue;
+    if (m.s.length >= 500 || m.s.replace(NUM, "#") !== tpl) continue;
+    const old = m.s.match(NUM);
+    const map = new Map();
+    let ok = old.length === nums.length;
+    for (let i = 0; ok && i < old.length; i++) {
+      if (map.has(old[i]) && map.get(old[i]) !== nums[i]) ok = false;
+      map.set(old[i], nums[i]);
+    }
+    if (!ok || [...map.keys()].some((n) => !(m.t.match(NUM) || []).includes(n))) continue;
+    return { ...m, t: m.t.replace(NUM, (d) => (map.has(d) ? map.get(d) : d)) };
+  }
+  return null;
 }
 /**
  * Meilleure traduction connue sans appel réseau, avec son statut.
