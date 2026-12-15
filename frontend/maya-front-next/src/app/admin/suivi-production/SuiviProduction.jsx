@@ -4,6 +4,7 @@
 // doré discret. Consultation : champs noirs à texte blanc ; modification : champs blancs à texte noir ;
 // intitulés obligatoires en gras (§004). Toutes les règles métier sont appliquées par le serveur.
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 
 const API = "/api/admin/suivi-production";
 const TABS = [
@@ -75,6 +76,7 @@ export default function SuiviProduction() {
         <h1 className="sp-title">Suivi de production</h1>
         <p className="sp-sub">Pilotage commercial et international — Maya l&apos;abdel® · Since 2007</p>
       </header>
+      <p className="sp-retour"><Link className="sp-btn" href="/admin/gestion">← Retour Gestion</Link></p>
       <nav className="sp-tabs" aria-label="Rubriques du suivi de production">
         {TABS.map(([id, label]) => <button key={id} type="button" className={`sp-tab${tab === id ? " is-on" : ""}`} aria-current={tab === id ? "page" : undefined} onClick={() => go(id)}>{label}</button>)}
       </nav>
@@ -445,9 +447,9 @@ function Comptes({ tick, refresh, actors, clients }) {
       {d && (
         <>
           <dl className="sp-dl">
-            <dt>Espaces individuels</dt><dd>{d.open ? "Ouverts" : "Fermés (pages introuvables pour le public)"}</dd>
+            <dt>Espaces individuels</dt><dd>{d.open ? "Ouverts" : "Fermés (aucune connexion possible)"}</dd>
             <dt>Envoi d&apos;e-mails</dt><dd>{d.mailReady ? "Configuré" : "Non configuré"}</dd>
-            <dt>Adresses</dt><dd>/acces-collaborateur (collaborateurs et partenaires) ; /acces-espace-client (clients)</dd>
+            <dt>Adresses</dt><dd>/acces-collaborateur ; /acces-partenaire ; /acces-espace-client</dd>
           </dl>
           <EditForm key={String(d.open)} label={d.open ? "Fermer les espaces individuels" : "Ouvrir les espaces individuels"} stepUp onDone={refresh} submit={(_v, password) => act("accounts.open", { value: !d.open }, password)} fields={[{ name: "confirm", label: d.open ? "Je confirme la fermeture (toutes les sessions sont déconnectées)" : "Je confirme l'ouverture des pages de connexion", required: true, type: "checkbox", wide: true }]} />
           <Table head={["Titulaire", "Catégorie", "E-mail", "Statut", "Dernière connexion", "Sessions", ""]} empty="Aucun compte."
@@ -791,6 +793,8 @@ const CSS = `
 .sp-kicker { color:rgba(244,199,124,.55); font-size:16px; letter-spacing:.45em; text-transform:uppercase; margin:0 0 12px; }
 .sp-title { color:#fff; font-size:clamp(30px, 7vw, 52px); letter-spacing:.14em; font-weight:300; margin:0 0 8px; text-transform:uppercase; }
 .sp-sub { color:rgba(244,199,124,.6); font-style:italic; margin:0; font-size:15px; }
+.sp-retour { text-align:center; margin:0 0 22px; }
+.sp-retour a { display:inline-flex; align-items:center; text-decoration:none; }
 .sp-tabs { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; max-width:1200px; margin:0 auto 26px; }
 .sp-tab { min-height:44px; padding:0 14px; background:transparent; color:rgba(255,255,255,.75); border:1px solid rgba(217,163,95,.25); font:inherit; font-size:15px; cursor:pointer; }
 .sp-tab:hover { color:#fff; border-color:rgba(217,163,95,.6); }

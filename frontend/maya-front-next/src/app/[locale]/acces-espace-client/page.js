@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { openCommerceDb } from "@/lib/commerce/db.mjs";
 import { spacesOpen } from "@/lib/accounts/accounts.mjs";
+import { isAdmin } from "@/lib/gestion/http";
 import EspaceIndividuel from "@/components/client/EspaceIndividuel";
 import { TEXTES } from "@/components/client/espaceTextes.mjs";
 
@@ -13,9 +14,10 @@ export async function generateMetadata({ params }) {
   return { title: `${(TEXTES[locale] || TEXTES.fr).titreClient} — Maya l’abdel®`, robots: { index: false, follow: false }, referrer: "no-referrer" };
 }
 
-export default function Page() {
+export default async function Page() {
+  const admin = await isAdmin();
   let open = false;
   try { open = spacesOpen(openCommerceDb()); } catch (e) { console.error("[compte]", e?.message || e); }
   if (!open) notFound();
-  return <EspaceIndividuel espace="client" />;
+  return <EspaceIndividuel espace="client" admin={admin} />;
 }

@@ -66,7 +66,8 @@ export default function AdminLoginPage() {
         // Retour vers la page demandée (ex. /gestion -> /admin/gestion),
         // limité aux chemins internes /admin pour éviter toute redirection ouverte.
         const next = new URLSearchParams(window.location.search).get("next") || "";
-        router.push(/^\/admin(\/[a-z-]*)*$/.test(next) ? next : "/admin");
+        // V9-07 : remplace la page de connexion dans l'historique (le retour arrière ne la réaffiche pas).
+        router.replace(/^\/admin(\/[a-z-]*)*$/.test(next) ? next : "/admin");
       } else {
         const data = await res.json();
         setError(data.error || "Identifiants incorrects");

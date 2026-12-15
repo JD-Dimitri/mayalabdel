@@ -35,8 +35,8 @@ async function activate(role, subjectId) {
   await A.setPasswordWithToken(db, inv.token, PW);
   return inv;
 }
-async function login(email, group, at = Date.now()) {
-  const r = await A.startLogin(db, { email, password: PW, group }, { at });
+async function login(email, role, at = Date.now()) {
+  const r = await A.startLogin(db, { email, password: PW, role }, { at });
   return A.finishLogin(db, { challengeId: r.challengeId, code: r.send.code }, { at }).session;
 }
 
@@ -69,7 +69,7 @@ test("activation : lien à usage unique, remplacé par une nouvelle invitation, 
 });
 
 test("code XXXX-XXXX-XXXX-XXXX : usage unique, expiration, cinq essais, renvoi invalidant l'ancien", async () => {
-  const r = await A.startLogin(db, { email: "UN@example.test ", password: PW, group: "acteur" });
+  const r = await A.startLogin(db, { email: "UN@example.test ", password: PW, role: "collaborateur" });
   assert.match(r.send.code, /^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$/);
   assert.equal(r.masked.includes("example"), false);
   assert.throws(() => A.resendCode(db, r.challengeId), refuse("ATTENDRE"));
@@ -80,7 +80,7 @@ test("code XXXX-XXXX-XXXX-XXXX : usage unique, expiration, cinq essais, renvoi i
   assert.ok(A.finishLogin(db, { challengeId: r.challengeId, code: r2.send.code.toLowerCase().replaceAll("-", " ") }, { at: later }).session);
   assert.throws(() => A.finishLogin(db, { challengeId: r.challengeId, code: r2.send.code }, { at: later }), refuse("CODE_EXPIRE"), "déjà consommé");
 
-  const b = await A.startLogin(db, { email: "deux@example.test", password: PW, group: "acteur" });
+  const b = await A.startLogin(db, { email: "deux@example.test", password: PW, role: "collaborateur" });
   for (let i = 1; i < A.CODE_MAX_ATTEMPTS; i++) assert.throws(() => A.finishLogin(db, { challengeId: b.challengeId, code: "0" }), refuse("CODE_INCORRECT"));
   assert.throws(() => A.finishLogin(db, { challengeId: b.challengeId, code: "0" }), refuse("CODE_EXPIRE"));
   assert.throws(() => A.finishLogin(db, { challengeId: b.challengeId, code: b.send.code }), refuse("CODE_EXPIRE"), "bon code refusé après cinq essais");
@@ -88,13 +88,14 @@ test("code XXXX-XXXX-XXXX-XXXX : usage unique, expiration, cinq essais, renvoi i
 
 test("limite d'envois : cinq codes par heure et par compte", async () => {
   const at = Date.now() + 10 * 3600e3;
-  for (let i = 0; i < A.CODE_MAX_SENDS_PER_HOUR; i++) await A.startLogin(db, { email: "trois@example.test", password: PW, group: "acteur" }, { at: at + i });
-  await assert.rejects(A.startLogin(db, { email: "trois@example.test", password: PW, group: "acteur" }, { at: at + 10 }), refuse("TROP_D_ENVOIS"));
+  for (let i = 0; i < A.CODE_MAX_SENDS_PER_HOUR; i++) await A.startLogin(db, { email: "trois@example.test", password: PW, role: "partenaire" }, { at: at + i });
+  await assert.rejects(A.startLogin(db, { email: "trois@example.test", password: PW, role: "partenaire" }, { at: at + 10 }), refuse("TROP_D_ENVOIS"));
 });
 
 test("mauvais identifiants : même réponse ; verrouillage temporaire après cinq échecs ; page du mauvais rôle refusée", async () => {
-  const wrong = (email, group = "client", password = "x") => assert.rejects(A.startLogin(db, { email, password, group }), refuse("IDENTIFIANTS"));
-  await wrong("inconnu@example.test"); await wrong("c2@example.test", "acteur", PW);
+  const wrong = (email, role = "client", password = "x") => assert.rejects(A.startLogin(db, { email, password, role }), refuse("IDENTIFIANTS"));
+  await wrong("inconnu@example.test"); await wrong("c2@example.test", "collaborateur", PW);
+  await wrong("trois@example.test", "collaborateur", PW); await wrong("deux@example.test", "partenaire", PW);
   for (let i = 0; i < A.LOCK_AFTER; i++) await wrong("c2@example.test");
   await wrong("c2@example.test", "client", PW);
   assert.ok(await login("c2@example.test", "client", Date.now() + A.LOCK_MS + 1000), "rouvert après le délai");
@@ -102,7 +103,7 @@ test("mauvais identifiants : même réponse ; verrouillage temporaire après cin
 
 test("sessions multiples indépendantes ; inactivité, durée maximale, déconnexion, blocage, fermeture des espaces", async () => {
   const s1 = await login("c1@example.test", "client"), s2 = await login("c1@example.test", "client");
-  const c = await login("deux@example.test", "acteur");
+  const c = await login("deux@example.test", "collaborateur");
   for (const s of [s1, s2, c]) assert.ok(A.readSession(db, s));
   assert.equal(A.readSession(db, "faux"), null);
   assert.equal(A.readSession(db, s1, { at: Date.now() + A.SESSION_IDLE_MS + 1000 }), null);
@@ -131,7 +132,7 @@ test("récupération : réponse identique pour une adresse inconnue ; ferme les 
   const { send } = A.startRecovery(db, "c1@example.test");
   await A.setPasswordWithToken(db, send.token, `${PW}-bis`);
   assert.equal(A.readSession(db, s), null);
-  await assert.rejects(A.startLogin(db, { email: "c1@example.test", password: PW, group: "client" }), refuse("IDENTIFIANTS"));
+  await assert.rejects(A.startLogin(db, { email: "c1@example.test", password: PW, role: "client" }), refuse("IDENTIFIANTS"));
   const again = A.startRecovery(db, "c1@example.test").send;
   const acc = A.listAccounts(db, ADMIN).find((x) => x.email === "c1@example.test");
   A.blockAccount(db, ADMIN, acc.id, true);
@@ -161,7 +162,7 @@ test("portefeuilles étanches et moindre privilège", () => {
 });
 
 test("aucun secret en clair dans la base ni dans le journal", async () => {
-  const r = await A.startLogin(db, { email: "un@example.test", password: PW, group: "acteur" }, { at: Date.now() + 5 * 3600e3 });
+  const r = await A.startLogin(db, { email: "un@example.test", password: PW, role: "collaborateur" }, { at: Date.now() + 5 * 3600e3 });
   const s = A.finishLogin(db, { challengeId: r.challengeId, code: r.send.code }, { at: Date.now() + 5 * 3600e3 }).session;
   const inv = A.startRecovery(db, "un@example.test").send;
   db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
@@ -179,5 +180,6 @@ test("six langues complètes ; jeton placé dans le fragment, code absent de l'o
     for (const kind of ["activation", "recuperation"]) for (const v of Object.values(linkMail({ lang, role: "client", token: "jeton", kind }, "https://exemple.test"))) assert.equal(v.includes("undefined"), false);
     const u = new URL(accessLink({ lang, role: "client", token: "jeton", kind: "activation" }, "https://exemple.test"));
     assert.equal(u.hash, "#activation=jeton"); assert.equal(u.search, ""); assert.equal(u.pathname, `${lang === "fr" ? "" : `/${lang}`}/acces-espace-client`);
+    assert.ok(accessLink({ lang, role: "partenaire", token: "j", kind: "activation" }, "https://exemple.test").includes("/acces-partenaire#"));
   }
 });

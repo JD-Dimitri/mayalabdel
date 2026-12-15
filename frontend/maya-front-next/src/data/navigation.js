@@ -24,5 +24,13 @@ export const navigation = [
   // V6.6 : ACCÈS PRIVÉ retrouve sa fonction historique (correspondance privée). L'ancienne entrée
   // « Espace client » (b5e56b9) menait à la fiche du coffret, pas à un espace commercial : retirée.
   // Les accès Collaborateurs et Espace client auront leurs propres pages (placement à valider).
-  { key: "accesPrivé", href: "/correspondance-privee" },
+  // V9.2-A01 : sous-menu ACCÈS PRIVÉ — Correspondance privée (inchangée) et Collaboration privée.
+  {
+    key: "accesPrivé",
+    href: "/correspondance-privee",
+    children: [
+      { key: "correspondancePrivee", href: "/correspondance-privee" },
+      { key: "collaborationPrivee", href: "/collaboration-privee" },
+    ],
+  },
 ];

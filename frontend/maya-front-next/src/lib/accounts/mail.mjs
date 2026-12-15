@@ -72,7 +72,7 @@ export function codeMail({ lang, code }, origin) {
 /** Page d'accès selon la catégorie ; le jeton est placé après « # ». */
 export function accessLink({ lang, role, token, kind }, origin) {
   const L = langOf(lang);
-  return `${origin}${L === "fr" ? "" : `/${L}`}${role === "client" ? "/acces-espace-client" : "/acces-collaborateur"}#${kind}=${token}`;
+  return `${origin}${L === "fr" ? "" : `/${L}`}${role === "client" ? "/acces-espace-client" : `/acces-${role}`}#${kind}=${token}`;
 }
 
 export function linkMail(p, origin) {

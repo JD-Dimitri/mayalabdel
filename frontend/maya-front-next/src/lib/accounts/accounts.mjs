@@ -209,16 +209,14 @@ export async function setPasswordWithToken(db, token, password, { at = Date.now(
 
 // ── Connexion en deux étapes ────────────────────────────────────────────────────────────
 
-const groupOf = (role) => (role === "client" ? "client" : "acteur");
-
 /**
- * Étape 1. `group` : « acteur » ou « client » (page utilisée). Toute erreur donne la même réponse.
+ * Étape 1. `role` : page utilisée ; elle doit correspondre au rôle du compte. Toute erreur donne la même réponse.
  * Renvoie { challengeId, masked, send:{email, lang, code} } : `send` ne quitte jamais le serveur.
  */
-export async function startLogin(db, { email, password, group }, { at = Date.now() } = {}) {
+export async function startLogin(db, { email, password, role }, { at = Date.now() } = {}) {
   const bad = () => fail("IDENTIFIANTS", "Identifiants incorrects.", 401);
   const a = db.prepare("SELECT * FROM accounts WHERE email = ?").get(String(email || "").trim().toLowerCase());
-  const usable = a && a.status === "actif" && groupOf(a.role) === group && !(a.locked_until && Date.parse(a.locked_until) > at) && subjectOf(db, a.role, a.subject_id);
+  const usable = a && a.status === "actif" && a.role === role && !(a.locked_until && Date.parse(a.locked_until) > at) && subjectOf(db, a.role, a.subject_id);
   const ok = await checkPassword(password, usable ? a.password_hash : await decoyHash());
   if (!usable) bad();
   if (!ok) {

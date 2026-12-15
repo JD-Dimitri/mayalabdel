@@ -6,6 +6,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { translations } from "@/data/translations";
 import withBrand from "@/components/ui/withBrand";
 import { CLIENT_HELP, HELP_DEMANDE, HELP_DEMANDES, ASSISTANCE_MOTIFS, ASSISTANCE_ORIGINES } from "@/lib/clientHelp";
+import AccesPrive, { OngletsCorrespondance } from "@/components/client/AccesPrive";
 
 const CONTACT_ENDPOINT = "/api/contact";
 
@@ -40,6 +41,14 @@ export default function CorrespondancePriveePage() {
       setOrigine(ASSISTANCE_ORIGINES.includes(o) ? o : "");
     }, 0);
     return () => clearTimeout(id);
+  }, []);
+  // V9-07 : onglet « Accès privé » (lien direct : #acces-prive). Le formulaire reste monté : rien n'est perdu.
+  const [onglet, setOnglet] = useState("correspondance");
+  useEffect(() => {
+    const suivre = () => { if (window.location.hash === "#acces-prive") setOnglet("acces"); };
+    const id = setTimeout(suivre, 0);
+    window.addEventListener("hashchange", suivre);
+    return () => { clearTimeout(id); window.removeEventListener("hashchange", suivre); };
   }, []);
   const help = demande ? CLIENT_HELP[currentLang] || CLIENT_HELP.fr : null;
   const prefillKey = demande ? frozen || `help-${currentLang}` : "plain";
@@ -111,6 +120,12 @@ export default function CorrespondancePriveePage() {
           </div>
         </header>
 
+        <OngletsCorrespondance lang={currentLang} actif={onglet} onChange={setOnglet} />
+        <div id="cpv-panneau-acces" role="tabpanel" aria-labelledby="cpv-onglet-acces" hidden={onglet !== "acces"}>
+          <AccesPrive lang={currentLang} />
+        </div>
+
+        <div id="cpv-panneau-correspondance" role="tabpanel" aria-labelledby="cpv-onglet-correspondance" hidden={onglet !== "correspondance"}>
         {/* ── ADRESSE / CORRESPONDANCE / LIGNE PRIVÉE ─── */}
         <div className="cpv-contact-grid">
           <article className="cpv-contact-card">
@@ -244,6 +259,7 @@ export default function CorrespondancePriveePage() {
 
           <SocialLinks t={t} />
         </section>
+        </div>
 
       </section>
     </div>

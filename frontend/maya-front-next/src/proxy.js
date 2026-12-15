@@ -125,6 +125,13 @@ async function handleExcludedFromLocale(request, pathname) {
 
   const isVerifiedAdmin = state.valid;
 
+  // V9-07 : un Admin déjà connecté qui revient sur la page de connexion (bouton Retour) est
+  // renvoyé vers sa destination, sauf juste après une réinitialisation (reset=1).
+  if (pathname === "/admin/login" && isVerifiedAdmin && request.nextUrl.searchParams.get("reset") !== "1") {
+    const next = request.nextUrl.searchParams.get("next") || "";
+    return NextResponse.redirect(new URL(/^\/admin(\/[a-z-]*)*$/.test(next) && next !== "/admin/login" ? next : "/admin", request.url));
+  }
+
   if (!pathname.startsWith("/api/") && !isVerifiedAdmin) {
     const { enabled: maintenanceEnabled, extraPaths } = getMaintenanceState();
 

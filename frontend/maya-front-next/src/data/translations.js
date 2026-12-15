@@ -15,6 +15,7 @@ export const translations = {
       excellencePurete: "Excellence & Pureté",
       elixirsException: "Élixirs d'exception, Hors Standards",
       correspondancePrivee: "Correspondance Privée",
+      collaborationPrivee: "Collaboration Privée",
       espaceClient: "Espace client",
     },
     footer: {
@@ -600,6 +601,7 @@ export const translations = {
       excellencePurete: "Excellence & Purity",
       elixirsException: "Exceptional Elixirs, Beyond Standards",
       correspondancePrivee: "Private Correspondence",
+      collaborationPrivee: "Private Collaboration",
       espaceClient: "Client area",
     },
     footer: {
@@ -1182,6 +1184,7 @@ export const translations = {
       excellencePurete: "التميز والنقاء",
       elixirsException: "إكسير الاستثناء، فوق المعايير",
       correspondancePrivee: "المراسلة الخاصة",
+      collaborationPrivee: "التعاون الخاص",
       espaceClient: "فضاء العميل",
     },
     footer: {
@@ -1764,6 +1767,7 @@ export const translations = {
       excellencePurete: "卓越与纯粹",
       elixirsException: "臻品佳酿，超越标准",
       correspondancePrivee: "私人通信",
+      collaborationPrivee: "私密合作",
       espaceClient: "客户专区",
     },
     footer: {
@@ -2343,6 +2347,7 @@ export const translations = {
       excellencePurete: "卓越と純粋",
       elixirsException: "至高のエリクサー、枠を超えて",
       correspondancePrivee: "プライベート・コレスポンデンス",
+      collaborationPrivee: "プライベート・コラボレーション",
       espaceClient: "お客様専用ページ",
     },
     footer: {
@@ -2925,6 +2930,7 @@ export const translations = {
       excellencePurete: "탁월함과 순수함",
       elixirsException: "특별한 엘릭서, 기준을 초월하여",
       correspondancePrivee: "프라이빗 서신",
+      collaborationPrivee: "프라이빗 협업",
       espaceClient: "고객 전용 공간",
     },
     footer: {

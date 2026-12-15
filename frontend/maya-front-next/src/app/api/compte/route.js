@@ -27,15 +27,15 @@ function fail(e) {
   return json({ ok: false, code: status >= 500 && !e?.status ? "ERREUR" : e?.code || "ERREUR" }, status);
 }
 
-const groupOf = (role) => (role === "client" ? "client" : "acteur");
+const ROLES = ["collaborateur", "partenaire", "client"];
 
 export async function GET(request) {
   try {
     const db = openCommerceDb();
     if (!spacesOpen(db)) return json({ ok: false }, 404);
     const session = readSession(db, (await cookies()).get(COOKIE)?.value);
-    // La page « client » n'affiche pas l'espace d'un collaborateur, et inversement.
-    if (!session || groupOf(session.who.role) !== new URL(request.url).searchParams.get("espace")) return json({ ok: false, code: "NON_AUTHENTIFIE" }, 401);
+    // Chaque page n'affiche que l'espace de son rôle.
+    if (!session || session.who.role !== new URL(request.url).searchParams.get("espace")) return json({ ok: false, code: "NON_AUTHENTIFIE" }, 401);
     await autoSync();
     return json({ ok: true, data: safe(portalView(db, session)) });
   } catch (e) {
@@ -54,13 +54,13 @@ export async function POST(request) {
   const tooMany = () => json({ ok: false, code: "TROP_D_ESSAIS" }, 429);
   const origin = mailOrigin(request);
   const value = (await cookies()).get(COOKIE)?.value;
-  const group = body.espace === "client" ? "client" : "acteur";
+  const role = ROLES.includes(body.espace) ? body.espace : "";
 
   try {
     switch (body.action) {
       case "connexion": {
         if (limited("connexion", 20)) return tooMany();
-        const r = await startLogin(db, { email: str(body.email, 254), password: str(body.password, 200), group });
+        const r = await startLogin(db, { email: str(body.email, 254), password: str(body.password, 200), role });
         try { await sendCode(r.send, origin); } catch (e) {
           console.error("[compte] envoi du code en échec :", e?.code || e?.responseCode || "erreur");
           cancelChallenge(db, r.challengeId);

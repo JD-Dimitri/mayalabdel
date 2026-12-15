@@ -300,7 +300,8 @@ test("MENU V6.6 : ACCÈS PRIVÉ = correspondance privée ; l'espace client comme
   const { navigation } = await import("../../src/data/navigation.js");
   const acc = navigation.find((x) => x.key === "accesPrivé");
   assert.equal(acc.href, "/correspondance-privee");
-  assert.equal(acc.children, undefined, "pas de sous-menu Espace client");
+  // V9.2-A01 (décision du 15/12) : sous-menu Correspondance privée + Collaboration privée ; toujours aucun espace client.
+  assert.deepEqual((acc.children || []).map((c) => c.key), ["correspondancePrivee", "collaborationPrivee"], "pas de sous-menu Espace client");
   assert.ok(!JSON.stringify(navigation).includes("/client/informations-gestion"), "la fiche du coffret reste la destination du parcours Eurofins");
   const { translations } = await import("../../src/data/translations.js");
   for (const l of ["fr", "en", "ar", "zh", "ja", "ko"]) assert.ok(translations[l].nav.accesPrivé && translations[l].nav.correspondancePrivee, l);

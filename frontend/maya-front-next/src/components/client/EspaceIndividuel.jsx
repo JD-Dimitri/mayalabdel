@@ -6,6 +6,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useLanguage } from "@/context/LanguageContext";
 import { Link } from "@/i18n/navigation";
+// Lien Admin hors routage par langue : next/link sans préfixe de locale.
+import NextLink from "next/link";
 import { TEXTES } from "./espaceTextes.mjs";
 
 const LANGUES = [["fr", "Français"], ["en", "English"], ["ar", "العربية"], ["zh", "中文"], ["ja", "日本語"], ["ko", "한국어"]];
@@ -20,7 +22,31 @@ function montant(minor, devise, decimals) {
   return `${entier}${d ? `.${s.slice(-d)}` : ""} ${devise}`;
 }
 
-export default function EspaceIndividuel({ espace }) {
+const TITRES = { collaborateur: "titreCollaborateur", partenaire: "titrePartenaire", client: "titreClient" };
+
+/** Visible seulement si une session Admin est ouverte (vérifiée par le serveur) : la Gestion lui est réservée. */
+function RetourGestion() {
+  return <p className="ei-retour" dir="ltr" lang="fr"><NextLink className="ei-btn" href="/admin/gestion">← Retour Gestion</NextLink></p>;
+}
+
+/** Espace fermé par Admin : page d'attente, sans formulaire de connexion. */
+export function EspaceFerme({ espace, admin = false }) {
+  const { currentLang } = useLanguage();
+  const t = TEXTES[currentLang] || TEXTES.fr;
+  return (
+    <section className="ei" dir={currentLang === "ar" ? "rtl" : "ltr"}>
+      <style>{CSS}</style>
+      {admin && <RetourGestion />}
+      <h1 className="ei-titre">{t[TITRES[espace]]}</h1>
+      <div className="ei-etroit">
+        <p className="ei-note">{t.ferme}</p>
+        <nav className="ei-barre"><Link className="ei-lien" href="/collaboration-privee">{t.retourAcces}</Link></nav>
+      </div>
+    </section>
+  );
+}
+
+export default function EspaceIndividuel({ espace, admin = false }) {
   const { currentLang } = useLanguage();
   const lang = TEXTES[currentLang] ? currentLang : "fr";
   const t = TEXTES[lang];
@@ -96,7 +122,8 @@ export default function EspaceIndividuel({ espace }) {
   return (
     <section className="ei" dir={lang === "ar" ? "rtl" : "ltr"}>
       <style>{CSS}</style>
-      <h1 className="ei-titre">{espace === "client" ? t.titreClient : t.titreActeur}</h1>
+      {admin && <RetourGestion />}
+      <h1 className="ei-titre">{t[TITRES[espace]]}</h1>
       {erreur && <p className="ei-err" role="alert">{erreur}</p>}
       {info && <p className="ei-ok" role="status">{info}</p>}
 
@@ -109,6 +136,7 @@ export default function EspaceIndividuel({ espace }) {
           <Champ nom="password" libelle={t.motDePasse} type="password" requis autoComplete="current-password" dir="ltr" />
           <button className="ei-btn" disabled={occupe}>{t.entrer}</button>
           <button type="button" className="ei-lien" onClick={() => aller("oubli")}>{t.oublie}</button>
+          {espace !== "client" && <Link className="ei-lien" href="/collaboration-privee">{t.retourAcces}</Link>}
         </form>
       )}
 
@@ -213,16 +241,6 @@ function Espace({ t, lang, data, operation, occupe, quitter }) {
       </nav>
       {!data.operationsOpen && <p className="ei-verrou">{t.verrou}</p>}
 
-      <h2 className="ei-h2">{t.miels}</h2>
-      <Tableau t={t} tetes={[t.variete, t.annee, t.recolte, t.poids]} lignes={data.harvests.map((h) => [<>{h.variety}{h.scientificName && <i className="ei-sci"> {h.scientificName}</i>}</>, h.year, h.harvest, h.unitWeightG ? <bdi key="p" dir="ltr">{h.unitWeightG} g</bdi> : "—"])} />
-
-      <h2 className="ei-h2">{t.dispo}</h2>
-      <Tableau t={t} tetes={[t.article, t.annee, t.composition, t.disponible, t.prix, ...(data.operationsOpen && peutAgir ? [""] : [])]} lignes={data.availability.map((a) => [
-        [a.label, a.collection].filter(Boolean).join(" — "), a.vintage || "—",
-        a.composition.map((c) => `${c.jars} × ${c.variety} ${c.year ?? ""}`.trim()).join(", "), a.available, prix(a.priceMinor, a.currency),
-        ...(data.operationsOpen && peutAgir ? [a.available > 0 ? <Action key="r" t={t} occupe={occupe} libelle={t.reserver} onValider={(v) => operation("reserver", { ...v, stockItemId: a.id })} champs={<>{choixClient}{quantite}</>} /> : "—"] : []),
-      ])} />
-
       {data.clients && (
         <>
           <h2 className="ei-h2">{t.clients}</h2>
@@ -235,6 +253,16 @@ function Espace({ t, lang, data, operation, occupe, quitter }) {
           </>} />
         </>
       )}
+
+      <h2 className="ei-h2">{t.miels}</h2>
+      <Tableau t={t} tetes={[t.variete, t.annee, t.recolte, t.poids]} lignes={data.harvests.map((h) => [<>{h.variety}{h.scientificName && <i className="ei-sci"> {h.scientificName}</i>}</>, h.year, h.harvest, h.unitWeightG ? <bdi key="p" dir="ltr">{h.unitWeightG} g</bdi> : "—"])} />
+
+      <h2 className="ei-h2">{t.dispo}</h2>
+      <Tableau t={t} tetes={[t.article, t.annee, t.composition, t.disponible, t.prix, ...(data.operationsOpen && peutAgir ? [""] : [])]} lignes={data.availability.map((a) => [
+        [a.label, a.collection].filter(Boolean).join(" — "), a.vintage || "—",
+        a.composition.map((c) => `${c.jars} × ${c.variety} ${c.year ?? ""}`.trim()).join(", "), a.available, prix(a.priceMinor, a.currency),
+        ...(data.operationsOpen && peutAgir ? [a.available > 0 ? <Action key="r" t={t} occupe={occupe} libelle={t.reserver} onValider={(v) => operation("reserver", { ...v, stockItemId: a.id })} champs={<>{choixClient}{quantite}</>} /> : "—"] : []),
+      ])} />
 
       <h2 className="ei-h2">{t.demandes}</h2>
       <p className="ei-note">{t.noteDemande}</p>
@@ -298,6 +326,8 @@ const CSS = `
 .ei-requis { font-weight:700; }
 .ei-champ input, .ei-champ select, .ei-champ textarea { background:#fff; color:#000; border:1px solid #d9a35f; border-radius:0; min-height:46px; padding:8px 12px; font:inherit; font-size:16px; width:100%; }
 .ei-btn { min-height:46px; padding:8px 24px; background:transparent; color:#f4c77c; border:1.5px solid #d9a35f; border-radius:999px; font:inherit; font-size:16px; cursor:pointer; }
+a.ei-btn { display:inline-flex; align-items:center; text-decoration:none; }
+.ei-retour { margin:0 0 26px; }
 .ei-btn:hover { background:#d9a35f; color:#000; }
 .ei-btn:disabled { opacity:.5; cursor:default; }
 .ei-lien { min-height:44px; display:inline-flex; align-items:center; justify-content:center; background:none; border:0; color:#f4c77c; font:inherit; font-size:16px; text-decoration:underline; text-underline-offset:4px; cursor:pointer; padding:4px 8px; }
