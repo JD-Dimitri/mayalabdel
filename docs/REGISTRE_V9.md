@@ -167,24 +167,28 @@ GLOBAL validé en production (G)             [#---------]  15 %
 
 ## 7. Exigences V9.2 (15/12/2026) — Collaboration privée et authentification obligatoire
 
-| Réf. | Exigence | État au 15/12 22:20 |
+| Réf. | Exigence | État au 16/12 (arrêt de session) |
 |---|---|---|
 | V9.2-A01 | « COLLABORATION PRIVÉE » dans ACCÈS PRIVÉ (6 langues) | ✅ en ligne (`a6a5def`, BUILD_ID `ggqDco7r2OfN0IdxQVe81`) |
 | V9.2-A02 | Page de choix COLLABORATEUR / PARTENAIRE | ✅ en ligne (recette 24/24) |
 | V9.2-A03 | Connexion reliée à l'espace correspondant (rôle vérifié côté serveur) | ✅ en ligne (pages séparées, rôle exact exigé) |
 | V9.2-A04 | Mot de passe obligatoire pour tous | ✅ comptes V9-05 ; ✅ Admin |
-| V9.2-A05 | Code `XXXX-XXXX-XXXX-XXXX` obligatoire pour tous | ✅ comptes V9-05 ; **Admin : à faire** |
+| V9.2-A05 | Code `XXXX-XXXX-XXXX-XXXX` obligatoire pour tous | ✅ comptes V9-05 (en ligne) ; Admin : écrit et testé (`64526db`), **non déployé** |
 | V9.2-A06 | Authentification complète dès la première connexion | ✅ comptes V9-05 (à recontrôler) |
-| V9.2-A07 | À chaque nouvelle connexion | ✅ comptes V9-05 ; Admin à faire |
+| V9.2-A07 | À chaque nouvelle connexion | ✅ comptes V9-05 ; Admin : `64526db`, non déployé |
 | V9.2-A08 | Format XXXX-XXXX-XXXX-XXXX | ✅ (V9-05) |
 | V9.2-A09 | EMAIL ou SMS (SMS non configuré : e-mail) | e-mail ✅ ; SMS non configuré |
-| V9.2-A10 | Usage unique, expiration (5 min proposées ; V9-05 : 10 min) | à aligner sur 5 min |
-| V9.2-A11 | Aucune exception par rôle | à faire (Admin) |
+| V9.2-A10 | Usage unique, expiration 5 min, 5 essais, 60 s avant renvoi | écrit pour tous les comptes (`64526db`), non déployé |
+| V9.2-A11 | Aucune exception par rôle | écrit (`64526db`), non déployé ; secours par SSH seulement, aucun moyen de désactiver le code depuis le site |
 | V9.2-A12 | Aucun appareil mémorisé | ✅ (aucune option de ce type) |
 | V9.2-A13 | Récupération sécurisée | Admin ✅ (V9.1-01) ; comptes à vérifier |
-| V9.2-A14 | Internationalisation intégrale | à faire pour les nouveaux écrans |
-| V9.2-A15 | Migration sécurisée des comptes existants (aucun verrouillage d'Abdel) | à préparer |
-| V9.2-A16 | Tests et validation en production | à faire |
+| V9.2-A14 | Internationalisation intégrale | portail ✅ en ligne ; courriel et saisie du code en 6 langues : `64526db`, non déployé ; vue Admin en français (règle Admin) |
+| V9.2-A15 | Migration sécurisée des comptes existants (aucun verrouillage d'Abdel) | secours SSH écrit et testé ; activation Admin seulement en présence de Dimitri, avec essai de réception |
+| V9.2-A16 | Tests et validation en production | 230/230 tests ; recette navigateur de V9.2-02 à faire ; validation en production à faire |
+
+**Ajout du 16/12 (demande de Dimitri)** : collaborateurs et partenaires voient récoltes, stocks, miels disponibles et fiches produits (vue client) sans modification ; leurs clients voient uniquement fiches produits et analyses (`64526db`, non déployé).
+
+**Passation** : `docs/PASSATION_V9_2_2026-12-16.md`.
 
 **Accès historiques par référence de coffret (§016 V9.2)** : stratégie de transition à soumettre à Dimitri avant toute modification ; aucun changement des accès existants pour l'instant.
 

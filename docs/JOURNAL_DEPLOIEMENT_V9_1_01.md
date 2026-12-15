@@ -102,6 +102,16 @@ Restaurer les fichiers de la sauvegarde ci-dessus, `next_avant` vers `.next`, pu
 - **Admin** : après connexion, la page de connexion est remplacée dans l'historique ; un Admin déjà connecté qui ouvre `/admin/login` est renvoyé vers sa destination (sauf `reset=1`).
 - **Point connu (préexistant)** : à la première arrivée par le menu, la mise en forme apparaît après environ 0,3 s ; la page Correspondance privée existante a le même comportement.
 
+# V9.2-02 — Authentification obligatoire (16/12/2026) — COMMITÉ, NON DÉPLOYÉ
+
+| | V9.2-02 |
+|---|---|
+| Commit | `64526db` |
+| Mise en ligne | **non** : à faire avec Dimitri présent (essai réel de réception du code Admin, essai du secours SSH) |
+| Tests | 230/230 ; eslint 0 erreur ; build local réussi ; recette navigateur à faire |
+
+Contenu et reprise : voir `docs/PASSATION_V9_2_2026-12-16.md`.
+
 ---
 
 ## English summary
@@ -115,3 +125,4 @@ Restaurer les fichiers de la sauvegarde ci-dessus, `next_avant` vers `.next`, pu
 - Receipt of the Admin reset e-mail confirmed by the owner.
 - **V9.1-04b (live, `ucTcM9leodlstRbtSh6eu`):** GPSR hives: on-site GPSGM capture, per-hive capture with stable GPSR-001 ids, history of moves, green markers, visited/harvested hives per harvest. Admin-only coordinates. Field test pending.
 - **V9.2-01 (live, `ggqDco7r2OfN0IdxQVe81`):** PRIVATE ACCESS submenu (Private Correspondence, Private Collaboration); portal with ASSOCIATE / PARTNER boxes in six languages; separate sign-in pages, role checked server-side; logged-in Admin no longer sees the login page again.
+- **V9.2-02 (committed `64526db`, NOT deployed):** mandatory Admin code, shared 4-box input, six-language security email, Admin Security page, product sheets for account holders. Deploy only with Dimitri present.
