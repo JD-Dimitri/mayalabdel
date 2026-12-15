@@ -160,6 +160,7 @@ GLOBAL validé en production (G)             [#---------]  15 %
 | V9-04 | Ruches-troncs, « Vos miels », cookie de mot de passe supprimé, 11 erreurs eslint | 178/178 ; recette navigateur 33/33 | `df48b53` | ✅ | ✅ (BUILD_ID `VaNTrgRI2J5tP8PVIvDNz`) |
 | V9-05 | Comptes individuels et espaces en six langues, fermés par défaut | 189/189 ; recette navigateur 34/34 | `9082e2d` | ✅ | ✅ (BUILD_ID `DBmHljbDdxmfLUIzANqxU`) |
 | V9-06 | Variétés reliées à la Gestion, taux manuel | 191/191 ; 30/30 | `9059e30` | ✅ | ✅ (BUILD_ID `NxGNyzyupM5OUT96OVYz9`) |
+| V9.1-01 | §016-§018 : réinitialisation Admin rétablie (`ADMIN_EMAIL` absent en production → repli sur la boîte d'envoi), jeton en empreinte et à usage unique, sessions révoquées | 196/196 ; envoi contrôlé accepté par Gmail, réception à confirmer | `b4837ff` | ✅ | ✅ (BUILD_ID `iifrA23B3vPDXll9a1fzV`) — journal `JOURNAL_DEPLOIEMENT_V9_1_01.md` |
 
 ## 6. Risques et décisions ouvertes
 
