@@ -161,6 +161,8 @@ GLOBAL validé en production (G)             [#---------]  15 %
 | V9-05 | Comptes individuels et espaces en six langues, fermés par défaut | 189/189 ; recette navigateur 34/34 | `9082e2d` | ✅ | ✅ (BUILD_ID `DBmHljbDdxmfLUIzANqxU`) |
 | V9-06 | Variétés reliées à la Gestion, taux manuel | 191/191 ; 30/30 | `9059e30` | ✅ | ✅ (BUILD_ID `NxGNyzyupM5OUT96OVYz9`) |
 | V9.1-01 | §016-§018 : réinitialisation Admin rétablie (`ADMIN_EMAIL` absent en production → repli sur la boîte d'envoi), jeton en empreinte et à usage unique, sessions révoquées | 196/196 ; envoi contrôlé accepté par Gmail, réception à confirmer | `b4837ff` | ✅ | ✅ (BUILD_ID `iifrA23B3vPDXll9a1fzV`) — journal `JOURNAL_DEPLOIEMENT_V9_1_01.md` |
+| V9.1-02 | §023 : textes de l'espace client restés en français (contenus Gestion) → 15 traductions rédigées ; traduction qui suit le millésime | 200/200 ; 0 texte sans traduction en production | `21bf8af` | ✅ | ✅ (BUILD_ID `XjpKNJ3-I-CfNyfdZL-xy`) |
+| V9.1-04a | §032-§033 : boutons « Capter le point GPS sur le lieu de récolte » et « Ajouter un point hors lieu de récolte » | 202/202 ; essai terrain à faire | `f837ced` | ✅ | ✅ (BUILD_ID `KVLbaSLkWnfZq4dYntpZn`) |
 
 ## 6. Risques et décisions ouvertes
 

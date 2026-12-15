@@ -33,7 +33,7 @@
 
 ## Reste à faire
 
-- **Dimitri / Abdel** : confirmer la réception du message « Réinitialisation du mot de passe — Maya l'abdel® » (vérifier aussi les spams). Le lien expire à 22:43 ; utiliser le lien **ne change rien** tant qu'un nouveau mot de passe n'est pas saisi.
+- ✅ **Réception confirmée par Dimitri** le 15/12/2026 (message « Réinitialisation du mot de passe — Maya l'abdel® » reçu sur la boîte Admin).
 - SPF/DKIM/DMARC : envoi par Gmail authentifié ; audit du domaine prévu avec l'internationalisation des e-mails.
 
 ## Retour arrière
@@ -42,8 +42,41 @@ Restaurer les fichiers de la sauvegarde ci-dessus, `next_avant` vers `.next`, pu
 
 ---
 
+# V9.1-02 — Espace client : textes restés en français (15/12/2026, 21:56)
+
+| | V9.1-02 |
+|---|---|
+| Commit | `21bf8af` |
+| BUILD_ID | `XjpKNJ3-I-CfNyfdZL-xy` |
+| Sauvegarde | `~/backups/maya-front-next_AVANT_V9102_20261215-215507.tar.gz` (moteur + `data/traductions-contenu.json`) |
+
+- **Cause** : « Bienvenue dans votre espace privé ! … millésime 2026 » et le bloc « Découverte du miel d'abeille noire » sont des **contenus saisis dans la Gestion**, en français seulement. Le site n'affiche que des traductions rédigées (décision du 11/12) : aucune n'existait pour ces 3 textes. Le bouton vidéo, lui, est un texte fixe déjà traduit.
+- **Correctif** : 15 traductions rédigées (EN, AR, ZH, JA, KO) enregistrées comme corrections sur le serveur, avec le vocabulaire du site (« 年份 », « ヴィンテージ », « 빈티지 », « سنة الإنتاج »). Le chinois reprend le texte fourni par Dimitri.
+- **Millésime non figé** : une traduction rédigée suit désormais les nombres du texte français. Si Abdel écrit « millésime 2027 », les six langues affichent 2027 sans nouvelle saisie. Aucune substitution si le texte change autrement.
+- **Audit** : tous les dictionnaires fixes en six langues sont complets dans le code en ligne. Dans l'espace client en production, plus aucun texte dynamique sans traduction (0 sur 3).
+- **À noter pour Abdel** : le texte source contient « a votre » (sans accent) et « millesime » (sans accent) dans le bloc ; à corriger dans la Gestion s'il le souhaite (les traductions devront alors être réenregistrées).
+
+# V9.1-04a — Gestion : deux boutons de captage (15/12/2026, 21:59)
+
+| | V9.1-04a |
+|---|---|
+| Commit | `f837ced` |
+| BUILD_ID | `KVLbaSLkWnfZq4dYntpZn` |
+| Sauvegarde | `~/backups/maya-front-next_AVANT_V9104a_20261215-215830.tar.gz` + `next_avant` |
+
+- **Captage sur place** : « Capter le point GPS sur le lieu de récolte ». Le téléphone demande l'autorisation, donne sa position actuelle (haute précision, jamais une position en cache) et sa précision en mètres. Le point s'affiche, la carte se recentre, relief et climat se remplissent comme avant. Une précision au-delà de 50 m est signalée. Refus, GPS coupé et délai dépassé sont expliqués. Le double clic est ignoré.
+- **Captage hors lieu de récolte** : « Ajouter un point hors lieu de récolte ». Il active le captage sur carte et place le curseur dans la recherche (adresse, lieu-dit, coordonnées). La position du téléphone n'est pas utilisée.
+- L'ancien petit bouton « Ma position » est remplacé par le premier.
+- **Reste du lot V9.1-04** : points GPSR des ruches, liste des ruches, rattachement aux récoltes, historique. **Essai terrain sur téléphone à faire** (non simulable ici).
+
+---
+
 ## English summary
 
 - **Cause:** the reset route required `ADMIN_EMAIL`, which was missing in production; SMTP itself was working.
 - **Fix (live, BUILD_ID `iifrA23B3vPDXll9a1fzV`):** fall back to the mailbox address `SMTP_USER`; reset token stored as a hash, single use across processes, rate-limited confirmation, all Admin sessions revoked after a password change.
 - **Check:** a controlled reset e-mail to the Admin address was accepted by Gmail at 21:43; receipt to be confirmed by the owner.
+
+- **V9.1-02 (live, `XjpKNJ3-I-CfNyfdZL-xy`):** the untranslated welcome text came from Gestion content typed in French only; 15 hand-written translations saved; a saved translation now follows the year in the French text.
+- **V9.1-04a (live, `KVLbaSLkWnfZq4dYntpZn`):** two capture buttons in Gestion: on-site phone GPS (high accuracy, accuracy shown) and off-site point (address, coordinates or map, phone position never used). Field test on a phone still pending.
+- Receipt of the Admin reset e-mail confirmed by the owner.
