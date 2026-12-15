@@ -1,10 +1,18 @@
 import { NextResponse } from "next/server";
 import { consumeResetToken, setPassword } from "@/lib/admin-auth";
+import { revokeAllSessions } from "@/lib/admin-session.mjs";
+import { hit, clientIp } from "@/lib/rateLimit";
 
 export async function POST(request) {
-  const { token, password } = await request.json();
+  // V9.1-01 (§018) : limite les essais de jeton.
+  const perIp = hit(`reset-confirm:${clientIp(request)}`, { limit: 10, windowMs: 60 * 60 * 1000 });
+  if (!perIp.allowed) {
+    return NextResponse.json({ error: "Trop de tentatives. Réessayez dans quelques minutes." }, { status: 429, headers: { "Retry-After": String(perIp.retryAfterSec || 60) } });
+  }
+  let token, password;
+  try { ({ token, password } = await request.json()); } catch { return NextResponse.json({ error: "Requête invalide" }, { status: 400 }); }
 
-  if (!token || !password || password.length < 8) {
+  if (typeof token !== "string" || typeof password !== "string" || password.length < 8) {
     return NextResponse.json({ error: "Données invalides." }, { status: 400 });
   }
 
@@ -14,6 +22,8 @@ export async function POST(request) {
   }
 
   setPassword(password);
+  // Toute session Admin ouverte (éventuellement par un tiers) est fermée : nouvelle connexion obligatoire.
+  revokeAllSessions();
 
   // Ni identifiant ni mot de passe dans un cookie ou une adresse : Admin les saisit lui-même.
   return NextResponse.json({ ok: true });

@@ -136,6 +136,11 @@ export function revokeSession(value, at = Date.now()) {
   return true;
 }
 
+/** Réinitialisation du mot de passe : toute session Admin ouverte est révoquée (V9.1-01, §018). */
+export function revokeAllSessions(at = Date.now()) {
+  writeActive({ v: VERSION, activeSessionId: "", revokedAt: at, updatedAt: at });
+}
+
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 /**
  * Options du cookie. Secure partout en production, sauf en HTTP sur la machine

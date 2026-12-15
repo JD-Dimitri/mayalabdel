@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import nodemailer from "nodemailer";
-import { generateResetToken } from "@/lib/admin-auth";
+import { generateResetToken, adminResetEmail } from "@/lib/admin-auth";
 import { hit, clientIp } from "@/lib/rateLimit";
 
 // SEC-00 (V6.5) : contre l'inondation de la boîte d'Abdel, 3 demandes par IP et par heure,
@@ -62,24 +62,26 @@ export async function POST(request) {
   // Délai constant pour ne pas révéler si l'email existe
   await new Promise((r) => setTimeout(r, 600));
 
-  const adminEmail = process.env.ADMIN_EMAIL;
+  // V9.1-01 : ADMIN_EMAIL n'existait pas en production (seule cause de « Envoi indisponible ») ;
+  // à défaut, l'adresse du compte est la boîte de la Maison (SMTP_USER). Comparaison sans casse.
+  const adminEmail = adminResetEmail();
 
   // L'adresse admin n'est pas configurée : aucun envoi n'est possible.
   // On ne divulgue pas cette absence côté client ; on renvoie une erreur
   // générique plutôt qu'un faux succès.
   if (!adminEmail) {
-    console.warn("[reset-password/request] ADMIN_EMAIL n'est pas défini — aucun email ne peut être envoyé.");
+    console.warn("[reset-password/request] ni ADMIN_EMAIL ni SMTP_USER — aucun email ne peut être envoyé.");
     return NextResponse.json({ error: "Envoi indisponible pour le moment." }, { status: 500 });
   }
 
   // L'adresse demandée ne correspond pas au compte admin :
   // réponse identique pour ne pas divulguer l'adresse admin.
-  if (email !== adminEmail) {
+  if (String(email || "").trim().toLowerCase() !== adminEmail) {
     return NextResponse.json({ ok: true });
   }
 
-  const token = generateResetToken(email);
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || `http://localhost:3000`;
+  const token = generateResetToken(adminEmail);
+  const baseUrl = String(process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000").replace(/\/$/, "");
   const resetUrl = `${baseUrl}/admin/reset-password?token=${token}`;
 
   // SMTP absent : aucun envoi réel n'est possible (ni en dev ni en prod).
@@ -106,7 +108,7 @@ export async function POST(request) {
 
     return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error("[reset-password/request] Erreur SMTP :", err);
+    console.error("[reset-password/request] Erreur SMTP :", err?.code || "", err?.responseCode || "", err?.message || err);
     return NextResponse.json({ error: "Erreur lors de l'envoi." }, { status: 500 });
   }
 }
