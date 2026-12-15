@@ -69,6 +69,24 @@ Restaurer les fichiers de la sauvegarde ci-dessus, `next_avant` vers `.next`, pu
 - L'ancien petit bouton « Ma position » est remplacé par le premier.
 - **Reste du lot V9.1-04** : points GPSR des ruches, liste des ruches, rattachement aux récoltes, historique. **Essai terrain sur téléphone à faire** (non simulable ici).
 
+# V9.1-04b — Ruches GPSR (15/12/2026, 22:17)
+
+| | V9.1-04b |
+|---|---|
+| Commit | `e4e6094` |
+| BUILD_ID | `ucTcM9leodlstRbtSh6eu` |
+| Sauvegarde | `~/backups/maya-front-next_AVANT_V9104b_20261215-221647.tar.gz` (sources Gestion + données Gestion) + `next_avant` |
+| Tests | 209/209 local ; 7/7 GPSR sur le serveur ; recette navigateur 23/23 (serveur local isolé, données factices, géolocalisation simulée) |
+
+- **1. Données terrestres** : deux encadrés au-dessus de la carte. « Capter point GPSGM » (sur place) prend la position du téléphone, affiche la précision et déclenche le captage existant (altitude, relief, climat, météo, commune). « Captage hors site » : recherche, clic sur la carte ou coordonnées, sans position du téléphone.
+- **Ruches** : sous un point GPSGM enregistré, « Liste des ruches du rucher ». « Capter point GPSR sur place » puis « Valider la ruche », ruche suivante, etc. Identifiants `GPSR-001`… jamais réattribués ni déduits des coordonnées (deux ruches au même point restent distinctes). Colonnes : identifiant, nom, latitude, longitude, précision, captage, état, récoltes. Actions : voir sur la carte, modifier, recapter, historique, supprimer.
+- **Déplacement** : même identifiant, ancienne position conservée (historique). Le GPSGM n'est jamais déplacé par une ruche.
+- **Carte unique** : repères verts GPSR, repères dorés GPSGM.
+- **Récoltes (onglet 2, section 3)** : ruches visitées et récoltées par cases à cocher ; une ruche récoltée compte comme visitée ; les nombres peuvent être reportés dans « Ruches visitées / productives ». Les récoltes sans ruches restent valables. Aucune quantité par ruche n'est inventée.
+- **Suppression** : refusée si une récolte cite la ruche (passer à l'état « retirée ») ; un rucher qui a des ruches ne peut pas être supprimé.
+- **Confidentialité** : coordonnées GPSR dans la vue Admin seulement ; test : aucune trace dans la réponse client.
+- **Reste** : essai terrain réel sur téléphone par Abdel (précision réelle, autorisation du navigateur) ; brouillon local hors réseau non livré (non annoncé).
+
 ---
 
 ## English summary
@@ -80,3 +98,4 @@ Restaurer les fichiers de la sauvegarde ci-dessus, `next_avant` vers `.next`, pu
 - **V9.1-02 (live, `XjpKNJ3-I-CfNyfdZL-xy`):** the untranslated welcome text came from Gestion content typed in French only; 15 hand-written translations saved; a saved translation now follows the year in the French text.
 - **V9.1-04a (live, `KVLbaSLkWnfZq4dYntpZn`):** two capture buttons in Gestion: on-site phone GPS (high accuracy, accuracy shown) and off-site point (address, coordinates or map, phone position never used). Field test on a phone still pending.
 - Receipt of the Admin reset e-mail confirmed by the owner.
+- **V9.1-04b (live, `ucTcM9leodlstRbtSh6eu`):** GPSR hives: on-site GPSGM capture, per-hive capture with stable GPSR-001 ids, history of moves, green markers, visited/harvested hives per harvest. Admin-only coordinates. Field test pending.

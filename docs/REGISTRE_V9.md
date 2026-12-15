@@ -163,6 +163,30 @@ GLOBAL validé en production (G)             [#---------]  15 %
 | V9.1-01 | §016-§018 : réinitialisation Admin rétablie (`ADMIN_EMAIL` absent en production → repli sur la boîte d'envoi), jeton en empreinte et à usage unique, sessions révoquées | 196/196 ; envoi contrôlé accepté par Gmail, réception à confirmer | `b4837ff` | ✅ | ✅ (BUILD_ID `iifrA23B3vPDXll9a1fzV`) — journal `JOURNAL_DEPLOIEMENT_V9_1_01.md` |
 | V9.1-02 | §023 : textes de l'espace client restés en français (contenus Gestion) → 15 traductions rédigées ; traduction qui suit le millésime | 200/200 ; 0 texte sans traduction en production | `21bf8af` | ✅ | ✅ (BUILD_ID `XjpKNJ3-I-CfNyfdZL-xy`) |
 | V9.1-04a | §032-§033 : boutons « Capter le point GPS sur le lieu de récolte » et « Ajouter un point hors lieu de récolte » | 202/202 ; essai terrain à faire | `f837ced` | ✅ | ✅ (BUILD_ID `KVLbaSLkWnfZq4dYntpZn`) |
+| V9.1-04b | §030-§041 : ruches GPSR, captage GPSGM sur place, historique, rattachement aux récoltes | 209/209 ; recette 23/23 ; essai terrain à faire | `e4e6094` | ✅ | ✅ (BUILD_ID `ucTcM9leodlstRbtSh6eu`) |
+
+## 7. Exigences V9.2 (15/12/2026) — Collaboration privée et authentification obligatoire
+
+| Réf. | Exigence | État au 15/12 22:20 |
+|---|---|---|
+| V9.2-A01 | « COLLABORATION PRIVÉE » dans ACCÈS PRIVÉ (6 langues) | à faire (base : travail V9-07 local) |
+| V9.2-A02 | Page de choix COLLABORATEUR / PARTENAIRE | à faire |
+| V9.2-A03 | Connexion reliée à l'espace correspondant (rôle vérifié côté serveur) | partiel : espaces V9-05 (fermés) ; connexions séparées dans V9-07 local |
+| V9.2-A04 | Mot de passe obligatoire pour tous | ✅ comptes V9-05 ; ✅ Admin |
+| V9.2-A05 | Code `XXXX-XXXX-XXXX-XXXX` obligatoire pour tous | ✅ comptes V9-05 ; **Admin : à faire** |
+| V9.2-A06 | Authentification complète dès la première connexion | ✅ comptes V9-05 (à recontrôler) |
+| V9.2-A07 | À chaque nouvelle connexion | ✅ comptes V9-05 ; Admin à faire |
+| V9.2-A08 | Format XXXX-XXXX-XXXX-XXXX | ✅ (V9-05) |
+| V9.2-A09 | EMAIL ou SMS (SMS non configuré : e-mail) | e-mail ✅ ; SMS non configuré |
+| V9.2-A10 | Usage unique, expiration (5 min proposées ; V9-05 : 10 min) | à aligner sur 5 min |
+| V9.2-A11 | Aucune exception par rôle | à faire (Admin) |
+| V9.2-A12 | Aucun appareil mémorisé | ✅ (aucune option de ce type) |
+| V9.2-A13 | Récupération sécurisée | Admin ✅ (V9.1-01) ; comptes à vérifier |
+| V9.2-A14 | Internationalisation intégrale | à faire pour les nouveaux écrans |
+| V9.2-A15 | Migration sécurisée des comptes existants (aucun verrouillage d'Abdel) | à préparer |
+| V9.2-A16 | Tests et validation en production | à faire |
+
+**Accès historiques par référence de coffret (§016 V9.2)** : stratégie de transition à soumettre à Dimitri avant toute modification ; aucun changement des accès existants pour l'instant.
 
 ## 6. Risques et décisions ouvertes
 
