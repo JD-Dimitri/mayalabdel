@@ -506,6 +506,11 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 mayalabdel "whoami; hostname; pwd"
   - ne jamais copier le seul fichier `.sqlite` pendant que l'application écrit, car le WAL ne serait pas inclus ;
   - restauration : application arrêtée ou opérations verrouillées, copie de la sauvegarde vers `data/commerce.sqlite`, suppression des fichiers `-wal` et `-shm` périmés, `touch tmp/restart.txt`.
 
+**Mise à jour du 16/12/2026 (V10-00)** :
+- Nouvelle adresse IP du poste autorisée par Dimitri dans cPanel (port 22, connexions entrante et sortante). Vérification : `ssh mayalabdel 'echo test_connexion'` → `test_connexion`, par clé, avec la vérification de l'identité du serveur toujours active. Aucune clé régénérée.
+- L'autorisation IP s'ajoute aux protections existantes sans en remplacer aucune : authentification par clé, mots de passe, codes temporaires, limitations, verrou commercial et protections applicatives restent en place.
+- Contrôle à faire au début de chaque reprise : comparer les sources en ligne avec le dernier commit déployé (empreintes de fichiers). Le 16/12, un correctif installé directement sur le serveur à 17 h 18 (hors Git) a été détecté de cette façon ; voir `docs/REGISTRE_V10.md` § 1.
+
 **Point d'attention** : le `.htaccess` du dossier racine du domaine contient des directives Passenger en double. Deux lignes rassemblent plusieurs directives sur une seule ligne. Le site fonctionne : ne rien modifier sans accord. Il faudra les examiner lors d'une intervention autorisée sur la configuration.
 
 **Images** : après déploiement, contrôler l'image servie (taille et SHA-256) pour détecter une ancienne copie dans le dossier racine du domaine ou un cache (voir § 49 du registre V5, image Endemic Cinnamon Honey).
@@ -531,4 +536,8 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 mayalabdel "whoami; hostname; pwd"
   - Build with the app's Node on the PATH, without activating the environment.
   - Copy `.next` aside before building.
   - Back up the commerce SQLite database with `VACUUM INTO` (WAL-safe), never by copying the file while the app writes.
+- **Update (16 Dec 2026, V10-00):**
+  - The PC's new public IP was authorized in cPanel (port 22, inbound and outbound); `ssh mayalabdel 'echo test_connexion'` works with key auth and host-key checking on. No key was regenerated.
+  - The IP rule adds to the existing protections and replaces none of them.
+  - At every restart of work, compare the live sources with the last deployed commit (file hashes). On 16 Dec this revealed a patch installed directly on the server at 17:18, outside Git (see `docs/REGISTRE_V10.md` § 1).
 
