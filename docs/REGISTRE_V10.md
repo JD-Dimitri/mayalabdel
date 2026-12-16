@@ -25,7 +25,7 @@ Ce bilan a été fait **sans aucune modification du code et sans aucun déploiem
 
 | Élément | Constat (lecture seule, 16/12 entre 20 h 55 et 21 h 10) |
 |---|---|
-| Connexion SSH | ✅ `ssh mayalabdel 'echo test_connexion'` répond, IP 78.241.175.128 autorisée, clé, identité du serveur vérifiée |
+| Connexion SSH | ✅ `ssh mayalabdel 'echo test_connexion'` répond, nouvelle IP du poste autorisée (16/12), clé, identité du serveur vérifiée |
 | BUILD_ID en ligne | **`Jxcv-19uufe4VJh7eUxzh`** (build du **16/12 à 17 h 18**) |
 | BUILD_ID attendu d'après la passation | `ggqDco7r2OfN0IdxQVe81` (V9.2-01) |
 | Sources en ligne | = commit `a6a5def` (V9.2-01) **+ un correctif installé directement sur le serveur, hors Git** (voir 1.E) |
@@ -100,6 +100,35 @@ Ce bilan a été fait **sans aucune modification du code et sans aucun déploiem
    - **Conséquence majeure : ce correctif entre en conflit avec V9.2-02.** Les deux modifient `EspaceIndividuel.jsx`, `AccesPrive.jsx`, `PortailCollaboration.jsx` et la feuille de style. Un déploiement de V9.2-02 tel quel **effacerait le correctif**, et une réinstallation du correctif effacerait la saisie du code en 4 cases. Il faut d'abord intégrer le correctif dans Git (fusion manuelle) avant tout nouveau déploiement.
    - **Point à vérifier :** une police de 9 à 12,5 px et une zone tactile d'environ 23 px sont en dessous des seuils de lisibilité et d'accessibilité sur mobile (§039).
 
+#### 1.E.1 Fiche d'identification du correctif du 16/12 à 17 h 18 (demandée par Dimitri)
+
+| Élément | Constat (preuves : historique du terminal du serveur, journal des connexions cPanel, empreintes) |
+|---|---|
+| Auteur | Commandes tapées **à la main** dans un terminal du compte d'hébergement (historique horodaté de 16 h 48 à 17 h 19), après une connexion cPanel à 17 h 15 depuis un autre réseau que le poste habituel. **Aucune session de l'agent.** Le 16/12 au soir, Dimitri les désigne comme « les dernières modifications réalisées » à conserver ; la personne exacte qui a tapé les commandes n'est pas enregistrée par le serveur (compte d'hébergement partagé). Le script porte des consignes du type « téléverse-le », signe qu'il a été préparé avec un autre outil. |
+| Commit | **Aucun.** Le correctif n'existe que sur le serveur (et dans `~/patch-collab-20261216.tar.gz`). |
+| Fichiers | `SelecteurEspace.jsx` (nouveau) ; `AccesPrive.jsx`, `PortailCollaboration.jsx`, `EspaceIndividuel.jsx`, `correspondance-v0.css` (modifiés) |
+| Objectif | Réduire la taille des encadrés de connexion COLLABORATEUR et PARTENAIRE (sélecteur unique, échelle 0,5) et rendre la page de connexion plus compacte |
+| Déploiement | En ligne depuis 17 h 18 (BUILD_ID `Jxcv-19uufe4VJh7eUxzh`, build réussi, redémarrage fait). Sauvegardes `~/sauvegardes-collab-20261216-171619` et `-171638`. Le script d'annulation annoncé n'a pas été créé (le build a été relancé à la main) |
+| Tests | Aucun test exécuté au moment de l'installation. Rejoué par l'agent sur une copie exacte de la production : `portail-collaboration.test.mjs` 3/4. L'échec est **un test de structure** (il cherche le lien `href={`/acces-${r}`}` des anciennes cartes) ; le comportement attendu est conservé (`SelecteurEspace` mène à `/acces-${role}`, le rôle reste vérifié côté serveur) |
+| Régressions | Fonctionnelles : aucune constatée. Sécurité : aucune (le choix n'accorde aucun droit). À traiter : lisibilité et taille tactile (9 à 12,5 px, environ 23 px), test de structure à adapter, conflit avec V9.2-02 dans 4 fichiers |
+| Recommandation | **Conserver et compléter** (décision de Dimitri : conserver la réduction). Compléter : l'intégrer dans Git, la fusionner avec la saisie du code en 4 cases de V9.2-02, adapter le test au sélecteur, garder la réduction tout en assurant au minimum environ 16 px pour la liste (sinon iOS zoome la page) et une zone tactile d'environ 44 px, avec recette mobile. Aucun retour aux anciennes cartes |
+
+#### 1.E.2 Authentification : mot de passe + code pour tous, à chaque connexion
+
+| Compte | Code (`64526db`, local) | En ligne aujourd'hui |
+|---|---|---|
+| Collaborateur, partenaire, client (comptes individuels) | Mot de passe → code `XXXX-XXXX-XXXX-XXXX` → session créée **seulement** après le code (`finishLogin`). La réinitialisation du mot de passe ne crée aucune session. Aucun appareil mémorisé. | ✅ identique (10 min en ligne, 5 min dans `64526db`) |
+| ADMIN | Mot de passe → code obligatoire, secours par SSH seulement | ❌ **mot de passe seul** : `64526db` non déployé |
+| Accès coffret (code produit `001-049/312`) | Pas un compte : accès de traçabilité, R1 en attente | inchangé |
+
+L'exigence « mot de passe ET code pour tous » ne sera tenue en production qu'après la mise en ligne de V10-01.
+
+#### 1.E.3 Règle commerciale définitive (Dimitri, 16/12 au soir) — remplace la restriction du 16/12
+
+Les clients des collaborateurs et des partenaires **ne sont pas limités** aux fiches produits. Ils consultent les miels disponibles, les récoltes à venir, les fiches produits et le rapport des récoltes ; ils pré-réservent, réservent, commandent et suivent leurs propres commandes. Collaborateurs et partenaires réservent et commandent aussi pour leurs clients rattachés. Tout passe par le stock centralisé ; Abdel retrouve les comptes rendus dans GESTION par collaborateur, partenaire, client, pays, variété et millésime.
+
+**Conséquence sur le code :** `64526db` contient la restriction inverse (`limited: true` dans `portal.mjs`, test `vue-fiches.test.mjs`). Elle doit être **retirée** avant le déploiement de V9.2-02 ; la vue fiches produits pour tous les comptes est conservée.
+
 ### 1.F Blocages
 
 | Type | Blocage |
@@ -110,7 +139,8 @@ Ce bilan a été fait **sans aucune modification du code et sans aucun déploiem
 | Commercial | Récoltes à venir : les prévisions (variété, période, quantité) doivent être saisies par Abdel ; rien ne sera inventé |
 | Externe | SMS : aucun fournisseur (aucune dépense) → e-mail seulement |
 | Externe | Transporteurs : non choisis |
-| Décision | **Contradiction V9.2 / V10** : le 16/12, les clients de collaborateur ou de partenaire ont été limités aux fiches produits et analyses (`64526db`). V10 §052 demande que **tous** les clients puissent réserver et commander. Quelle règle s'applique ? |
+| Décision | ✅ **Tranchée par Dimitri (1.E.3)** : les clients de collaborateur et de partenaire réservent et commandent ; la restriction de `64526db` sera retirée |
+| Décision | ✅ **Tranchée par Dimitri (1.E.1)** : conserver la réduction des encadrés et le code alphanumérique |
 | Décision | Traduction automatique (§032 « si service autorisé ») : la règle du 11/12 interdit tout logiciel de traduction ; elle est maintenue sauf décision contraire |
 | Décision | R1 : référence gravée prévisible ; stratégie de transition des accès historiques à soumettre (§033) |
 | Terrain | Essai GPSGM / GPSR par Abdel sur téléphone, au rucher |
@@ -120,7 +150,7 @@ Ce bilan a été fait **sans aucune modification du code et sans aucun déploiem
 
 | Lot | Contenu | Pré-requis |
 |---|---|---|
-| **V10-00b** | Réintégrer le correctif serveur du 16/12 dans Git (fusion avec V9.2-02), vérifier la lisibilité des tailles divisées par deux, tests, commit | GO |
+| **V10-00b** | Réintégrer le correctif serveur du 16/12 dans Git et le fusionner avec V9.2-02 (sélecteur réduit + code en 4 cases) ; adapter le test du portail ; lisibilité mobile (liste à 16 px environ, zone tactile à 44 px environ) ; retirer la restriction « fiches seulement » des clients de collaborateur ou de partenaire ; tests, commit | GO |
 | **V10-01** | Recette navigateur de V9.2-02 + correctif ; mise en ligne avec Dimitri ; réception réelle du code Admin ; essai du secours SSH ; réinitialisation des comptes individuels de bout en bout | Présence de Dimitri |
 | **V10-04** (avancé) | Les 5 rapports et la zone de supervision dans GESTION, en lecture seule sur les données existantes (aucun risque pour le stock) | — |
 | **V10-02** | Stock : composition des articles à partir des lots, indicateurs cliquables, scénario « Fleur de Volcan » et plusieurs variétés, concurrence, rafraîchissement mesuré (polling contrôlé, SSE à évaluer sur Passenger) | Conditionnements validés par Abdel |
@@ -210,7 +240,7 @@ Le registre V9 annonçait 62 % en A. Les deux chiffres ne sont pas comparables :
 **V10-00 audit, 16 Dec 2026 (no code change, no deployment).**
 
 - **Git:** the branch is in sync with origin at `6f9d637`. The owner's local files (`products.json`, translations, media, `commit_msg.txt`) are preserved and differ from production data, which is the reference.
-- **SSH:** the new IP 78.241.175.128 works with key auth and host-key checking. No protection was removed.
+- **SSH:** the PC's new IP works with key auth and host-key checking. No protection was removed.
 - **Production:** live BUILD_ID `Jxcv-19uufe4VJh7eUxzh`, built on 16 Dec at 17:18. The live sources are V9.2-01 (`a6a5def`) **plus a patch installed directly on the server, outside Git**:
   - a single Collaborator/Partner dropdown replaces the two cards;
   - the login page has a compact layout;
@@ -220,7 +250,9 @@ Le registre V9 annonçait 62 % en A. Les deux chiffres ne sont pas comparables :
 - **Checks:** tests 230/230; ESLint 0 errors, 41 warnings.
 - **Not started:** House honeys, the five reports, the premium product sheets, organoleptic analyses, passkeys and live UI refresh.
 - **Decisions needed:**
-  - Does V10 §052 (every client can reserve and order) replace the 16 Dec rule that limits clients of associates or partners to product sheets?
+  - ✅ Settled by Dimitri on 16 Dec (evening): clients of associates and partners can reserve, order and pre-order; associates and partners can also act for their attached clients. The opposite restriction in `64526db` will be removed.
+  - ✅ The 17:18 server patch was typed by hand in the hosting account's terminal (no agent session, no commit); Dimitri recognises it as the latest change to keep (the server does not record which person typed it). Keep it and complete it: merge it into Git with the 4-box code input, adapt one structural test (3/4 on the exact production tree), and keep the smaller size while restoring mobile readability (list text around 16 px, touch target around 44 px).
+  - Account sign-in (password + code, session only after the code) is live; Admin sign-in is still password-only until V10-01.
   - Abdel must supply packaging, prices, bank details and upcoming harvests.
   - The predictable coffret reference (R1).
 - **Gauges (V10, 26 domains):** code 64 %, validated in production 28 %.
