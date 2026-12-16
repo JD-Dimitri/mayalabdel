@@ -1,5 +1,6 @@
 // V9.2 (16/12) : collaborateurs et partenaires voient récoltes, stocks, miels disponibles et fiches produits
-// en lecture seule ; leurs clients ne voient que les fiches produits et les analyses.
+// en lecture seule. Règle définitive du 16/12 au soir (V10 §052) : les clients de collaborateur ou de partenaire
+// ont l'espace complet (fiches, pré-réservation, réservation, commande, suivi), sans aucune restriction de vue.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -7,16 +8,13 @@ import { readFileSync } from "node:fs";
 const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
 const P = await import("../../src/lib/accounts/portal.mjs");
 
-test("client d'un collaborateur ou d'un partenaire : vue limitée, aucune opération", () => {
-  assert.equal(P.isLimitedClient({ role: "client" }, { category: "collaborateur" }), true);
-  assert.equal(P.isLimitedClient({ role: "client" }, { category: "partenaire" }), true);
-  assert.equal(P.isLimitedClient({ role: "client" }, { category: "direct" }), false);
-  assert.equal(P.isLimitedClient({ role: "collaborateur" }, { category: "collaborateur" }), false);
-  const v = P.portalView({ prepare() { throw new Error("aucune lecture commerciale attendue"); } }, { who: { role: "client", id: "c1" }, holder: { category: "partenaire", last_name: "Test", first_name: "" }, email: "x@example.invalid" });
-  assert.equal(v.limited, true);
-  assert.deepEqual([v.harvests, v.availability, v.orders, v.requests], [[], [], [], []]);
-  const db = { prepare: () => ({ get: () => ({ category: "collaborateur" }) }) };
-  assert.throws(() => P.portalAction(db, { role: "client", id: "c1" }, "demande", {}), { code: "INTERDIT" });
+test("client d'un collaborateur ou d'un partenaire : espace complet, aucune vue limitée", () => {
+  const src = read("src/lib/accounts/portal.mjs");
+  assert.equal(P.isLimitedClient, undefined, "la restriction « fiches seulement » est retirée");
+  assert.doesNotMatch(src, /limited: true/);
+  assert.doesNotMatch(read("src/components/client/EspaceIndividuel.jsx"), /data\.limited/);
+  // Un client agit toujours pour lui-même, quel que soit le responsable commercial.
+  assert.match(src, /const clientId = who\.role === "client" \? who\.id : /);
 });
 
 test("fiches produits et analyses : vue client publiée, session de compte vérifiée par le serveur", () => {

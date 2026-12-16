@@ -940,12 +940,14 @@
 .cpv-onglet[aria-selected="true"] { color: #f4c77c; border-bottom-color: #d9a35f; }
 .cpv-onglet:hover { color: #f4c77c; }
 .cpv-onglet:focus-visible, .cpv-acces-carte:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
-.cpv-acces { padding: 48px 20px 64px; text-align: center; }
-.cpv-acces-intro { max-width: 560px; margin: 0 auto 30px; font-size: 19px; line-height: 1.6; color: #fff; }
-.cpv-acces-choix { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 18px; max-width: 680px; margin: 0 auto; }
-.cpv-page .cpv-acces-carte { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 34px 18px; border: 1px solid rgba(217, 163, 95, 0.5); transition: background 0.25s; }
-.cpv-page .cpv-acces-carte:hover { background: rgba(217, 163, 95, 0.1); }
-.cpv-acces-nom { font-size: 25px; color: #fff; }
-.cpv-acces-lien { font-size: 18px; color: #f4c77c; border: 1px solid #d9a35f; border-radius: 999px; padding: 8px 26px; }
+.cpv-acces { --ech: 0.5; padding: calc(48px * var(--ech)) 20px calc(64px * var(--ech)); text-align: center; }
+.cpv-acces-intro { max-width: calc(560px * var(--ech)); margin: 0 auto calc(30px * var(--ech)); font-size: max(calc(19px * var(--ech)), 14px); line-height: 1.6; color: #fff; }
+.cpv-acces-select { display: flex; flex-direction: column; align-items: center; gap: calc(16px * var(--ech)); max-width: max(calc(340px * var(--ech)), 200px); margin: 0 auto; padding: calc(34px * var(--ech)) calc(18px * var(--ech)); border: 1px solid rgba(217, 163, 95, 0.5); }
+.cpv-acces-champ { width: 100%; min-height: 44px; padding: 0 calc(12px * var(--ech)); background: #050505; color: #fff; border: 1px solid #d9a35f; border-radius: 0; font: inherit; font-size: max(calc(25px * var(--ech)), 16px); text-align: center; text-align-last: center; }
+.cpv-acces-champ option { background: #050505; color: #fff; }
+.cpv-acces-lien { font-size: max(calc(18px * var(--ech)), 14px); color: #f4c77c; border: 1px solid #d9a35f; border-radius: 999px; padding: calc(8px * var(--ech)) calc(26px * var(--ech)); }
+.cpv-acces-bouton { min-height: 44px; background: transparent; font-family: inherit; cursor: pointer; }
+.cpv-acces-bouton:hover { background: rgba(217, 163, 95, 0.1); }
+.cpv-acces-champ:focus-visible, .cpv-acces-bouton:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 @media (max-width: 600px) { .cpv-onglet { flex: 1; padding: 10px 8px; font-size: 18px; } }
 .cpv-acces-desc { font-size: 17px; line-height: 1.5; color: rgba(255, 255, 255, 0.8); max-width: 260px; }

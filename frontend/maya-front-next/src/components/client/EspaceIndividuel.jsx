@@ -5,7 +5,7 @@
 // saisie : champs blancs, texte noir ; libellés obligatoires en gras. Le serveur vérifie tous les droits.
 import { useCallback, useEffect, useState } from "react";
 import { useLanguage } from "@/context/LanguageContext";
-import { Link } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 // Lien Admin hors routage par langue : next/link sans préfixe de locale.
 import NextLink from "next/link";
 import { TEXTES } from "./espaceTextes.mjs";
@@ -35,7 +35,7 @@ export function EspaceFerme({ espace, admin = false }) {
   const { currentLang } = useLanguage();
   const t = TEXTES[currentLang] || TEXTES.fr;
   return (
-    <section className="ei" dir={currentLang === "ar" ? "rtl" : "ltr"}>
+    <section className={`ei${espace !== "client" ? " ei-compact" : ""}`} dir={currentLang === "ar" ? "rtl" : "ltr"}>
       <style>{CSS}</style>
       {admin && <RetourGestion />}
       <h1 className="ei-titre">{t[TITRES[espace]]}</h1>
@@ -51,6 +51,7 @@ export default function EspaceIndividuel({ espace, admin = false }) {
   const { currentLang } = useLanguage();
   const lang = TEXTES[currentLang] ? currentLang : "fr";
   const t = TEXTES[lang];
+  const router = useRouter();
   const [etape, setEtape] = useState("chargement");
   const [data, setData] = useState(null);
   const [defi, setDefi] = useState(null);
@@ -130,7 +131,7 @@ export default function EspaceIndividuel({ espace, admin = false }) {
   }
 
   return (
-    <section className="ei" dir={lang === "ar" ? "rtl" : "ltr"}>
+    <section className={`ei${espace !== "client" ? " ei-compact" : ""}`} dir={lang === "ar" ? "rtl" : "ltr"}>
       <style>{CSS}</style>
       {admin && <RetourGestion />}
       <h1 className="ei-titre">{t[TITRES[espace]]}</h1>
@@ -142,6 +143,14 @@ export default function EspaceIndividuel({ espace, admin = false }) {
       {etape === "connexion" && (
         <form className="ei-form ei-etroit" onSubmit={connexion}>
           <h2>{t.connexion}</h2>
+          {espace !== "client" && (
+            <label className="ei-champ">
+              <select aria-label={t.connexion} value={espace} onChange={(e) => router.push(`/acces-${e.target.value}`)}>
+                <option value="collaborateur">{t.titreCollaborateur}</option>
+                <option value="partenaire">{t.titrePartenaire}</option>
+              </select>
+            </label>
+          )}
           <Champ nom="email" libelle={t.email} type="email" requis autoComplete="username" dir="ltr" />
           <Champ nom="password" libelle={t.motDePasse} type="password" requis autoComplete="current-password" dir="ltr" />
           <button className="ei-btn" disabled={occupe}>{t.entrer}</button>
@@ -246,13 +255,11 @@ function Espace({ t, lang, data, operation, occupe, quitter }) {
       <p className="ei-nom">{data.name}{data.vip && <span className="ei-vip"> VIP</span>}</p>
       <nav className="ei-barre">
         <Link className="ei-lien" href="/client/informations-gestion?vue=compte">{t.fiches}</Link>
-        {data.role === "client" && !data.limited && <Link className="ei-lien" href="/client/informations-gestion">{t.coffrets}</Link>}
+        {data.role === "client" && <Link className="ei-lien" href="/client/informations-gestion">{t.coffrets}</Link>}
         <Link className="ei-lien" href="/correspondance-privee">{t.contact}</Link>
         <button type="button" className="ei-lien" onClick={() => quitter(false)}>{t.quitter}</button>
         <button type="button" className="ei-lien" onClick={() => quitter(true)}>{t.quitterPartout}</button>
       </nav>
-      {data.limited && <p className="ei-note">{t.vueLimitee}</p>}
-      {data.limited ? null : <>
       {!data.operationsOpen && <p className="ei-verrou">{t.verrou}</p>}
 
       {data.clients && (
@@ -291,7 +298,6 @@ function Espace({ t, lang, data, operation, occupe, quitter }) {
       <h2 className="ei-h2">{t.commandes}</h2>
       {!data.orders.length && <p className="ei-note">{t.aucun}</p>}
       {data.orders.map((o) => <Commande key={o.id} t={t} o={o} data={data} prix={prix} jour={jour} lang={lang} operation={operation} occupe={occupe} />)}
-      </>}
     </div>
   );
 }
@@ -366,6 +372,18 @@ a.ei-btn { display:inline-flex; align-items:center; text-decoration:none; }
 .ei-carte h3 { color:#fff; font-weight:400; font-size:18px; margin:0; }
 .ei-carte h4 { color:#f4c77c; font-weight:400; font-size:17px; margin:14px 0 6px; }
 .ei-carte ul { margin:8px 0; padding-inline-start:20px; line-height:1.6; }
+/* Correctif du 16/12 (encadrés réduits de moitié), conservé ; V10-00b : planchers de lisibilité mobile
+   (texte 14 px au moins, champs à 16 px pour éviter le zoom iOS, zones tactiles de 44 px). */
+.ei-compact:has(.ei-etroit) { --ech: 0.5; }
+.ei-compact:has(.ei-etroit) .ei-titre { font-size: max(calc(clamp(24px,5.4vw,42px) * var(--ech)), 20px); margin-bottom: calc(30px * var(--ech)); }
+.ei-compact:has(.ei-etroit) .ei-etroit { max-width: max(calc(420px * var(--ech)), 260px); gap: calc(16px * var(--ech)); margin-block: calc(14px * var(--ech)); }
+.ei-compact:has(.ei-etroit) .ei-etroit:has(.ei-case) { max-width: 420px; }
+.ei-compact:has(.ei-etroit) .ei-form h2 { font-size: max(calc(21px * var(--ech)), 16px); }
+.ei-compact:has(.ei-etroit) .ei-champ { font-size: max(calc(16px * var(--ech)), 14px); gap: calc(6px * var(--ech)); }
+.ei-compact:has(.ei-etroit) .ei-champ input, .ei-compact:has(.ei-etroit) .ei-champ select, .ei-compact:has(.ei-etroit) .ei-champ textarea { min-height: 44px; padding: calc(8px * var(--ech)) calc(12px * var(--ech)); font-size: 16px; }
+.ei-compact:has(.ei-etroit) .ei-btn { min-height: 44px; padding: calc(8px * var(--ech)) calc(24px * var(--ech)); font-size: max(calc(16px * var(--ech)), 14px); }
+.ei-compact:has(.ei-etroit) .ei-lien { min-height: 44px; font-size: max(calc(16px * var(--ech)), 14px); }
+.ei-compact:has(.ei-etroit) :is(.ei-note,.ei-err,.ei-ok) { font-size: max(calc(16px * var(--ech)), 14px); }
 .ei-dl > div { display:grid; grid-template-columns:minmax(120px,1fr) 2fr; gap:10px; padding:6px 0; border-bottom:1px solid rgba(255,255,255,.08); }
 .ei-dl dt { color:rgba(255,255,255,.7); } .ei-dl dd { margin:0; overflow-wrap:anywhere; }
 @media (max-width:700px) {

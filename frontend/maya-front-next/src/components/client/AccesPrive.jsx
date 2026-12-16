@@ -1,7 +1,7 @@
 "use client";
 
 // V9-07 — onglet « Accès privé » de la Correspondance privée : deux entrées distinctes.
-import { Link } from "@/i18n/navigation";
+import SelecteurEspace from "./SelecteurEspace";
 
 export const ACCES_PRIVE = {
   fr: { onglets: "Rubriques", correspondance: "Correspondance", acces: "Accès privé", intro: "Choisissez votre espace. Vous y retrouvez vos clients, leurs demandes et leurs commandes.", collaborateur: "Collaborateur", partenaire: "Partenaire", connexion: "Connexion" },
@@ -36,14 +36,7 @@ export default function AccesPrive({ lang }) {
   return (
     <section className="cpv-acces">
       <p className="cpv-acces-intro">{t.intro}</p>
-      <div className="cpv-acces-choix">
-        {["collaborateur", "partenaire"].map((r) => (
-          <Link key={r} href={`/acces-${r}`} className="cpv-acces-carte">
-            <span className="cpv-acces-nom">{t[r]}</span>
-            <span className="cpv-acces-lien">{t.connexion}</span>
-          </Link>
-        ))}
-      </div>
+      <SelecteurEspace libelles={t} titre={t.intro} connexion={t.connexion} />
     </section>
   );
 }

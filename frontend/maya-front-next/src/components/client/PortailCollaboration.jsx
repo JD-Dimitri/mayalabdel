@@ -2,8 +2,8 @@
 // V9.2-A01/A02 — portail « Collaboration privée » (ACCÈS PRIVÉ > COLLABORATION PRIVÉE).
 // Deux choix : Collaborateur ou Partenaire, chacun vers sa propre page de connexion.
 // Le choix n'accorde aucun droit : le rôle réel du compte est vérifié côté serveur à la connexion.
-import { Link } from "@/i18n/navigation";
 import { PORTAIL } from "./portailTextes.mjs";
+import SelecteurEspace from "./SelecteurEspace";
 
 
 export default function PortailCollaboration({ lang }) {
@@ -20,15 +20,7 @@ export default function PortailCollaboration({ lang }) {
         </header>
         <section className="cpv-acces" aria-labelledby="portail-sous-titre">
           <p id="portail-sous-titre" className="cpv-acces-intro">{t.sousTitre}</p>
-          <div className="cpv-acces-choix" data-testid="portail-choix">
-            {["collaborateur", "partenaire"].map((r) => (
-              <Link key={r} href={`/acces-${r}`} className="cpv-acces-carte" data-testid={`portail-${r}`}>
-                <span className="cpv-acces-nom">{t[r]}</span>
-                <span className="cpv-acces-desc">{r === "collaborateur" ? t.descCollaborateur : t.descPartenaire}</span>
-                <span className="cpv-acces-lien">{t.connexion}</span>
-              </Link>
-            ))}
-          </div>
+          <SelecteurEspace libelles={t} titre={t.sousTitre} connexion={t.connexion} />
         </section>
       </section>
     </div>

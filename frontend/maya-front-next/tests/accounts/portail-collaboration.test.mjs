@@ -28,9 +28,18 @@ test("six langues : intitulé du menu et textes du portail", () => {
 });
 
 test("chaque choix mène à sa propre connexion ; le rôle réel est vérifié côté serveur", () => {
-  const portail = read("src/components/client/PortailCollaboration.jsx");
-  assert.match(portail, /href=\{`\/acces-\$\{r\}`\}/);
-  assert.match(portail, /\["collaborateur", "partenaire"\]/);
+  // Correctif du 16/12 conservé : un sélecteur unique (réduit) remplace les deux encadrés.
+  for (const f of ["src/components/client/PortailCollaboration.jsx", "src/components/client/AccesPrive.jsx"]) {
+    assert.match(read(f), /<SelecteurEspace /, `${f} utilise le sélecteur commun`);
+  }
+  const selecteur = read("src/components/client/SelecteurEspace.jsx");
+  assert.match(selecteur, /router\.push\(`\/acces-\$\{role\}`\)/, "le choix mène à la connexion de son rôle");
+  assert.match(selecteur, /value="collaborateur"/);
+  assert.match(selecteur, /value="partenaire"/);
+  assert.doesNotMatch(selecteur, /fetch\(|api\//, "le choix n'accorde aucun droit");
+  const css = read("src/app/[locale]/correspondance-privee/correspondance-v0.css");
+  assert.match(css, /\.cpv-acces \{ --ech: 0\.5;/, "réduction de moitié conservée");
+  assert.match(css, /\.cpv-acces-champ \{[^}]*min-height: 44px;[^}]*font-size: max\(calc\(25px \* var\(--ech\)\), 16px\)/, "liste lisible sur mobile (16 px, 44 px)");
   const accounts = read("src/lib/accounts/accounts.mjs");
   assert.match(accounts, /a\.role === role/, "la page utilisée doit correspondre au rôle du compte");
   const api = read("src/app/api/compte/route.js");

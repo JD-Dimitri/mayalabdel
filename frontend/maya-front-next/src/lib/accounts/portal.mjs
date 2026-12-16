@@ -68,18 +68,15 @@ function requests(db, who) {
   ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-/**
- * V9.2 (demande de Dimitri, 16/12) : le client d'un collaborateur ou d'un partenaire ne consulte que
- * les fiches produits et leurs analyses (vue client publiée). Il n'a ni stocks, ni récoltes, ni opérations.
+/*
+ * Règle commerciale définitive (Dimitri, 16/12 au soir, V10 §052) : le client d'un collaborateur ou d'un
+ * partenaire a le même espace qu'un client direct (miels, récoltes, fiches, pré-réservation, réservation,
+ * commande, suivi de ses propres commandes). La restriction « fiches seulement » de V9.2-02 est retirée.
  */
-export const isLimitedClient = (who, holder) => who.role === "client" && ["collaborateur", "partenaire"].includes(holder?.category);
 
 /** Tout l'espace de `who`, en une lecture. */
 export function portalView(db, session) {
   const { who, holder, email } = session;
-  if (isLimitedClient(who, holder)) {
-    return { role: who.role, limited: true, name: `${holder.first_name || ""} ${holder.last_name}`.trim(), email, vip: false, operationsOpen: false, currencies: [], decimals: {}, harvests: [], availability: [], orders: [], requests: [], clients: null };
-  }
   return {
     role: who.role, name: `${holder.first_name || ""} ${holder.last_name}`.trim(), email, vip: holder.category === "vip",
     operationsOpen: operationsOpen(db), currencies: acceptedCurrencies(db),
@@ -91,10 +88,6 @@ export function portalView(db, session) {
 
 /** Actions permises. Un client agit toujours pour lui-même : l'identifiant reçu est ignoré. */
 export function portalAction(db, who, name, p = {}) {
-  if (who.role === "client") {
-    const c = db.prepare("SELECT category FROM clients WHERE id = ?").get(String(who.id));
-    if (isLimitedClient(who, c)) throw new CommerceError("INTERDIT", "Accès refusé.", 403);
-  }
   const clientId = who.role === "client" ? who.id : text(p.clientId, 80);
   const locked = () => { if (!operationsOpen(db)) throw new CommerceError("OPERATIONS_FERMEES", "Les réservations et paiements ne sont pas encore ouverts.", 423); };
   switch (name) {
