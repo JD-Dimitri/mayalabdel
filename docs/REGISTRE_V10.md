@@ -233,6 +233,15 @@ Le registre V9 annonçait 62 % en A. Les deux chiffres ne sont pas comparables :
 | 043-045 | Sauvegardes, déploiement, vérification | ✅ procédure | toutes |
 | 050 | Ouverture commerciale | 🔒 | validation séparée |
 
+## 2. Lots V10 livrés
+
+| Lot | Contenu | Tests | Commit | Push | En ligne |
+|---|---|---|---|---|---|
+| V10-00 | Bilan exhaustif, identification du correctif serveur, règle commerciale définitive | — | `c7fa3c8`, `b5b6085` | ✅ | s.o. |
+| V10-00b | Correctif serveur du 16/12 intégré dans Git et fusionné avec V9.2-02 (sélecteur réduit + code en 4 cases) ; planchers de lisibilité mobile (16 px, 14 px, 44 px) ; retrait de la restriction « fiches seulement » des clients de collaborateur ou de partenaire | 230/230 ; eslint 0 erreur ; build local ; **recette navigateur 52/52** (PC 1440 et mobile 375 : portail, connexion compacte, mot de passe puis code pour collaborateur, client et Admin, aucune session avant le code, code de nouveau exigé après déconnexion, changement de langue sans reconnexion, pré-réservation d'un client de collaborateur acceptée, réservation bloquée par le verrou fermé, page Sécurité) | `48f0575` | ✅ | ⬜ **à déployer avec V9.2-02 (V10-01), Dimitri présent** |
+
+Recette faite sur un serveur local isolé : données fictives, courriels capturés localement (aucun envoi réel), aucun accès aux données de production.
+
 ---
 
 ## English summary
@@ -256,4 +265,5 @@ Le registre V9 annonçait 62 % en A. Les deux chiffres ne sont pas comparables :
   - Abdel must supply packaging, prices, bank details and upcoming harvests.
   - The predictable coffret reference (R1).
 - **Gauges (V10, 26 domains):** code 64 %, validated in production 28 %.
+- **V10-00b delivered (`48f0575`, not deployed):** the server patch is merged into Git with the 4-box code input, mobile readability floors added (16 px fields, 44 px touch targets), the "product sheets only" restriction removed for clients of associates and partners; 230/230 tests, browser acceptance 52/52 (desktop and mobile).
 - **Proposed order:** V10-00b (merge the server patch) → V10-01 (deploy the Admin code with Dimitri present) → V10-04 (read-only reports) → V10-02 → V10-03 → V10-05 to V10-10.
