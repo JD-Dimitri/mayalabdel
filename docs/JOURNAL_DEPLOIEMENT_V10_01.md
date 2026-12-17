@@ -13,10 +13,10 @@ Commits : `64526db` (V9.2-02) + `48f0575` (V10-00b). Mise en ligne autorisée pa
 | Build | réussi ; BUILD_ID **`tpiU-vJ7__EdY9cDYJ3-S`** ; redémarrage à 22 h 21 |
 | Contrôles HTTP | 10 pages publiques et de connexion en 200 (six langues) ; `/admin/securite` et `/admin/gestion` redirigent vers la connexion (307) ; `/api/admin/login/code` sans demande → 401 |
 | Portail servi | sélecteur unique présent (`portail-select`) |
-| Connexion Admin réelle avec code | **à faire par Dimitri** (code envoyé à la boîte d'envoi de la Maison, `ADMIN_EMAIL` absent) |
+| Connexion Admin réelle avec code | ✅ **confirmée par Dimitri** : code reçu dans la boîte d'envoi de la Maison (`ADMIN_EMAIL` absent), connexion réussie. Script de secours non utilisé |
 
 Retour arrière : `tar xzf` de la sauvegarde dans l'application, puis `cp -a ~/deployments/V1001/next_avant/. .next/` et `touch tmp/restart.txt`.
 
 ---
 
-**English summary.** V10-01 (Admin mandatory code + merged collaboration patch) went live on 16 Dec 2026 at 22:21, BUILD_ID `tpiU-vJ7__EdY9cDYJ3-S`. Backup, dry-run, 32/32 server tests, build and HTTP checks passed. The first real Admin sign-in with the e-mailed code remains to be done by Dimitri.
+**English summary.** V10-01 (Admin mandatory code + merged collaboration patch) went live on 16 Dec 2026 at 22:21, BUILD_ID `tpiU-vJ7__EdY9cDYJ3-S`. Backup, dry-run, 32/32 server tests, build and HTTP checks passed. Dimitri confirmed the first real Admin sign-in: the code arrived in the house mailbox and the sign-in succeeded.
