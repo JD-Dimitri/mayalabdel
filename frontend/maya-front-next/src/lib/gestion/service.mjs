@@ -471,6 +471,27 @@ function saveHarvestSite(store, actor, p) {
   audit(store, actor, p.id ? "lieu.modification" : "lieu.creation", name);
   return site;
 }
+// Demande du 22/12 : deux enregistrements strictement séparés, garantis ici et pas seulement à l'écran.
+// Champs d'identification du point, rangés dans la fiche rucher mais saisis avec le point GPS.
+const POINT_APIARY = ["displayName", "commune", "sector", "place"];
+const pickKeys = (o, list) => Object.fromEntries(list.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
+/** « Enregistrer la localisation globale du rucher (point GPSGM) » : le point seul. Relief saisi, fiche rucher et publication sont ignorés, même s'ils sont envoyés. */
+function saveGpsPoint(store, actor, p) {
+  const existing = p.id ? (store.harvestSites || []).find((x) => x.id === p.id) : null;
+  return saveHarvestSite(store, actor, {
+    ...pickKeys(p, ["id", "name", "address", "lat", "lon", "altitudeM", "note", "terrain"]),
+    apiary: { ...(existing?.apiary || {}), ...pickKeys(p.apiary, POINT_APIARY) },
+  });
+}
+/** « Enregistrer les informations relatives au rucher » : relief, environnement, accès et publication. Le point GPS n'est jamais touché. */
+function saveSiteSynthesis(store, actor, p) {
+  const site = need((store.harvestSites || []).find((x) => x.id === p.id), "Lieu de récolte");
+  if (p.geo && typeof p.geo === "object") site.geo = cleanGeo(p.geo);
+  if (p.apiary && typeof p.apiary === "object") site.apiary = cleanApiary({ ...(site.apiary || {}), ...p.apiary, ...Object.fromEntries(POINT_APIARY.map((k) => [k, site.apiary?.[k]])) });
+  site.updatedAt = now();
+  audit(store, actor, "lieu.synthese", site.name);
+  return site;
+}
 // ── Point GPSGM (GPS géo-météorologique, 08/12) ─────────────────────────
 // Caractéristiques PERMANENTES du point (relief saisi à la main, mer, UNESCO,
 // publication) ; la géographie, l'environnement et l'accès restent dans la
@@ -2632,6 +2653,35 @@ function linkObservation(store, actor, p) {
   audit(store, actor, p.observationId ? "meteo.observation-association" : "meteo.observation-retrait", `R${h.number}`, find(store.harvestSites, siteId)?.name || "");
   return { harvestId: h.id, siteId, weather: gw[siteId] || null };
 }
+/**
+ * 22/12 — formulaire « Observation météo de la récolte » (onglet 1) : point GPSGM ET météo d'une récolte.
+ * Le point devient celui de la récolte, sauf s'il est déjà le point propre d'une de ses variétés.
+ * Les fiches suivent, sauf celles dont la variété a son propre point.
+ */
+function setHarvestWeather(store, actor, p) {
+  const h = need(find(store.harvests, p.harvestId), "Récolte");
+  const siteId = siteIdOf(store, p.siteId);
+  if (!siteId) throw new GestionError("Point GPSGM requis.");
+  const o = p.observationId ? need(observationsOf(store).find((x) => x.id === p.observationId), "Observation météo") : null;
+  if (o && o.siteId !== siteId) throw new GestionError("Cette observation appartient à un autre point GPSGM.", 409);
+  const own = (h.form?.varieties || []).filter((r) => r.siteId);
+  if (!own.some((r) => r.siteId === siteId)) {
+    const ownNames = new Set(own.map((r) => normalizeName(r.name)));
+    for (const f of fichesOf(store).filter((x) => x.harvestId === h.id)) {
+      if (!ownNames.has(normalizeName(find(store.varieties, f.varietyId)?.name || ""))) f.siteId = siteId;
+    }
+    h.siteId = siteId;
+    if (h.form) h.form.siteId = siteId;
+  }
+  // Une récolte ancienne sans saisie V4 garde form vide : l'éditeur la reconstruit depuis ses lignes.
+  const gw = { ...(h.gpsgmWeather || {}) }, wo = { ...(h.form?.weatherObs || {}) };
+  if (o) { gw[siteId] = weatherSnapshot(o); wo[siteId] = o.id; } else { delete gw[siteId]; delete wo[siteId]; }
+  h.gpsgmWeather = gw;
+  if (h.form) h.form.weatherObs = wo;
+  h.updatedAt = now();
+  audit(store, actor, o ? "meteo.observation-association" : "meteo.observation-retrait", `R${h.number}`, find(store.harvestSites, siteId)?.name || "");
+  return { harvestId: h.id, siteId, weather: gw[siteId] || null };
+}
 
 // Plan de suppression : ce qui serait supprimé, ce qui bloque. Aucune écriture.
 // Règles : jamais de donnée orpheline ; un code client remis, utilisé ou ouvert
@@ -2960,9 +3010,9 @@ const ACTIONS = {
   deleteProvisionalSeries, closeSeries, reissueSeries, setInstanceStatus, linkSeriesProduct,
   generateHarvest, createHarvestWithCodes,
   saveHarvestDraft, generateFiches, generateFicheCodes, publishFiches, updateFiche, saveHarvestWeather,
-  saveObservation, linkObservation, deleteItem, deleteMany, deleteAll, resetInformation,
+  saveObservation, linkObservation, setHarvestWeather, deleteItem, deleteMany, deleteAll, resetInformation,
   blockClientAccess, unblockClientAccess, renewClientAccess,
-  updateInstance, deleteInstances, mailPrepare, mailFinalize, removeVarietyImage, grantClientAccess, reactivateCodes, saveHarvestSite, deleteHarvestSite, attachWeather, deleteWeatherReading,
+  updateInstance, deleteInstances, mailPrepare, mailFinalize, removeVarietyImage, grantClientAccess, reactivateCodes, saveHarvestSite, saveGpsPoint, saveSiteSynthesis, deleteHarvestSite, attachWeather, deleteWeatherReading,
   saveHive, deleteHive, setHarvestHives,
   saveClientSpace, removeSpaceImage, markClientSpaceSent,
   issueCodes, resetSeriesCodes, deleteSeriesCodes, revokeCode,

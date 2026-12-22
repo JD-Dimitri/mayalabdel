@@ -358,9 +358,9 @@ a.ei-btn { display:inline-flex; align-items:center; text-decoration:none; }
 .ei-barre { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 14px; }
 .ei-nom { text-align:center; font-size:20px; margin:0 0 6px; }
 .ei-vip { color:#f4c77c; }
-.ei-note { color:rgba(255,255,255,.78); font-size:16px; line-height:1.6; margin:6px 0; }
+.ei-note { color:#fff; font-size:16px; line-height:1.6; margin:6px 0; }
 .ei-etroit .ei-note { text-align:center; }
-.ei-sci { color:rgba(255,255,255,.7); }
+.ei-sci { color:#fff; }
 .ei-verrou { border:1px solid rgba(217,163,95,.45); color:#f4c77c; padding:12px 16px; margin:20px 0 0; line-height:1.6; font-size:16px; }
 .ei-err { color:#f5a08c; text-align:center; font-size:16px; line-height:1.5; margin:0 0 18px; }
 .ei-ok { color:#a9dca9; text-align:center; font-size:16px; line-height:1.5; margin:0 0 18px; }
@@ -385,7 +385,7 @@ a.ei-btn { display:inline-flex; align-items:center; text-decoration:none; }
 .ei-compact:has(.ei-etroit) .ei-lien { min-height: 44px; font-size: max(calc(16px * var(--ech)), 14px); }
 .ei-compact:has(.ei-etroit) :is(.ei-note,.ei-err,.ei-ok) { font-size: max(calc(16px * var(--ech)), 14px); }
 .ei-dl > div { display:grid; grid-template-columns:minmax(120px,1fr) 2fr; gap:10px; padding:6px 0; border-bottom:1px solid rgba(255,255,255,.08); }
-.ei-dl dt { color:rgba(255,255,255,.7); } .ei-dl dd { margin:0; overflow-wrap:anywhere; }
+.ei-dl dt { color:#fff; } .ei-dl dd { margin:0; overflow-wrap:anywhere; }
 @media (max-width:700px) {
   .ei-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   .ei-table, .ei-table tbody, .ei-table tr { display:block; }

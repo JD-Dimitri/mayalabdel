@@ -69,7 +69,7 @@ function ResetPasswordForm() {
   if (!token) {
     return (
       <div className="text-center space-y-4">
-        <p className="text-[17px]" style={{ ...serif, color: "rgba(255,255,255,0.60)" }}>
+        <p className="text-[17px]" style={{ ...serif, color: "#fff" }}>
           Lien de réinitialisation invalide.
         </p>
         <Link href="/admin/forgot-password" className="text-[12px] tracking-[0.2em] uppercase" style={{ ...serif, color: "rgba(244,199,124,0.55)" }}>
@@ -84,16 +84,16 @@ function ResetPasswordForm() {
       {status === "done" ? (
         <div className="text-center space-y-5">
           <div style={{ color: "rgba(244,199,124,0.9)", fontSize: "32px" }}>✦</div>
-          <p className="text-[15px] tracking-wide" style={{ ...serif, color: "rgba(255,255,255,0.82)" }}>
+          <p className="text-[15px] tracking-wide" style={{ ...serif, color: "#fff" }}>
             Mot de passe mis à jour avec succès.
           </p>
-          <p className="text-[15px]" style={{ ...serif, color: "rgba(255,255,255,0.45)" }}>
+          <p className="text-[15px]" style={{ ...serif, color: "#fff" }}>
             Redirection vers la connexion…
           </p>
         </div>
       ) : (
         <>
-          <p className="text-[15px] tracking-wide mb-4 text-center" style={{ ...serif, color: "rgba(255,255,255,0.60)" }}>
+          <p className="text-[15px] tracking-wide mb-4 text-center" style={{ ...serif, color: "#fff" }}>
             Définissez votre nouveau mot de passe.
           </p>
 
@@ -201,7 +201,7 @@ export default function ResetPasswordPage() {
           </div>
         </div>
 
-        <Suspense fallback={<p style={{ ...serif, color: "rgba(255,255,255,0.5)", textAlign: "center" }}>Chargement…</p>}>
+        <Suspense fallback={<p style={{ ...serif, color: "#fff", textAlign: "center" }}>Chargement…</p>}>
           <ResetPasswordForm />
         </Suspense>
       </div>

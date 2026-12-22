@@ -17,8 +17,7 @@ import { SECTORS } from "@/lib/gestion/apiary.mjs";
 import { DeleteButton, DeleteAllButton, DeleteSelectionButton, SelectionBar, RowCheck, useSelection } from "./Deletion";
 import { ModeBar, ModeFieldset, useEditMode } from "./EditMode";
 import { FilePicker } from "./Uploads";
-import { parseGpsQuery, searchSites, inReunion } from "./gpsgmPoint.mjs";
-import { HarvestHives } from "./HiveTools";
+import { parseGpsQuery, searchSites, inReunion, APIARY_IN_POINT } from "./gpsgmPoint.mjs";
 
 const COMPLEMENT_TYPES = [["rapport-complementaire", "Rapport complémentaire"], ["analyse-pollinique", "Analyse pollinique"], ["certificat", "Certificat"], ["fiche-technique", "Fiche technique"], ["autre", "Autre document"]];
 const DOC_TYPE_LABEL = Object.fromEntries([["analyse-eurofins", "Analyse principale Eurofins"], ...COMPLEMENT_TYPES]);
@@ -262,12 +261,9 @@ export function GpsgmMap({ sites, selectedId, draft, onPick, onSelect, hives = [
 }
 
 // ── Fiche d'un point GPSGM : point exact (interne), point publié, relief, fiche rucher ──
-// Champs de la fiche rucher déjà saisis dans le bloc GPS du point : masqués dans la fiche (pas de doublon).
-export const APIARY_IN_POINT = ["displayName", "commune", "sector", "place"];
-export function GpsgmPointForm({ value, onChange, ApiarySheet, Field }) {
+// APIARY_IN_POINT : champs de la fiche rucher saisis avec le point GPS, masqués dans la synthèse (pas de doublon).
+export function GpsgmPointForm({ value, onChange, Field }) {
   const v = value;
-  const g = v.geo || {};
-  const setG = (k, x) => onChange({ ...v, geo: { ...g, [k]: x } });
   const ap = v.apiary || {};
   const setAp = (k, x) => onChange({ ...v, apiary: { ...ap, [k]: x } });
   return (
@@ -285,6 +281,18 @@ export function GpsgmPointForm({ value, onChange, ApiarySheet, Field }) {
       </div>
       <Field label="Informations sur le point (internes)"><textarea className="pcms-input" rows={2} value={v.note || ""} onChange={(e) => onChange({ ...v, note: e.target.value })} /></Field>
       <p className="pcms-hint">Modifier la latitude ou la longitude déplace le repère sur la carte ; le point exact reste interne.</p>
+    </div>
+  );
+}
+
+// ── Synthèse du rucher (22/12) : tout ce qui n'est pas le point GPS, enregistré par son propre bouton ──
+export function GpsgmSynthesisForm({ value, onChange, ApiarySheet, Field }) {
+  const v = value;
+  const g = v.geo || {};
+  const setG = (k, x) => onChange({ ...v, geo: { ...g, [k]: x } });
+  return (
+    <div className="gm-box">
+      <p className="pcms-section-title">Informations du rucher{v.name ? ` — ${v.name}` : ""}</p>
       <p className="pcms-section-title">Données géologiques — relief (remplies par le captage, modifiables)</p>
       <div className="pcms-form-grid">
         <Field label="Type de terrain"><select className="pcms-select" value={g.terrainKind || ""} onChange={(e) => setG("terrainKind", e.target.value)}><option value="">—</option>{Object.entries(TERRAIN_KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
@@ -306,12 +314,11 @@ export function GpsgmPointForm({ value, onChange, ApiarySheet, Field }) {
       </div>
       {g.publish === "exact" && <label className="pcms-checkbox-label" style={{ margin: "0 0 10px" }}><input type="checkbox" checked={Boolean(g.publishExactConfirmed)} onChange={(e) => setG("publishExactConfirmed", e.target.checked)} />Je valide la publication du point GPS exact de ce rucher aux clients détenteurs d&apos;un code.</label>}
       <p className="pcms-hint">Le filtrage est fait par le serveur : sans validation, seul le point approché est transmis au navigateur du client. L&apos;adresse, l&apos;accès motorisé et les notes internes ne sont jamais transmis.</p>
-      {/* V5 : « Enregistrer le point GPSGM » et « Fermer » sont rendus directement sous la carte (TerrainTab). */}
     </div>
   );
 }
 
-// ── Formulaire de récolte (sections 1 à 3) ──
+// ── Formulaire de récolte (sections 1 et 2) ──
 function formOf(h, snap) {
   if (h?.form) return { ...h.form, varieties: h.form.varieties?.length ? h.form.varieties : [emptyVariety()], weather: h.form.weather || {}, weatherObs: h.form.weatherObs || {} };
   const y = h && snap.years.find((x) => x.id === h.yearId);
@@ -328,7 +335,7 @@ function formOf(h, snap) {
   return { year: String(new Date().getFullYear()), number: "", total: "", date: "", period: "", unitWeightG: "50", rawHoneyKg: "", hivesVisited: "", hivesProductive: "", observations: "", siteId: "", varieties: [emptyVariety()], weather: {}, weatherObs: {} };
 }
 
-// ── Fiche générée (section 4) ──
+// ── Fiche générée (section 3) ──
 export function ficheState(f, snap, docs) {
   const v = snap.varieties.find((x) => x.id === f.varietyId);
   if (f.published) return { key: "publiee", label: "Publiée", color: "#a8d8a8" };
@@ -543,7 +550,6 @@ function HarvestEditor({ harvest, snap, dataset, run, reload, setError, setNotic
   const fiches = (snap.fiches || []).filter((f) => f.harvestId === harvestId);
   const series = snap.series.filter((s) => s.harvestId === harvestId && s.status !== "remplacee");
   const definitive = series.some((s) => s.status !== "provisoire");
-  const usedSites = [...new Set([form.siteId, ...form.varieties.map((r) => r.siteId)].filter(Boolean))].map((id) => sites.find((s) => s.id === id)).filter(Boolean);
   const label = `${form.year || "…"} · ${form.number ? `${ordinalFr(Number(form.number))} récolte` : "ordre à préciser"}`;
   const payload = () => ({ ...form, varieties: form.varieties.map((r) => ({ ...r, name: r.name.trim() })) });
 
@@ -557,16 +563,6 @@ function HarvestEditor({ harvest, snap, dataset, run, reload, setError, setNotic
     if (r) { setHarvestId(r.harvestId); setFormBase(JSON.stringify(form)); hMode.view(); }
   };
   const genCodes = () => run("generateFicheCodes", { harvestId }, `Codes générés : ${label}.`);
-  const obsLabel = (o) => [o.date ? new Date(`${o.date}T12:00`).toLocaleDateString("fr-FR") : "sans date", o.time, o.conditions, o.temperatureC != null ? `${o.temperatureC} °C` : ""].filter(Boolean).join(" · ");
-  // Choix explicite d'une observation ; si la récolte existe déjà, la copie est enregistrée tout de suite
-  // (modifiable ou retirable à tout moment, même après les codes).
-  const chooseObs = async (siteId, observationId) => {
-    const nextObs = { ...(form.weatherObs || {}), [siteId]: observationId || undefined };
-    set("weatherObs", nextObs);
-    // Enregistré immédiatement côté serveur : la référence « non modifié » suit.
-    if (harvestId) setFormBase((b) => JSON.stringify({ ...JSON.parse(b), weatherObs: nextObs }));
-    if (harvestId) await run("linkObservation", { harvestId, siteId, observationId }, observationId ? "Observation météo associée à la récolte." : "Observation météo retirée de la récolte.");
-  };
   const publish = async (value) => {
     if (!sel.length) return;
     const names = sel.map((id) => snap.varieties.find((v) => v.id === fiches.find((f) => f.id === id)?.varietyId)?.name).join(", ");
@@ -578,19 +574,24 @@ function HarvestEditor({ harvest, snap, dataset, run, reload, setError, setNotic
   const qty = form.varieties.map((r) => Number(r.quantity) || 0);
   const previews = qty.map((q, i) => { const start = qty.slice(0, i).reduce((n, x) => n + x, 0); return q > 0 && total ? officialCode(start + 1, start + q, total) : ""; });
 
+  // 22/12 : « Modifier » reste en haut ; « Enregistrer la récolte » suit le bilan de répartition des bocaux.
+  const harvestBar = (
+    <ModeBar mode={hMode.mode} dirty={formDirty} editLabel="Modifier la récolte" saveLabel="Enregistrer la récolte (brouillon)"
+      onEdit={hMode.edit} onSave={saveDraft}
+      onCancel={() => {
+        if (formDirty && !window.confirm("Annuler les modifications non enregistrées de la récolte ?")) return;
+        if (hMode.mode === "create") { onClose(); return; }
+        setForm(JSON.parse(formBase)); hMode.view();
+      }}
+      onReset={() => { if (formDirty && !window.confirm("Réinitialiser toute la saisie de cette nouvelle récolte ?")) return; setForm(formOf(null, snap)); }} />
+  );
+
   return (
     <>
       <div className="pcms-actions" style={{ marginBottom: 16 }}>
         <button type="button" className="pcms-btn" onClick={onClose}>← Retour au tableau des récoltes</button>
       </div>
-      <ModeBar mode={hMode.mode} dirty={formDirty} editLabel="Modifier la récolte" saveLabel="Enregistrer la récolte (brouillon)"
-        onEdit={hMode.edit} onSave={saveDraft}
-        onCancel={() => {
-          if (formDirty && !window.confirm("Annuler les modifications non enregistrées de la récolte ?")) return;
-          if (hMode.mode === "create") { onClose(); return; }
-          setForm(JSON.parse(formBase)); hMode.view();
-        }}
-        onReset={() => { if (formDirty && !window.confirm("Réinitialiser toute la saisie de cette nouvelle récolte ?")) return; setForm(formOf(null, snap)); }} />
+      {hMode.isView && harvestBar}
       <ModeFieldset mode={hMode.mode}>
       <section className="pcms-panel">
         <p className="pcms-panel-title">1. Récolte</p>
@@ -607,7 +608,7 @@ function HarvestEditor({ harvest, snap, dataset, run, reload, setError, setNotic
           <Field label="Point GPSGM de la récolte"><select className="pcms-select" value={form.siteId} onChange={(e) => set("siteId", e.target.value)}><option value="">—</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
         </div>
         <Field label="Observations du propriétaire"><textarea className="pcms-input" rows={2} value={form.observations} onChange={(e) => set("observations", e.target.value)} /></Field>
-        <p className="pcms-hint">Quantité conditionnée = bocaux × poids d&apos;un bocal (calculée) ; elle se distingue du miel récolté brut.</p>
+        <p className="pcms-hint">Quantité conditionnée = bocaux × poids d&apos;un bocal (calculée) ; elle se distingue du miel récolté brut. La météo et les ruches de la récolte se choisissent dans l&apos;onglet 1, formulaire « Observation météo de la récolte ».</p>
       </section>
 
       <section className="pcms-panel">
@@ -639,36 +640,12 @@ function HarvestEditor({ harvest, snap, dataset, run, reload, setError, setNotic
           {balanced && <span className="pcms-notice" style={{ margin: 0 }}>Répartition exacte ✓</span>}
         </div>
         {total > 0 && !balanced && <p className="pcms-error">La somme des bocaux des variétés doit être strictement égale au nombre total de bocaux récoltés. Génération des fiches et des codes bloquée ; l&apos;enregistrement en brouillon reste possible.</p>}
+        {!hMode.isView && harvestBar}
       </section>
       </ModeFieldset>
 
       <section className="pcms-panel">
-        <p className="pcms-panel-title">3. Point GPSGM et météo de la récolte</p>
-        <p className="pcms-hint">Les points GPSGM et leurs observations météo se créent dans l&apos;onglet « 1. Données terrestres ». Ici, choisissez explicitement l&apos;observation de chaque point (aucune association automatique par année). Une copie datée est figée dans la récolte : modifier plus tard l&apos;observation ne réécrit jamais l&apos;historique.</p>
-        {usedSites.length > 0 ? usedSites.map((s) => {
-          const list = (snap.observations || []).filter((o) => o.siteId === s.id);
-          const chosen = form.weatherObs?.[s.id] || "";
-          const saved = h?.gpsgmWeather?.[s.id];
-          return (
-            <div key={s.id} className="gm-box">
-              <p className="pcms-section-title">{s.name}</p>
-              <Field label="Observation météo de cette récolte">
-                <select className="pcms-select" value={chosen} onChange={(e) => chooseObs(s.id, e.target.value)}>
-                  <option value="">— aucune —</option>
-                  {list.map((o) => <option key={o.id} value={o.id}>{obsLabel(o)}</option>)}
-                </select>
-              </Field>
-              {!list.length && <p className="pcms-hint">Aucune observation pour ce point : ajoutez-en une dans « 1. Données terrestres ».</p>}
-              {saved && <p className="pcms-hint">Météo enregistrée dans la récolte : {[saved.date, saved.conditions, saved.temperatureC != null ? `${saved.temperatureC} °C` : "", saved.humidityPct != null ? `${saved.humidityPct} %` : "", saved.wind].filter(Boolean).join(" · ") || "saisie manuelle antérieure"}{saved.observationId ? "" : " (saisie manuelle antérieure, conservée)"}</p>}
-            </div>
-          );
-        }) : <p className="pcms-hint">Associez un point GPSGM à la récolte ou aux variétés (sections 1 et 2) pour choisir sa météo.</p>}
-        {usedSites.length > 0 && <HarvestHives key={`${harvestId}|${(h?.hives?.updatedAt) || ""}`} harvest={h} sites={usedSites} hives={snap.hives || []} run={run}
-          onCounts={(v, r) => { set("hivesVisited", String(v)); set("hivesProductive", String(r)); if (hMode.isView) hMode.edit(); }} />}
-      </section>
-
-      <section className="pcms-panel">
-        <p className="pcms-panel-title">4. Fiches de miel</p>
+        <p className="pcms-panel-title">3. Fiches de miel</p>
         <div className="pcms-actions">
           <button type="button" className="pcms-btn" onClick={saveDraft}>Enregistrer le brouillon</button>
           <button type="button" className="pcms-btn pcms-btn-primary hf-big" disabled={!canGenerate || definitive} onClick={generate}>{form.varieties.length > 1 ? "Générer les fiches" : "Générer la fiche"}</button>
@@ -694,7 +671,7 @@ function HarvestEditor({ harvest, snap, dataset, run, reload, setError, setNotic
       </section>
 
       <section className="pcms-panel">
-        <p className="pcms-panel-title">5. Codes clients</p>
+        <p className="pcms-panel-title">4. Codes clients</p>
         <button type="button" className={`pcms-btn hf-big hf-codes-btn${fiches.length && !definitive ? " is-lit" : ""}`} disabled={!fiches.length || definitive} onClick={genCodes}>Générer les codes</button>
         <p className="pcms-hint">{!fiches.length ? "Bouton inactif : générez d'abord la ou les fiches." : definitive ? "Codes définitifs générés : ils ne changent plus jamais (codes gravés)." : series.length ? "Codes provisoires présents : régénérer remplace les codes provisoires (jamais les codes définitifs)." : "Format validé : 001-049/312 (numéro de la pièce - fin de la plage de la variété / total de la récolte)."}</p>
         {h && series.length > 0 && <HarvestGenerator key={snap.lines.filter((l) => l.harvestId === h.id).map((l) => `${l.varietyId}:${l.quantity}`).join("|")} harvest={h} snap={snap} run={run} onCodes={onCodes} onView={onView} dataset={dataset} onChanged={reload} />}
@@ -771,7 +748,7 @@ export const harvestFlowCss = `
   .tt-captured dt { margin:0; color:#fff; font-weight:700; }
   .tt-captured dd { margin:0; color:#fff; overflow-wrap:anywhere; }
   @media (max-width:640px) { .tt-captured { grid-template-columns:1fr; } .tt-captured dd { margin-bottom:6px; } }
-  .hf-found-match { opacity:.75; font-style:italic; }
+  .hf-found-match { font-style:italic; }
   .hf-search { margin:0 0 10px; }
   .hf-search-label { display:block; margin:0 0 6px; font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:#fff; font-weight:700; }
   .hf-search-row { display:flex; flex-wrap:wrap; gap:8px; }
@@ -787,9 +764,9 @@ export const harvestFlowCss = `
   .hf-map-tools { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 8px; }
   .hf-map-tools #hf-windy-state { white-space:nowrap; }
   .hf-map-tools .is-on, .pcms-actions .is-on { background:rgba(217,163,95,.22); border-color:#d9a35f; color:#f4c77c; }
-  .hf-zoom { display:inline-flex; gap:6px; align-items:center; color:rgba(255,255,255,.7); font-size:14px; }
+  .hf-zoom { display:inline-flex; gap:6px; align-items:center; color:#fff; font-size:14px; }
   .hf-zoom .gm-mini { margin-left:0; min-width:38px; min-height:38px; font-size:18px; }
-  .hf-windy { display:inline-flex; gap:8px; align-items:center; font-size:13px; color:rgba(255,255,255,.7); }
+  .hf-windy { display:inline-flex; gap:8px; align-items:center; font-size:13px; color:#fff; }
   .hf-windy input { accent-color:#d9a35f; width:110px; }
   .hf-map-box { position:relative; overflow:hidden; height:min(62vh, 520px); min-height:300px; border:1px solid rgba(217,163,95,.35); background:#0b0b0b; }
   .hf-map-box iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
@@ -801,11 +778,11 @@ export const harvestFlowCss = `
   .hf-pin-gpsr { position:absolute; transform:translate(-50%,-50%); min-width:20px; height:20px; border-radius:50%; background:#2e7d32; border:2px solid #b9f6ca; color:#fff; font-size:10px; line-height:16px; text-align:center; padding:0 2px; pointer-events:none; box-shadow:0 0 0 2px rgba(0,0,0,.55); }
   .hf-pin-gpsr.is-retired { background:#555; border-color:#999; }
   .hf-pin.is-active { background:#d9a35f; color:#000; box-shadow:0 0 0 5px rgba(217,163,95,.35); }
-  .hf-balance { display:flex; flex-wrap:wrap; gap:10px 26px; align-items:center; padding:14px 16px; border:1px solid rgba(217,163,95,.3); margin:8px 0 12px; color:rgba(255,255,255,.8); }
+  .hf-balance { display:flex; flex-wrap:wrap; gap:10px 26px; align-items:center; padding:14px 16px; border:1px solid rgba(217,163,95,.3); margin:8px 0 12px; color:#fff; }
   .hf-balance b { color:#f4c77c; font-size:22px; font-weight:400; margin-right:4px; }
   .hf-balance.is-ok { border-color:rgba(168,216,168,.6); } .hf-balance.is-ko { border-color:rgba(239,154,154,.6); }
   .hf-big { font-size:17px; letter-spacing:.08em; text-transform:uppercase; padding:12px 26px; font-style:normal; }
-  .hf-codes-btn { color:rgba(255,255,255,.35); border-color:rgba(255,255,255,.2); }
+  .hf-codes-btn { color:#fff; border-color:rgba(255,255,255,.2); }
   .hf-codes-btn.is-lit { background:#d9a35f; border-color:#d9a35f; color:#0a0a0a; box-shadow:0 0 18px rgba(217,163,95,.45); }
   .hf-select-bar { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; margin:18px 0 12px; }
   .hf-select-bar .gm-mini { margin-left:0; }
@@ -814,8 +791,8 @@ export const harvestFlowCss = `
   .hf-fiche.is-selected { border-color:#d9a35f; background:rgba(217,163,95,.05); }
   .hf-fiche-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; align-items:center; }
   .hf-fiche-name { color:#f4c77c; font-size:20px; font-weight:400; }
-  .hf-sci { font-style:italic; color:rgba(255,255,255,.6); margin:4px 0 8px 30px; }
-  .hf-facts { display:flex; flex-wrap:wrap; gap:6px 22px; font-size:15px; color:rgba(255,255,255,.8); }
+  .hf-sci { font-style:italic; color:#fff; margin:4px 0 8px 30px; }
+  .hf-facts { display:flex; flex-wrap:wrap; gap:6px 22px; font-size:15px; color:#fff; }
   .hf-facts b { color:rgba(217,163,95,.8); font-weight:400; font-size:12px; letter-spacing:.1em; text-transform:uppercase; margin-right:6px; }
   .hf-doc { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; align-items:center; padding:8px 0; border-top:1px solid rgba(217,163,95,.12); }
   .hf-doc .gm-mini { margin-left:0; }

@@ -154,7 +154,7 @@ export function HarvestHives({ harvest, sites, hives, run, onCounts }) {
   const [busy, setBusy] = useState(false);
   if (!harvest) return <p className="pcms-hint">Enregistrez d&apos;abord la récolte (brouillon) pour choisir ses ruches.</p>;
   const relevant = hives.filter((h) => sites.some((s) => s.id === h.siteId) && (h.status !== "retiree" || vis.has(h.id) || har.has(h.id)));
-  if (!relevant.length) return <p className="pcms-hint">Aucune ruche GPSR pour ces ruchers : captez-les dans « 1. Données terrestres ». Les récoltes sans ruches restent valables.</p>;
+  if (!relevant.length) return <p className="pcms-hint">Aucune ruche GPSR pour ces ruchers : captez-les dans la partie I. B. Les récoltes sans ruches restent valables.</p>;
   const toggle = (set, setter, id, on) => { const n = new Set(set); if (on) n.add(id); else n.delete(id); setter(n); };
   const save = async () => {
     setBusy(true);

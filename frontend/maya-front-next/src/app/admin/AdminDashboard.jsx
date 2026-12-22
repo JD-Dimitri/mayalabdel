@@ -193,7 +193,7 @@ export default function AdminDashboard({ initialMaintenance, initialPaths }) {
           {/* Pages fixes */}
           {["/maintenance", "/admin"].map((p) => (
             <div key={p} className="flex items-center justify-between mb-1.5">
-              <span className="text-white/55 text-[11px] tracking-wider" style={serif}>{p}</span>
+              <span className="text-white text-[11px] tracking-wider" style={serif}>{p}</span>
               <span className="text-[#f4c77c]/40 text-[9px] tracking-wider uppercase" style={serif}>fixe</span>
             </div>
           ))}
@@ -203,7 +203,7 @@ export default function AdminDashboard({ initialMaintenance, initialPaths }) {
           {/* Pages configurables */}
           {paths.map((p) => (
             <div key={p} className="flex items-center justify-between mb-1.5 group">
-              <span className="text-white/85 text-[11px] tracking-wider" style={serif}>{p}</span>
+              <span className="text-white text-[11px] tracking-wider" style={serif}>{p}</span>
               <button
                 onClick={() => removePath(p)}
                 disabled={loading}
@@ -243,7 +243,7 @@ export default function AdminDashboard({ initialMaintenance, initialPaths }) {
               {pathError}
             </p>
           ) : (
-            <p className="text-white/45 text-[9px] mt-1.5" style={serif}>
+            <p className="text-white text-[9px] mt-1.5" style={serif}>
               Les modifications sont enregistrées immédiatement, même lorsque la maintenance est désactivée.
             </p>
           )}
@@ -319,7 +319,7 @@ export default function AdminDashboard({ initialMaintenance, initialPaths }) {
             <div className="space-y-3">
               <p className="text-[10px] tracking-wide leading-relaxed" style={{ ...serif, color: "rgba(244,199,124,0.85)" }}>
                 La maintenance est active.<br />
-                <span style={{ color: "rgba(255,255,255,0.55)", fontSize: "9px" }}>
+                <span style={{ color: "#fff", fontSize: "9px" }}>
                   Que souhaitez-vous faire ?
                 </span>
               </p>
@@ -358,7 +358,7 @@ export default function AdminDashboard({ initialMaintenance, initialPaths }) {
                 onClick={() => setLogoutConfirm(false)}
                 disabled={logoutLoading}
                 className="italic text-[12px] tracking-[0.04em] transition-colors disabled:opacity-30"
-                style={{ ...serif, color: "rgba(255,255,255,0.30)" }}
+                style={{ ...serif, color: "#fff" }}
               >
                 Annuler
               </button>

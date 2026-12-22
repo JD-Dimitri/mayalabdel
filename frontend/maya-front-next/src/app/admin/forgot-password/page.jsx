@@ -111,10 +111,10 @@ export default function ForgotPasswordPage() {
         {status === "sent" ? (
           <div className="text-center space-y-3">
             <div style={{ color: "rgba(244,199,124,0.9)", fontSize: "32px" }}>✦</div>
-            <p className="text-[15px] tracking-wide leading-relaxed" style={{ ...serif, color: "rgba(255,255,255,0.80)" }}>
+            <p className="text-[15px] tracking-wide leading-relaxed" style={{ ...serif, color: "#fff" }}>
               Si cette adresse est associée au compte administrateur, un lien de réinitialisation vient d&apos;être envoyé.
             </p>
-            <p className="text-[15px]" style={{ ...serif, color: "rgba(255,255,255,0.45)" }}>
+            <p className="text-[15px]" style={{ ...serif, color: "#fff" }}>
               Vérifiez votre boîte mail. Le lien expire dans 1 heure.
             </p>
             <Link href="/admin/login"
@@ -125,7 +125,7 @@ export default function ForgotPasswordPage() {
           </div>
         ) : (
           <>
-            <p className="text-[15px] tracking-wide mb-4 text-center" style={{ ...serif, color: "rgba(255,255,255,0.60)" }}>
+            <p className="text-[15px] tracking-wide mb-4 text-center" style={{ ...serif, color: "#fff" }}>
               Entrez l&apos;adresse e-mail associée à votre compte.
             </p>
 

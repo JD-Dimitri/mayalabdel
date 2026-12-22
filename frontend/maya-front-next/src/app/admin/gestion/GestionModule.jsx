@@ -13,6 +13,7 @@ import ClientSpaceAdmin from "./ClientSpaceAdmin";
 import TranslationsAdmin from "./TranslationsAdmin";
 import HarvestFlow, { harvestFlowCss, ficheState, docsOfFiche } from "./HarvestFlow";
 import TerrainTab from "./TerrainTab";
+import Supervision from "./Supervision";
 import { DeleteButton, DeleteAllButton, DeleteSelectionButton, ResetInformationButton, InformationCollections, SelectionBar, RowCheck, useSelection, deletionCss } from "./Deletion";
 import { editModeCss, ModeBar, ModeFieldset } from "./EditMode";
 import { FilePicker, uploadsCss, fmtSize } from "./Uploads";
@@ -54,16 +55,16 @@ const css = `
   .gm-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:24px; }
   .gm-kpi { border:1px solid rgba(217,163,95,.2); padding:14px; }
   .gm-kpi b { display:block; color:#f4c77c; font-size:26px; font-weight:400; }
-  .gm-kpi span { color:rgba(255,255,255,.5); font-size:12px; letter-spacing:.12em; text-transform:uppercase; }
+  .gm-kpi span { color:#fff; font-size:12px; letter-spacing:.12em; text-transform:uppercase; }
   .gm-kpi-link { background:transparent; text-align:left; cursor:pointer; font-family:inherit; } .gm-kpi-link:hover { border-color:#d9a35f; }
-  .gm-table { width:100%; border-collapse:collapse; font-size:15px; color:rgba(255,255,255,.85); }
+  .gm-table { width:100%; border-collapse:collapse; font-size:15px; color:#fff; }
   .gm-table th { text-align:left; color:rgba(217,163,95,.8); font-weight:400; font-size:12px; letter-spacing:.08em; text-transform:uppercase; padding:8px; border-bottom:1px solid rgba(217,163,95,.3); white-space:normal !important; overflow-wrap:break-word !important; word-break:normal !important; max-width:none !important; }
   .gm-table td { padding:8px; border-bottom:1px solid rgba(217,163,95,.1); vertical-align:top; }
   .gm-year { background:rgba(217,163,95,.12); color:#f4c77c; font-size:20px; letter-spacing:.12em; }
   .gm-harvest { background:rgba(255,255,255,.03); }
   .gm-scroll { overflow-x:auto; }
   .gm-chart { display:flex; gap:28px; flex-wrap:wrap; align-items:center; margin-bottom:20px; }
-  .gm-legend { display:grid; gap:8px; font-size:15px; color:rgba(255,255,255,.85); }
+  .gm-legend { display:grid; gap:8px; font-size:15px; color:#fff; }
   .gm-sw { display:inline-block; width:12px; height:12px; margin-right:8px; vertical-align:middle; border-radius:2px; }
   .gm-bar { display:flex; gap:2px; height:26px; margin:8px 0 22px; }
   .gm-bar div { height:100%; border-radius:2px; min-width:2px; }
@@ -81,15 +82,15 @@ const css = `
   .gm-hw-label { color:#d9a35f; }
   .gm-used { display:inline-block; margin-inline-start:8px; padding:0 8px; border:1px solid rgba(224,120,90,.7); border-radius:9999px; color:#f0a085; font-size:12px; letter-spacing:.08em; text-transform:uppercase; }
   .gm-codes { background:rgba(217,163,95,.06); border:1px solid rgba(217,163,95,.4); padding:14px; margin:12px 0; font-family:inherit; font-variant-numeric:lining-nums tabular-nums; letter-spacing:.04em; font-size:14px; color:#f4c77c; max-height:260px; overflow:auto; }
-  .gm-sci { display:block; font-style:italic; font-size:13px; color:rgba(255,255,255,.55); margin-left:20px; }
+  .gm-sci { display:block; font-style:italic; font-size:13px; color:#fff; margin-left:20px; }
   .gm-cc { display:inline-block; margin-left:8px; font-size:11px; letter-spacing:.08em; border:1px solid rgba(217,163,95,.45); color:#f4c77c; padding:0 5px; border-radius:3px; vertical-align:middle; }
-  .gm-steps { display:flex; flex-wrap:wrap; gap:6px 14px; list-style:none; padding:0; margin:0 0 14px; font-size:14px; color:rgba(255,255,255,.45); }
+  .gm-steps { display:flex; flex-wrap:wrap; gap:6px 14px; list-style:none; padding:0; margin:0 0 14px; font-size:14px; color:#fff; }
   .gm-steps li[aria-current=step] { color:#f4c77c; font-weight:700; } .gm-steps li.is-done { color:rgba(244,199,124,.7); }
   .gm-recap { border-left:3px solid #d9a35f; padding:4px 10px; margin:0 0 12px; }
   .gm-mini { font-size:12px; padding:2px 8px; margin-left:8px; }
   .gm-code-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:2px 12px; margin:4px 0; }
   .gm-yearsum td, .gm-yearsum th { cursor:pointer; }
-  .gm-weather-help { color:rgba(255,255,255,.8); line-height:1.6; margin:0 0 12px; }
+  .gm-weather-help { color:#fff; line-height:1.6; margin:0 0 12px; }
   .gm-weather-row { display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; margin:0 0 12px; }
   .gm-validate { margin:22px 0 6px; padding-top:16px; border-top:1px solid rgba(217,163,95,.3); }
   .gm-box { border:1px solid rgba(217,163,95,.28); border-radius:10px; padding:14px; margin:14px 0; }
@@ -99,7 +100,7 @@ const css = `
   .gm-langtext .is-on, .gm-codepick .is-on { background:rgba(217,163,95,.18); border-color:#d9a35f; color:#f4c77c; }
   .gm-codepick-list { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:6px; max-height:46vh; overflow:auto; }
   .gm-codepick-list label { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:8px 10px; border:1px solid rgba(217,163,95,.2); border-radius:8px; cursor:pointer; min-height:44px; }
-  .gm-codepick-list small { opacity:.65; width:100%; padding-left:26px; }
+  .gm-codepick-list small { width:100%; padding-left:26px; }
   .gm-space-images { display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:10px; }
   .gm-space-images figure { margin:0; display:flex; flex-direction:column; gap:6px; }
   .gm-space-images img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:8px; border:1px solid rgba(217,163,95,.3); }
@@ -110,11 +111,13 @@ const css = `
   .gm-capture-results { list-style:none; padding:0; margin:0 0 10px; border:1px solid rgba(217,163,95,.3); border-radius:8px; }
   .gm-capture-results button { all:unset; display:block; cursor:pointer; padding:10px 12px; width:100%; box-sizing:border-box; border-bottom:1px solid rgba(217,163,95,.15); }
   .gm-capture-results button:hover, .gm-capture-results button:focus-visible { background:rgba(217,163,95,.12); }
+  .tt-part { color:#f4c77c; font-weight:400; font-size:24px; line-height:1.3; margin:36px 0 12px; padding-top:18px; border-top:1px solid rgba(217,163,95,.5); }
+  .tt-sub { color:#fff; font-weight:400; font-size:19px; line-height:1.35; margin:22px 0 10px; }
   .gm-capture-modes { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:8px 0 14px; }
   @media (max-width: 760px) { .gm-capture-modes { grid-template-columns:1fr; } }
   .gm-capture-mode { border:1px solid rgba(217,163,95,.35); border-radius:8px; padding:14px; background:rgba(217,163,95,.05); display:flex; flex-direction:column; gap:8px; }
   .gm-capture-mode-title { margin:0; color:#f4c77c; font-weight:700; letter-spacing:.08em; text-transform:uppercase; font-size:.85rem; }
-  .gm-capture-mode-text { margin:0; font-size:.9rem; opacity:.85; line-height:1.5; }
+  .gm-capture-mode-text { margin:0; font-size:.9rem; line-height:1.5; }
   .gm-capture-big { min-height:52px; width:100%; font-size:.95rem; margin-top:auto; }
   .gm-capture-big.is-on { background:rgba(217,163,95,.22); border-color:#d9a35f; color:#f4c77c; }
   .gpsr-nowrap { white-space:nowrap; }
@@ -143,10 +146,10 @@ const css = `
   .gm-cl-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:7px 4px; border-bottom:1px solid rgba(217,163,95,.12); }
   .gm-cl-row.is-off { opacity:.45; } .gm-cl-row.is-off .gm-cl-ref { text-decoration:line-through; }
   .gm-cl-ref { font-family:inherit; font-variant-numeric:lining-nums tabular-nums; letter-spacing:.04em; color:#f4c77c; font-size:16px; min-width:150px; }
-  .gm-cl-meta { flex:1 1 160px; font-size:13px; color:rgba(255,255,255,.55); }
+  .gm-cl-meta { flex:1 1 160px; font-size:13px; color:#fff; }
   .gm-cl-state { display:inline-flex; flex-direction:column; gap:2px; }
   .gm-cl-state b { display:inline-block; width:max-content; max-width:100%; border:1px solid; padding:1px 8px; font-size:11px; letter-spacing:.1em; font-weight:700; }
-  .gm-cl-state small { color:rgba(255,255,255,.65); font-size:12px; line-height:1.4; }
+  .gm-cl-state small { color:#fff; font-size:12px; line-height:1.4; }
   .gm-cl-actions { display:flex; gap:6px; flex-wrap:wrap; }
   .gm-cl-actions .pcms-btn { font-size:12px; padding:3px 9px; }
   .gm-cl-edit { flex-basis:100%; display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:8px; padding:6px 0 4px 30px; }
@@ -180,7 +183,7 @@ const css = `
   .gm-root select option, .gm-root select optgroup { background:#fff; color:#000; }
   .gm-root :is(input, select, textarea):focus-visible { outline:3px solid #d9a35f; outline-offset:1px; }
   .gm-root :is(input, select, textarea):disabled { background:#ececec !important; color:#3a3a3a !important; }
-  .gm-root input[type=file] { color:rgba(255,255,255,.85); max-width:100%; }
+  .gm-root input[type=file] { color:#fff; max-width:100%; }
   .gm-root select { text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
   .gm-root .pcms-field { min-width:0; }
   .gm-root .pcms-form-grid { grid-template-columns:repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
@@ -1364,7 +1367,7 @@ export default function GestionModule() {
   const [pdfFiles, setPdfFiles] = useState([]);
   const [pdfBusy, setPdfBusy] = useState(false);
 
-  if (!snap) return <p style={{ ...serif, color: "rgba(255,255,255,.4)", textAlign: "center" }}>{error || "Chargement…"}</p>;
+  if (!snap) return <p style={{ ...serif, color: "#fff", textAlign: "center" }}>{error || "Chargement…"}</p>;
 
   const yearOf = (id) => snap.years.find((y) => y.id === id);
   const varOf = (id) => snap.varieties.find((v) => v.id === id);
@@ -1425,6 +1428,7 @@ export default function GestionModule() {
       {tab === "dashboard" && (
         <section className="pcms-panel" style={serif}>
           <p className="pcms-panel-title">Tableau de bord</p>
+          <Supervision />
           <div className="pcms-actions" style={{marginBottom:20}}><ResetInformationButton ctx={del} /></div>
           <InformationCollections snap={snap} ctx={del} />
           <div className="gm-kpis">
@@ -1716,7 +1720,7 @@ export function GestionAdminSection({ section }) {
   // 11/12 — contexte de suppression (blocs et images de l'espace client) : il manquait ici,
   // ce qui faisait planter /admin/espace-client (« del is not defined »).
   const del = { dataset, done: async (m) => { setError(""); setNotice(m); await reload(); }, fail: (m) => { setNotice(""); setError(m); } };
-  if (!snap) return <p style={{ ...serif, color: "rgba(255,255,255,.4)", textAlign: "center" }}>{error || "Chargement…"}</p>;
+  if (!snap) return <p style={{ ...serif, color: "#fff", textAlign: "center" }}>{error || "Chargement…"}</p>;
   const audit = q ? snap.audit.filter((a) => `${a.action} ${a.target} ${a.details}`.toLowerCase().includes(q.toLowerCase())) : snap.audit;
   return (
     <div className="pcms-container gm-root">

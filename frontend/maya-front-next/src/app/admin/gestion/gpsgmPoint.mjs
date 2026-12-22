@@ -35,6 +35,28 @@ export function editablePoint(s) {
   };
 }
 
+// Demande du 22/12 : le point GPS et la synthèse du rucher s'enregistrent séparément.
+/** Champs de la fiche rucher saisis avec le point GPS (jamais dans la synthèse). */
+export const APIARY_IN_POINT = ["displayName", "commune", "sector", "place"];
+const GPS_KEYS = ["name", "address", "lat", "lon", "altitudeM", "note", "terrain"];
+const inPoint = (o) => Object.fromEntries(APIARY_IN_POINT.map((k) => [k, blank(o?.[k])]));
+const outOfPoint = (o) => Object.fromEntries(Object.entries(isObj(o) ? o : {}).filter(([k]) => !APIARY_IN_POINT.includes(k)));
+
+/** Partie « point GPS » d'un point ouvert. */
+export function gpsPart(p) {
+  return { ...Object.fromEntries(GPS_KEYS.map((k) => [k, p?.[k] ?? ""])), apiary: inPoint(p?.apiary) };
+}
+/** Partie « synthèse » : relief saisi, fiche rucher, publication. */
+export function synthesisPart(p) {
+  return { geo: { ...(isObj(p?.geo) ? p.geo : {}) }, apiary: outOfPoint(p?.apiary) };
+}
+/** Réunit le point GPS de `a` et la synthèse de `b` (l'autre partie n'est jamais perdue ni enregistrée). */
+export function joinParts(a, b) {
+  const g = gpsPart(a), s = synthesisPart(b);
+  return { ...a, ...g, geo: s.geo, apiary: { ...s.apiary, ...g.apiary } };
+}
+export const samePart = (part, a, b) => JSON.stringify(part(a)) === JSON.stringify(part(b));
+
 /** Contrôle avant envoi : message d'erreur en français, ou "" si le point est enregistrable. */
 export function checkPoint(p) {
   if (!isObj(p)) return "Aucun point ouvert.";

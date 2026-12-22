@@ -305,7 +305,7 @@ export const deletionCss = `
   .gm-selcount { color:#fff; font-size:14px; }
   .gm-rowcheck { width:18px; height:18px; accent-color:#d9a35f; }
   .gm-del-modal { width:min(720px,100%); }
-  .gm-del-modal p { color:rgba(255,255,255,.85); }
-  .gm-del-list { margin:6px 0 12px 20px; color:rgba(255,255,255,.8); display:grid; gap:4px; }
+  .gm-del-modal p { color:#fff; }
+  .gm-del-list { margin:6px 0 12px 20px; color:#fff; display:grid; gap:4px; }
   .gm-del-list b { color:#f4c77c; font-weight:400; }
 `;

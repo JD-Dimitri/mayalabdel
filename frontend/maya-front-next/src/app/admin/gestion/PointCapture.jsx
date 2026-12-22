@@ -283,7 +283,7 @@ export default function PointCapture({ dataset, initialLat, initialLon, onSaved,
       <p className="pcms-hint" style={{ marginBottom: 12 }}>{capture ? "Un clic (ou un toucher) sur une carte capte le point ; glisser déplace les deux cartes ; molette ou − / + pour zoomer." : "Navigation libre : les cartes réagissent normalement, mais leurs clics ne sont pas captés. Réactivez le mode captage pour recaler les cartes et capter un point."}</p>
 
       <div className="gm-capture-info" style={{ marginBottom: 18, padding: 12, background: "rgba(255,255,255,0.05)", borderRadius: 8 }}>
-        <p style={{ fontSize: "0.9em", marginBottom: 8, opacity: 0.8 }}><b>Compléments pour la fiche rucher (relief & environnement) :</b></p>
+        <p style={{ fontSize: "0.9em", marginBottom: 8 }}><b>Compléments pour la fiche rucher (relief & environnement) :</b></p>
         <div className="gm-weather-row" style={{ gap: 8 }}>
           <input className="pcms-input" style={{ flex: 1 }} placeholder="Terrain (ex. calcaire, volcanique)" value={info.terrain} onChange={(e) => setInfo({ ...info, terrain: e.target.value })} />
           <input className="pcms-input" style={{ flex: 1 }} placeholder="Forêt / Végétation" value={info.foret} onChange={(e) => setInfo({ ...info, foret: e.target.value })} />

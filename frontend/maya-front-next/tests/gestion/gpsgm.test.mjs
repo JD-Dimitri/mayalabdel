@@ -248,7 +248,7 @@ test("GPSGM-CAPTAGE : le clic déclenche le captage sans bloquer le formulaire (
   assert.match(src("GestionModule.jsx"), /Chemins et accès détaillés \(internes\)</);
   // Pas de doublon : nom affiché, commune, secteur et lieu-dit ne figurent qu'une fois dans le formulaire du point.
   const hf = src("HarvestFlow.jsx");
-  assert.match(hf, /APIARY_IN_POINT = \["displayName", "commune", "sector", "place"\]/);
+  assert.deepEqual(pt.APIARY_IN_POINT, ["displayName", "commune", "sector", "place"]);
   assert.ok(hf.includes("omit={APIARY_IN_POINT} />"), "fiche rucher sans doublon dans le point");
   assert.match(src("GestionModule.jsx"), /function ApiarySheet\(\{ value, onChange, omit = \[\] \}\)/);
   assert.doesNotMatch(src("GestionModule.jsx"), /accès détaillés \(internes — jamais montrés au client\)/);
@@ -320,4 +320,67 @@ test("HÉRITAGE : paragraphe « Au-delà… environnemental » en 6 lignes équi
 test("ONGLET 2 : intitulé « Descriptions des récoltes, fiches/codes produits »", () => {
   assert.match(src("GestionModule.jsx"), /\["descriptions", "2\. Descriptions des récoltes, fiches\/codes produits"\]/);
   assert.match(src("HarvestFlow.jsx"), />2\. Descriptions des récoltes, fiches\/codes produits</);
+});
+
+test("SÉPARATION 22/12 : le bouton du point n'enregistre que le point, celui du rucher n'y touche jamais", async () => {
+  const get = (id) => store.readStore(D).harvestSites.find((x) => x.id === id);
+  const s = await r("saveGpsPoint", { name: "Séparation", lat: "-21.2", lon: "55.5", altitudeM: "600", note: "n", geo: { slopePct: 40, publish: "none" }, apiary: { commune: "Cilaos", flora: "NE PAS ENREGISTRER" } });
+  assert.equal(get(s.id).geo, undefined, "relief et publication ignorés, même envoyés");
+  assert.equal(get(s.id).apiary.flora, ""); assert.equal(get(s.id).apiary.commune, "Cilaos");
+  await r("saveSiteSynthesis", { id: s.id, name: "PIRATE", lat: "0", lon: "0", altitudeM: "1", geo: { slopePct: 12, publish: "none" }, apiary: { flora: "Tan rouge", commune: "PIRATE", access: { walkMinutes: 45 } } });
+  let x = get(s.id);
+  assert.deepEqual([x.name, x.lat, x.lon, x.altitudeM, x.apiary.commune], ["Séparation", -21.2, 55.5, 600, "Cilaos"], "point GPS intact");
+  assert.deepEqual([x.geo.slopePct, x.geo.publish, x.apiary.flora, x.apiary.access.walkMinutes], [12, "none", "Tan rouge", 45]);
+  await r("saveGpsPoint", { id: s.id, name: "Séparation 2", lat: "-21.21", lon: "55.51", apiary: { commune: "Salazie" } });
+  x = get(s.id);
+  assert.deepEqual([x.name, x.lat, x.apiary.commune], ["Séparation 2", -21.21, "Salazie"]);
+  assert.deepEqual([x.geo.slopePct, x.geo.publish, x.apiary.flora, x.apiary.access.walkMinutes], [12, "none", "Tan rouge", 45], "synthèse intacte");
+  await assert.rejects(r("saveSiteSynthesis", { id: "inconnu", geo: {} }));
+  await r("deleteHarvestSite", { id: s.id });
+});
+
+test("SÉPARATION 22/12 : à l'écran, une partie modifiée n'est ni perdue ni enregistrée avec l'autre", () => {
+  const a = { ...pt.emptyPoint({ lat: 1, lon: 2 }), name: "A", apiary: { commune: "X", flora: "f" }, geo: { publish: "none" } };
+  const b = { ...a, name: "B", apiary: { commune: "Y", flora: "g" }, geo: { publish: "approx" } };
+  const j = pt.joinParts(a, b);
+  assert.deepEqual([j.name, j.apiary.commune, j.apiary.flora, j.geo.publish], ["A", "X", "g", "approx"]);
+  assert.ok(pt.samePart(pt.gpsPart, a, j)); assert.ok(pt.samePart(pt.synthesisPart, b, j));
+  const tt = src("TerrainTab.jsx");
+  const order = ["I. Captage", "A. Point GPSGM", "<GpsgmMap", "<GpsgmPointForm", "Points GPSGM (", "B. Captage des ruches", "<HivePanel", "II. Synthèse", "<GpsgmSynthesisForm", "Observations météo —", "Anciens relevés météo", "rucher-fin"].map((t) => tt.indexOf(t, tt.indexOf("return (\n    <section")));
+  assert.ok(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `ordre des parties : ${order}`);
+  assert.match(tt, /"Enregistrer la localisation globale du rucher \(point GPSGM\)"/);
+  assert.match(tt, /"Enregistrer les informations relatives au rucher"/);
+});
+
+test("RÉCOLTE 22/12 : « Enregistrer la récolte » suit le bilan de répartition des bocaux", () => {
+  const hf = src("HarvestFlow.jsx");
+  assert.equal(hf.match(/saveLabel="Enregistrer la récolte \(brouillon\)"/g).length, 1);
+  assert.ok(hf.indexOf("{hMode.isView && harvestBar}") < hf.indexOf("Répartition exacte ✓"));
+  assert.ok(hf.indexOf("Répartition exacte ✓") < hf.indexOf("{!hMode.isView && harvestBar}"));
+  assert.ok(hf.indexOf("{!hMode.isView && harvestBar}") < hf.indexOf("3. Fiches de miel"));
+});
+
+test("LISIBILITÉ 22/12 : aucun texte blanc atténué dans la Gestion, les rapports et le suivi de production", () => {
+  for (const f of ["GestionModule.jsx", "HarvestFlow.jsx", "Supervision.jsx", "Uploads.jsx", "Deletion.jsx", "../suivi-production/ui.jsx", "../../../cms/components/ProductForm/formStyles.ts"])
+    assert.doesNotMatch(src(f), /(?<![-\w])color: ?["']?rgba\(255, ?255, ?255, ?0?\.\d/, f);
+});
+
+test("RÉCOLTE 22/12 : point GPSGM et météo se choisissent dans l'onglet 1, plus dans la page des récoltes", async () => {
+  const hf = src("HarvestFlow.jsx"), tt = src("TerrainTab.jsx");
+  assert.doesNotMatch(hf, /Point GPSGM et météo de la récolte|HarvestHives|linkObservation/);
+  assert.match(tt, /Observation météo de la récolte/); assert.match(tt, /<HarvestHives/);
+  const a = await r("saveGpsPoint", { name: "Météo A", lat: "-21.1", lon: "55.4" }), b = await r("saveGpsPoint", { name: "Météo B", lat: "-21.3", lon: "55.6" });
+  const oa = await r("saveObservation", { siteId: a.id, date: "2026-12-01", conditions: "Ensoleillé" }), ob = await r("saveObservation", { siteId: b.id, date: "2026-12-02", conditions: "Pluie" });
+  const g = await r("generateFiches", { year: "2026", number: "88", total: "10", siteId: a.id, varieties: [{ name: "Miel météo un", quantity: "4" }, { name: "Miel météo deux", quantity: "6", siteId: b.id }] });
+  const h = () => store.readStore(D).harvests.find((x) => x.id === g.harvestId);
+  const sitesOf = () => store.readStore(D).fiches.filter((f) => f.harvestId === g.harvestId).map((f) => f.siteId);
+  await r("setHarvestWeather", { harvestId: g.harvestId, siteId: b.id, observationId: ob.id });
+  assert.equal(h().siteId, a.id, "point propre à une variété : celui de la récolte ne change pas"); assert.equal(h().gpsgmWeather[b.id].conditions, "Pluie");
+  await r("setHarvestWeather", { harvestId: g.harvestId, siteId: a.id, observationId: oa.id });
+  assert.equal(h().gpsgmWeather[a.id].conditions, "Ensoleillé"); assert.equal(h().form.weatherObs[a.id], oa.id);
+  await assert.rejects(r("setHarvestWeather", { harvestId: g.harvestId, siteId: a.id, observationId: ob.id }), /autre point/);
+  const c = await r("saveGpsPoint", { name: "Météo C", lat: "-21.4", lon: "55.7" });
+  await r("setHarvestWeather", { harvestId: g.harvestId, siteId: c.id, observationId: "" });
+  assert.deepEqual([h().siteId, h().form.siteId], [c.id, c.id]); assert.deepEqual(sitesOf().sort(), [b.id, c.id].sort(), "la fiche au point propre ne bouge pas");
+  assert.equal(h().gpsgmWeather[a.id].conditions, "Ensoleillé", "météo déjà figée conservée");
 });

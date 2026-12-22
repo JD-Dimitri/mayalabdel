@@ -14,7 +14,7 @@ export const pcmsStyleSheet = `
   .pcms-item { padding: 14px 0; border-top: 1px solid rgba(217,163,95,0.1); }
   .pcms-item-line { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
   .pcms-item-text { color: #fff; font-size: 19px; line-height: 1.5; }
-  .pcms-item-sub { color: rgba(255,255,255,0.4); font-size: 15px; }
+  .pcms-item-sub { color: #fff; font-size: 15px; }
   .pcms-badge-group { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .pcms-badge { font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; padding: 4px 11px; border: 1px solid; white-space: nowrap; }
   .pcms-actions { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
@@ -30,11 +30,11 @@ export const pcmsStyleSheet = `
     font-size: 16px; padding: 10px 12px; outline: none; font-family: inherit; width: 100%;
   }
   .pcms-textarea { resize: vertical; min-height: 90px; }
-  .pcms-checkbox-label { display: flex; align-items: center; gap: 8px; color: rgba(255,255,255,0.75); font-size: 15px; }
+  .pcms-checkbox-label { display: flex; align-items: center; gap: 8px; color: #fff; font-size: 15px; }
   .pcms-checkbox-label input { width: 16px; height: 16px; }
   .pcms-error { color: rgba(239,154,154,0.85); font-size: 16px; margin-bottom: 20px; }
   .pcms-notice { color: rgba(168,216,168,0.90); font-size: 16px; margin-bottom: 20px; }
-  .pcms-hint { color: rgba(255,255,255,0.4); font-size: 13px; margin-top: 4px; }
+  .pcms-hint { color: #fff; font-size: 13px; margin-top: 4px; }
   .pcms-code-pill { font-family: monospace; letter-spacing: 0.04em; color: #f4c77c; background: rgba(217,163,95,0.08); border: 1px solid rgba(217,163,95,0.25); padding: 3px 9px; }
   .pcms-modal-backdrop { position: fixed; inset: 0; z-index: 300; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(0,0,0,0.86); backdrop-filter: blur(4px); }
   .pcms-modal { width: min(980px, 100%); max-height: min(82vh, 820px); display: flex; flex-direction: column; overflow: hidden; border: 1px solid rgba(217,163,95,0.38); background: linear-gradient(160deg,#111 0%,#090806 100%); box-shadow: 0 24px 80px rgba(0,0,0,0.85), 0 0 35px rgba(217,163,95,0.10); }
@@ -53,7 +53,7 @@ export const pcmsStyleSheet = `
   .pcms-analysis-subtitle { margin: 0 0 14px; color: rgba(244,199,124,0.9); font-size: 17px; letter-spacing: 0.08em; text-transform: uppercase; }
   .pcms-analysis-toolbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 16px; flex-wrap: wrap; }
   .pcms-analysis-toolbar .pcms-actions { margin-top: 0; }
-  .pcms-analysis-empty { margin: 0; padding: 24px; border: 1px dashed rgba(217,163,95,0.25); color: rgba(255,255,255,0.55); text-align: center; }
+  .pcms-analysis-empty { margin: 0; padding: 24px; border: 1px dashed rgba(217,163,95,0.25); color: #fff; text-align: center; }
   .pcms-analysis-table-wrap { width: 100%; max-height: 620px; overflow: auto; overscroll-behavior: contain; border: 1px solid rgba(217,163,95,0.22); scrollbar-color: rgba(217,163,95,0.45) rgba(255,255,255,0.03); }
   .pcms-analysis-table { min-width: 1580px; }
   .pcms-analysis-head, .pcms-analysis-row { display: grid; grid-template-columns: 220px 110px 120px 100px 230px 160px 150px 150px 260px 120px; }
@@ -72,7 +72,7 @@ export const pcmsStyleSheet = `
   .pcms-mail-form { display: grid; gap: 22px; padding: 26px; }
   .pcms-mail-languages { margin: 0; padding: 0; border: 0; }
   .pcms-mail-language-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
-  .pcms-mail-language { border: 1px solid rgba(254,145,0,0.35); border-radius: 999px; padding: 7px 12px; background: transparent; color: rgba(255,255,255,0.72); cursor: pointer; }
+  .pcms-mail-language { border: 1px solid rgba(254,145,0,0.35); border-radius: 999px; padding: 7px 12px; background: transparent; color: #fff; cursor: pointer; }
   .pcms-mail-language.is-active { border-color: #fe9100; background: rgba(254,145,0,0.12); color: #fff; }
   .pcms-mail-preview { display: grid; gap: 10px; padding: 18px; border: 1px solid rgba(254,145,0,0.22); background: rgba(254,145,0,0.035); color: #fff; }
   .pcms-view-modal { width: min(1040px, 100%); }

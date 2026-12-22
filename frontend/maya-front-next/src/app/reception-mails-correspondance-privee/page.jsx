@@ -148,12 +148,12 @@ export default async function ReceptionMailsPage({ searchParams }) {
                   <p style={{ ...serif, color: "#e8dcc8", fontSize: "17px", margin: 0 }}>
                     {m.prenom} {m.nom} {m.profil ? <span style={{ color: "rgba(217,163,95,0.55)", fontSize: "13px" }}>· {m.profil}</span> : null}
                   </p>
-                  <p style={{ ...serif, color: "rgba(255,255,255,0.30)", fontSize: "12px", margin: 0, letterSpacing: ".08em" }}>
+                  <p style={{ ...serif, color: "#fff", fontSize: "12px", margin: 0, letterSpacing: ".08em" }}>
                     {new Date(m.date).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
                   </p>
                 </div>
                 {isAssistance(m.demande) && <AccessBadge state={messageState(states, m.id)} motif={m.motif} />}
-                <p style={{ ...serif, color: "rgba(255,255,255,0.55)", fontSize: "14px", margin: "8px 0 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <p style={{ ...serif, color: "#fff", fontSize: "14px", margin: "8px 0 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {m.message}
                 </p>
               </a>
@@ -206,7 +206,7 @@ export default async function ReceptionMailsPage({ searchParams }) {
             <LogoText />
           </h1>
           <Divider />
-          <p style={{ ...serif, color: "rgba(255,255,255,0.25)", fontSize: "13px", letterSpacing: ".15em", margin: "0" }}>
+          <p style={{ ...serif, color: "#fff", fontSize: "13px", letterSpacing: ".15em", margin: "0" }}>
             {new Date(msg.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })}
           </p>
         </div>
@@ -227,7 +227,7 @@ export default async function ReceptionMailsPage({ searchParams }) {
             <div className="rmc-card">
               <p style={sectionLabelStyle}>Demande d&apos;assistance à l&apos;accès</p>
               <AccessBadge state={cur} motif={msg.motif} />
-              <p style={{ ...serif, color: "rgba(255,255,255,0.6)", fontSize: 14, lineHeight: 1.6, margin: "12px 0" }}>
+              <p style={{ ...serif, color: "#fff", fontSize: 14, lineHeight: 1.6, margin: "12px 0" }}>
                 Aucun nouveau code n&apos;est émis automatiquement. Vérifiez l&apos;identité du client, puis, si nécessaire,
                 retirez l&apos;ancien moyen d&apos;accès et procédez à une nouvelle attribution sécurisée depuis Gestion
                 (la période de six mois n&apos;est jamais réinitialisée automatiquement).
@@ -242,7 +242,7 @@ export default async function ReceptionMailsPage({ searchParams }) {
                 <button type="submit" style={{ ...serif, minHeight: 40, padding: "0 14px", background: "transparent", color: "#f4c77c", border: "1px solid #d9a35f", cursor: "pointer" }}>Enregistrer l&apos;état</button>
               </form>
               {st?.history?.length > 0 && (
-                <ul style={{ ...serif, color: "rgba(255,255,255,0.45)", fontSize: 13, margin: "12px 0 0", paddingInlineStart: 18 }}>
+                <ul style={{ ...serif, color: "#fff", fontSize: 13, margin: "12px 0 0", paddingInlineStart: 18 }}>
                   {st.history.slice().reverse().map((h, k) => <li key={k}>{new Date(h.at).toLocaleString("fr-FR")} — {MESSAGE_STATES.find((x) => x.id === h.state)?.label}{h.note ? ` · ${h.note}` : ""}</li>)}
                 </ul>
               )}
@@ -286,7 +286,7 @@ export default async function ReceptionMailsPage({ searchParams }) {
             <>
               <div style={{ borderTop: "1px solid rgba(217,163,95,0.10)", margin: "22px 0" }} />
               <p style={sectionLabelStyle}>Traduction en français</p>
-              <p style={{ ...serif, color: "rgba(255,255,255,0.72)", fontSize: "16px", lineHeight: 1.85, fontStyle: "italic", whiteSpace: "pre-wrap", margin: 0 }}>
+              <p style={{ ...serif, color: "#fff", fontSize: "16px", lineHeight: 1.85, fontStyle: "italic", whiteSpace: "pre-wrap", margin: 0 }}>
                 {translatedMessage}
               </p>
             </>

@@ -11,6 +11,8 @@ import { refreshRates, refreshIfDue, getRate, rateHistory, recordManualRate, act
 import { saveBankConfig, listBankConfigs, mask } from "./bank.mjs";
 import { generateInstructions, recordPayment, confirmPayment, acceptedCurrencies, DEFAULT_INSTRUCTION_VALIDITY_HOURS } from "./payments.mjs";
 import { dashboard, byCountry, forecast } from "./stats.mjs";
+import { commercialReport, actorsReport, actorReport, clientsReport, clientReport, harvestReport } from "./reports.mjs";
+import { readStore } from "../gestion/store.mjs";
 import { invertRate, toMinor, formatMinor } from "./money.mjs";
 import { registerCurrency, REFERENCE_CURRENCY } from "./currencies.mjs";
 import { assertAdmin } from "./permissions.mjs";
@@ -69,6 +71,13 @@ export function view(name, who, params = {}) {
     }
     case "pays": return byCountry(db, who);
     case "previsions": return forecast(db, who);
+    // V10-04 : rapports de GESTION (lecture seule).
+    case "rapport-recoltes": return harvestReport(db, who, readStore("real"));
+    case "rapport-commercial": return commercialReport(db, who, params);
+    case "rapport-acteurs": return actorsReport(db, who, params.categorie);
+    case "rapport-acteur": return actorReport(db, who, params.id);
+    case "rapport-clients": return clientsReport(db, who);
+    case "rapport-client": return clientReport(db, who, params.id);
     case "devises": {
       const lastFetches = db.prepare("SELECT provider, at, ok, detail FROM fx_fetches ORDER BY id DESC LIMIT 10").all();
       return { currencies: currencyTable(db), providers: activeProviders(db).map((p) => ({ id: p, label: PROVIDERS[p].label, attribution: PROVIDERS[p].attribution })), lastFetches, maxAgeHours: getSetting(db, "fx.maxAgeHours", DEFAULT_MAX_AGE_HOURS) };

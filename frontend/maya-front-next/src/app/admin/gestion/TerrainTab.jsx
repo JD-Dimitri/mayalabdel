@@ -8,25 +8,85 @@
 //   2. données géologiques (relief, forêt et environnement, chemins et accès) ;
 //   3. observations météo (entités datées, modifiables, supprimables ; une
 //      récolte en choisit une explicitement dans « 2. Descriptions des récoltes, fiches/codes produits »).
-import { useEffect, useRef, useState } from "react";
-import { GpsgmMap, GpsgmPointForm, CONDITIONS, SEASONS } from "./HarvestFlow";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { GpsgmMap, GpsgmPointForm, GpsgmSynthesisForm, CONDITIONS, SEASONS } from "./HarvestFlow";
 import { DeleteButton, DeleteAllButton, SelectionBar, RowCheck, useSelection } from "./Deletion";
 import { ModeBar, ModeFieldset, useEditMode } from "./EditMode";
 import { climateText } from "./PointCapture";
-import { HivePanel, phonePosition, accuracyText, LOW_ACCURACY_M } from "./HiveTools";
-import { emptyPoint, editablePoint, checkPoint, needsExactConfirm, parseCoord, applyCapture, samePlace, reliefSummary, weatherSummary, observationFromWeather } from "./gpsgmPoint.mjs";
+import { HivePanel, HarvestHives, phonePosition, accuracyText, LOW_ACCURACY_M } from "./HiveTools";
+import { emptyPoint, editablePoint, checkPoint, needsExactConfirm, parseCoord, applyCapture, samePlace, reliefSummary, weatherSummary, observationFromWeather, gpsPart, synthesisPart, joinParts, samePart } from "./gpsgmPoint.mjs";
+
+// 22/12 — deux parties, deux enregistrements qui ne se mélangent jamais (garanti par le serveur) :
+//   I.  captage : A. point GPSGM du rucher (et liste des points) ; B. ruches une par une (GPSR) ;
+//   II. synthèse du rucher : relief, environnement, accès, point montré au client.
+// Un seul état `point` ; chaque bouton n'envoie que sa partie, l'autre reste « non enregistrée ».
 
 // V5.4.34.8 — une seule carte (GpsgmMap), un seul formulaire (GpsgmPointForm), un seul état `point`.
 // L'ancien formulaire « saisie manuelle » (champ `Field` hors de portée : ReferenceError au clic
 // sur la carte, MAYA-BUG-015) et la seconde carte statique sont retirés : la latitude et la
 // longitude se saisissent dans GpsgmPointForm et déplacent le repère de la carte unique.
 
+const SAVE_POINT = "Enregistrer la localisation globale du rucher (point GPSGM)";
+const SAVE_INFO = "Enregistrer les informations relatives au rucher";
 const blank = (v) => (v === null || v === undefined ? "" : String(v));
+const fmtDate = (d) => (d ? new Date(`${d}T12:00`).toLocaleDateString("fr-FR") : "—");
 const DIRECTIONS = ["N", "NE", "E", "SE", "S", "SO", "O", "NO", "Variable"];
 const INTENSITIES = ["Calme", "Faible", "Modéré", "Fort", "Très fort", "Rafales"];
 const PERIODS = ["Matin", "Midi", "Après-midi", "Soir", "Nuit", "Journée entière"];
 const emptyObs = (siteId) => ({ siteId, date: "", time: "", period: "", conditions: "", temperatureC: "", humidityPct: "", rainMm: "", sunshine: "", windKmh: "", windDir: "", intensity: "", season: "", description: "", notes: "" });
 const editable = editablePoint;
+
+// 22/12 — point GPSGM et météo d'une récolte : choisis ici, plus dans la page des récoltes.
+// La météo choisie est copiée et datée dans la récolte : modifier l'observation ne réécrit pas l'historique.
+function HarvestWeatherForm({ snap, siteId, run, Field }) {
+  const sites = snap.harvestSites || [];
+  const [harvestId, setHarvestId] = useState("");
+  const [site, setSite] = useState(siteId);
+  const [obsId, setObsId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const h = snap.harvests.find((x) => x.id === harvestId);
+  const pointOf = (x) => x?.form?.siteId || x?.siteId || "";
+  const ownSites = (h?.form?.varieties || []).map((r) => r.siteId).filter(Boolean);
+  const linked = (x, sid) => x?.gpsgmWeather?.[sid]?.observationId || x?.form?.weatherObs?.[sid] || "";
+  const list = (snap.observations || []).filter((o) => o.siteId === site);
+  const saved = h?.gpsgmWeather?.[site];
+  const nameOf = (id) => sites.find((x) => x.id === id)?.name || "—";
+  const label = (x) => `${x.form?.year || snap.years.find((y) => y.id === x.yearId)?.year || "…"} · récolte n° ${x.number}`;
+  const obsLabel = (o) => [o.date ? fmtDate(o.date) : "sans date", o.time, o.conditions, o.temperatureC != null ? `${o.temperatureC} °C` : ""].filter(Boolean).join(" · ");
+  const pick = (id) => { const x = snap.harvests.find((y) => y.id === id); setHarvestId(id); setObsId(linked(x, site)); setMsg(null); };
+  const pickSite = (id) => { setSite(id); setObsId(linked(h, id)); setMsg(null); };
+  const save = async () => {
+    const before = pointOf(h);
+    if (before && before !== site && !ownSites.includes(site) && !window.confirm(`Le point GPSGM de cette récolte est « ${nameOf(before)} ». Le remplacer par « ${nameOf(site)} » ?`)) return;
+    setBusy(true); setMsg(null);
+    const r = await run("setHarvestWeather", { harvestId, siteId: site, observationId: obsId }, "Point GPSGM et météo de la récolte enregistrés.", undefined, (m) => setMsg({ ok: false, text: `Enregistrement refusé : ${m}` }));
+    setBusy(false);
+    if (r) setMsg({ ok: true, text: obsId ? "Point GPSGM et météo de la récolte enregistrés." : "Point GPSGM de la récolte enregistré, sans météo." });
+  };
+  const harvestSites = h ? [...new Set([pointOf(h), ...ownSites].filter(Boolean))].map((id) => sites.find((x) => x.id === id)).filter(Boolean) : [];
+  return (
+    <div className="gm-box" data-testid="recolte-meteo">
+      <p className="pcms-section-title">Observation météo de la récolte</p>
+      {!snap.harvests.length ? <p className="pcms-hint">Aucune récolte : créez-la d&apos;abord dans l&apos;onglet 2.</p> : (
+        <>
+          <div className="pcms-form-grid">
+            <Field label="Récolte" required><select className="pcms-select" value={harvestId} onChange={(e) => pick(e.target.value)}><option value="">— choisir —</option>{snap.harvests.map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select></Field>
+            <Field label="Point GPSGM de la récolte" required><select className="pcms-select" value={site} onChange={(e) => pickSite(e.target.value)}>{sites.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+            <Field label="Météo de la récolte"><select className="pcms-select" value={list.some((o) => o.id === obsId) ? obsId : ""} onChange={(e) => { setObsId(e.target.value); setMsg(null); }}><option value="">— aucune —</option>{list.map((o) => <option key={o.id} value={o.id}>{obsLabel(o)}</option>)}</select></Field>
+          </div>
+          {!list.length && <p className="pcms-hint">Aucune observation pour ce point : ajoutez-en une ci-dessus.</p>}
+          {saved && <p className="pcms-hint">Déjà enregistrée dans la récolte : {[saved.date ? fmtDate(saved.date) : "", saved.conditions, saved.temperatureC != null ? `${saved.temperatureC} °C` : "", saved.humidityPct != null ? `${saved.humidityPct} %` : "", saved.wind].filter(Boolean).join(" · ") || "saisie manuelle antérieure"}</p>}
+          <div className="pcms-actions">
+            <button type="button" className="pcms-btn pcms-btn-primary" disabled={busy || !harvestId || !site} onClick={save}>{busy ? "Enregistrement…" : "Enregistrer le point et la météo de la récolte"}</button>
+          </div>
+          {msg && <p className={msg.ok ? "pcms-notice" : "pcms-error"} role={msg.ok ? "status" : "alert"}>{msg.text}</p>}
+          {h && harvestSites.length > 0 && <HarvestHives key={`${h.id}|${h.hives?.updatedAt || ""}`} harvest={h} sites={harvestSites} hives={snap.hives || []} run={run} />}
+        </>
+      )}
+    </div>
+  );
+}
 
 function ObservationForm({ value, onChange, onSave, onCancel, busy, Field }) {
   const o = value;
@@ -70,7 +130,9 @@ export default function TerrainTab({ snap, run, ui }) {
   // Instantané de référence du point ouvert : détecte les modifications non enregistrées.
   const [pointBase, setPointBase] = useState("");
   const [pointMsg, setPointMsg] = useState(null);
+  const [synthMsg, setSynthMsg] = useState(null);
   const pointMode = useEditMode(!point?.id);
+  const synthEdit = useEditMode(false);
   // 11/12 — captage automatique après le clic : altitude, relief 1 km, climat, météo du moment, adresse.
   // Il tourne en arrière-plan : le formulaire reste ouvert et modifiable pendant le captage, et seuls
   // les champs encore vides sont remplis à l'arrivée (applyCapture). Un captage dépassé est ignoré.
@@ -97,9 +159,14 @@ export default function TerrainTab({ snap, run, ui }) {
     setCapture({ state: "ok", text: filled.length ? `Captage terminé : ${filled.join(", ")}. Vérifiez puis complétez le formulaire avant d'enregistrer.` : "Captage terminé : les champs étaient déjà remplis, rien n'a été remplacé (données de captage mises à jour)." });
   };
   const pointCoords = () => { const la = parseCoord(point?.lat), lo = parseCoord(point?.lon); return Number.isFinite(la) && Number.isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180 ? { lat: la, lon: lo } : null; };
-  const openPoint = (p) => { stopCapture(); setPoint(p); setPointBase(p ? JSON.stringify(p) : ""); setPointMsg(null); pointMode.view(); };
-  // Nouveau point : toujours « non enregistré » ; point existant : différent de l'instantané.
-  const pointDirty = Boolean(point) && (!point.id || JSON.stringify(point) !== pointBase);
+  const openPoint = (p) => { stopCapture(); setPoint(p); setPointBase(p ? JSON.stringify(p) : ""); setPointMsg(null); setSynthMsg(null); pointMode.view(); synthEdit.view(); };
+  // Nouveau point : toujours « non enregistré » ; point existant : chaque partie se compare à l'instantané.
+  const base = useMemo(() => (pointBase ? JSON.parse(pointBase) : null), [pointBase]);
+  const gpsDirty = Boolean(point) && (!point.id || !samePart(gpsPart, point, base));
+  const synthDirty = Boolean(point) && !samePart(synthesisPart, point, base);
+  const pointDirty = gpsDirty || synthDirty;
+  // Le captage remplit la synthèse : elle passe alors en édition, à vérifier puis à enregistrer.
+  const synthMode = !point?.id ? "create" : synthDirty || !synthEdit.isView ? "edit" : "view";
   const closePoint = () => {
     if (pointDirty && !window.confirm("Des modifications du point GPSGM ne sont pas enregistrées. Fermer sans enregistrer ?")) return;
     openPoint(null); setObs(null);
@@ -117,28 +184,49 @@ export default function TerrainTab({ snap, run, ui }) {
   useEffect(() => () => setDirty?.(false), [setDirty]);
   const usedBy = (s) => snap.harvests.filter((h) => h.siteId === s.id || h.form?.siteId === s.id || (h.form?.varieties || []).some((r) => r.siteId === s.id)).length;
   const obsUse = (o) => snap.harvests.filter((h) => Object.values(h.form?.weatherObs || {}).includes(o.id) || Object.values(h.gpsgmWeather || {}).some((w) => w?.observationId === o.id)).length;
-  const fmtDate = (d) => (d ? new Date(`${d}T12:00`).toLocaleDateString("fr-FR") : "—");
 
   const savePoint = async () => {
     if (!point || busy) return;
     const invalid = checkPoint(point);
     if (invalid) { setPointMsg({ ok: false, text: invalid }); return; }
-    const saved = point.id ? sites.find((s) => s.id === point.id) : null;
-    const exact = needsExactConfirm(point, saved);
-    if (exact === "missing") { setPointMsg({ ok: false, text: "Publication du point exact : cochez la validation sous « Publication du point », ou choisissez le point approché." }); return; }
-    if (exact === "confirm" && !window.confirm("Confirmer la publication du point GPS EXACT de ce rucher aux clients détenteurs d'un code ?\n\nSans confirmation, rien n'est enregistré.")) return;
     setBusy(true); setPointMsg(null);
-    const payload = { ...point, lat: String(point.lat).trim().replace(",", "."), lon: String(point.lon).trim().replace(",", "."), name: point.name.trim() || `Point GPSGM ${sites.length + 1}` };
-    const r = await run("saveHarvestSite", payload, "Point GPSGM enregistré (GPS, données géologiques).", undefined, (m) => setPointMsg({ ok: false, text: `Enregistrement refusé : ${m}` }));
+    // Uniquement le point GPS : ni relief, ni fiche rucher, ni publication.
+    const { apiary, ...gps } = gpsPart(point);
+    const payload = { id: point.id, ...gps, terrain: gps.terrain || undefined, apiary, lat: String(point.lat).trim().replace(",", "."), lon: String(point.lon).trim().replace(",", "."), name: String(point.name).trim() || `Point GPSGM ${sites.length + 1}` };
+    const r = await run("saveGpsPoint", payload, "Point GPSGM enregistré.", undefined, (m) => setPointMsg({ ok: false, text: `Enregistrement refusé : ${m}` }));
     setBusy(false);
-    if (r) { openPoint(editable(r)); setPointMsg({ ok: true, text: "Point GPSGM enregistré." }); }
+    if (!r) return;
+    const saved = editable(r);
+    const pending = !samePart(synthesisPart, point, saved);
+    setPointBase(JSON.stringify(saved));
+    setPoint((p) => joinParts(saved, p)); // la synthèse en cours de saisie est conservée, non enregistrée
+    pointMode.view();
+    setPointMsg({ ok: true, text: pending ? "Point GPSGM enregistré (lui seul). La synthèse du rucher, partie II, reste à vérifier puis à enregistrer." : "Point GPSGM enregistré." });
   };
+  const saveSynthesis = async () => {
+    if (!point?.id || busy) return false;
+    const exact = needsExactConfirm(point, sites.find((s) => s.id === point.id));
+    if (exact === "missing") { setSynthMsg({ ok: false, text: "Publication du point exact : cochez la validation sous « Publication du point », ou choisissez le point approché." }); return false; }
+    if (exact === "confirm" && !window.confirm("Confirmer la publication du point GPS EXACT de ce rucher aux clients détenteurs d'un code ?\n\nSans confirmation, rien n'est enregistré.")) return false;
+    setBusy(true); setSynthMsg(null);
+    const r = await run("saveSiteSynthesis", { id: point.id, ...synthesisPart(point) }, "Informations relatives au rucher enregistrées.", undefined, (m) => setSynthMsg({ ok: false, text: `Enregistrement refusé : ${m}` }));
+    setBusy(false);
+    if (!r) return false;
+    const saved = editable(r);
+    setPointBase(JSON.stringify(saved));
+    setPoint((p) => joinParts(p, saved)); // une correction du point GPS en cours reste non enregistrée
+    synthEdit.view();
+    setSynthMsg({ ok: true, text: "Informations relatives au rucher enregistrées. Le point GPS n'a pas été modifié." });
+    return true;
+  };
+  // Bouton de fin de formulaire : les informations du rucher et, si elle est ouverte, l'observation météo.
+  const saveInformation = async () => { if ((!synthDirty || await saveSynthesis()) && obs) await saveObs(); };
   const pickOnMap = (pt) => {
     if (point?.id && pointDirty && !window.confirm("Des modifications du point ouvert ne sont pas enregistrées. Créer un nouveau point à cet endroit ?")) return;
     setObs(null); setPointMsg(null);
     // Nouveau point déjà ouvert : le clic déplace son repère (saisie conservée). Sinon : nouveau point.
     if (point && !point.id) setPoint({ ...point, lat: String(pt.lat), lon: String(pt.lon) });
-    else { const fresh = emptyPoint(); setPointBase(JSON.stringify(fresh)); pointMode.view(); setPoint(emptyPoint(pt)); }
+    else { const fresh = emptyPoint(); setPointBase(JSON.stringify(fresh)); pointMode.view(); synthEdit.view(); setSynthMsg(null); setPoint(emptyPoint(pt)); }
     // Le formulaire s'ouvre tout de suite ; le captage le complète ensuite sans le bloquer.
     capturePoint(pt.lat, pt.lon);
   };
@@ -165,7 +253,7 @@ export default function TerrainTab({ snap, run, ui }) {
       const p = await phonePosition();
       focusOn(p);
       pickOnMap({ lat: p.lat, lon: p.lon });
-      setOnsiteMsg({ ok: p.accuracyM === null || p.accuracyM <= LOW_ACCURACY_M, text: `Point GPSGM capté sur place (${accuracyText(p.accuracyM)}). Le formulaire se remplit automatiquement ; corrigez si besoin puis « Enregistrer le point GPSGM ». Placez-vous ensuite devant chaque ruche pour capter son point GPSR.` });
+      setOnsiteMsg({ ok: p.accuracyM === null || p.accuracyM <= LOW_ACCURACY_M, text: `Point GPSGM capté sur place (${accuracyText(p.accuracyM)}). Le formulaire se remplit automatiquement ; corrigez si besoin puis « ${SAVE_POINT} ». Placez-vous ensuite devant chaque ruche pour capter son point GPSR.` });
     } catch (e) { setOnsiteMsg({ ok: false, text: e.message }); }
     setLocating(false);
   };
@@ -176,6 +264,8 @@ export default function TerrainTab({ snap, run, ui }) {
   return (
     <section className="pcms-panel">
       <p className="pcms-panel-title">1. Données terrestres — carte GPSGM</p>
+      <h2 className="tt-part">I. Captage</h2>
+      <h3 className="tt-sub">A. Point GPSGM : captage du point GPS du rucher lui-même</h3>
       <p className="pcms-hint">GPSGM : point GPS géo-météorologique. Un clic sur la carte = un point ; chaque point réunit ses données GPS, ses données géologiques et ses observations météo. Les coordonnées exactes restent internes.</p>
       <div className="gm-capture-modes">
         <div className="gm-capture-mode">
@@ -193,12 +283,12 @@ export default function TerrainTab({ snap, run, ui }) {
       {point ? (
         <div className="tt-map-actions" data-testid="gpsgm-point">
           {/* Enregistrement directement sous la carte, puis l'unique formulaire du point. */}
-          <ModeBar mode={pointMode.mode} busy={busy} dirty={pointDirty} saveLabel="Enregistrer le point GPSGM" editLabel="Modifier le point"
+          <ModeBar mode={pointMode.mode} busy={busy} dirty={gpsDirty} saveLabel={SAVE_POINT} editLabel="Modifier le point"
             onEdit={pointMode.edit} onSave={savePoint}
             onCancel={() => {
               if (pointMode.mode === "create") { closePoint(); return; }
-              if (pointDirty && !window.confirm("Annuler les modifications non enregistrées du point ?")) return;
-              setPoint(JSON.parse(pointBase)); setPointMsg(null); pointMode.view();
+              if (gpsDirty && !window.confirm("Annuler les modifications non enregistrées du point ?")) return;
+              setPoint(joinParts(base, point)); setPointMsg(null); pointMode.view();
             }}
             onReset={() => { if (!window.confirm("Réinitialiser la saisie du nouveau point (coordonnées conservées) ?")) return; setPoint(emptyPoint(point)); setPointMsg(null); }}
             deleteSlot={point.id ? <DeleteButton kind="site" id={point.id} ctx={{ ...del, done: (m) => { openPoint(null); del.done(m); } }} /> : null}
@@ -223,7 +313,7 @@ export default function TerrainTab({ snap, run, ui }) {
                 </dl>
               )}
             </div>
-            <GpsgmPointForm value={point} onChange={setPoint} ApiarySheet={ApiarySheet} Field={Field} />
+            <GpsgmPointForm value={point} onChange={setPoint} Field={Field} />
           </ModeFieldset>
         </div>
       ) : null}
@@ -254,9 +344,30 @@ export default function TerrainTab({ snap, run, ui }) {
       ) : <p className="pcms-analysis-empty">Aucun point : cliquez sur la carte ou saisissez des coordonnées.</p>}
 
 
-      {point?.id && sites.some((s) => s.id === point.id) && (
+      <h3 className="tt-sub">B. Captage des ruches une par une (GPSR)</h3>
+      {point?.id && sites.some((s) => s.id === point.id) ? (
         <HivePanel site={sites.find((s) => s.id === point.id)} hives={snap.hives || []} harvests={snap.harvests || []} run={run} onFocus={(pt) => { focusOn(pt); requestAnimationFrame(() => document.querySelector(".gm-root .hf-map")?.scrollIntoView?.({ block: "start", behavior: "smooth" })); }} />
+      ) : (
+        <p className="pcms-analysis-empty">{point ? "Enregistrez d'abord le point GPSGM du rucher : ses ruches se captent ensuite ici." : "Ouvrez un rucher (« Consulter / modifier » dans la liste ci-dessus) pour capter ses ruches."}</p>
       )}
+
+      <h2 className="tt-part">II. Synthèse suite au captage du point GPSGM du rucher</h2>
+      {point ? (
+        <div data-testid="gpsgm-synthese">
+          {point.id ? (
+            <ModeBar mode={synthMode} busy={busy} dirty={synthDirty} saveLabel={SAVE_INFO} editLabel="Modifier les informations du rucher"
+              onEdit={() => { setSynthMsg(null); synthEdit.edit(); }} onSave={saveSynthesis}
+              onCancel={() => {
+                if (synthDirty && !window.confirm("Annuler les modifications non enregistrées de la synthèse ?")) return;
+                setPoint(joinParts(point, base)); setSynthMsg(null); synthEdit.view();
+              }} />
+          ) : <p className="pcms-hint">Remplie par le captage. Enregistrez d&apos;abord le point GPSGM (partie I) ; la synthèse s&apos;enregistre ensuite ici, séparément.</p>}
+          {synthMsg && <p className={synthMsg.ok ? "pcms-notice" : "pcms-error"} role={synthMsg.ok ? "status" : "alert"}>{synthMsg.text}</p>}
+          <ModeFieldset mode={synthMode}>
+            <GpsgmSynthesisForm value={point} onChange={setPoint} ApiarySheet={ApiarySheet} Field={Field} />
+          </ModeFieldset>
+        </div>
+      ) : <p className="pcms-analysis-empty">Captez un point ou ouvrez un rucher de la liste pour voir sa synthèse.</p>}
       {point?.id && (
         <div className="gm-box">
           <div className="pcms-actions" style={{ marginTop: 0, alignItems: "center" }}>
@@ -285,6 +396,7 @@ export default function TerrainTab({ snap, run, ui }) {
             </table></div>
           ) : <p className="pcms-hint">Aucune observation pour ce point.</p>}
           {obs && <ObservationForm value={obs} onChange={setObs} onSave={saveObs} onCancel={() => setObs(null)} busy={busy} Field={Field} />}
+          <HarvestWeatherForm key={point.id} snap={snap} siteId={point.id} run={run} Field={Field} />
         </div>
       )}
       {observations.length > 0 && (
@@ -312,6 +424,16 @@ export default function TerrainTab({ snap, run, ui }) {
           </table></div>
           <DeleteAllButton kind="reading" ctx={del} label="Tout supprimer (relevés)" />
         </details>
+      )}
+
+      {point && (
+        <div className="gm-box" data-testid="rucher-fin">
+          <div className="pcms-actions" style={{ marginTop: 0 }}>
+            <button type="button" className="pcms-btn pcms-btn-primary" disabled={busy || !point.id || !(synthDirty || obs)} onClick={saveInformation}>{busy ? "Enregistrement…" : SAVE_INFO}</button>
+          </div>
+          <p className="pcms-hint" style={{ margin: 0 }}>{!point.id ? "Enregistrez d'abord la localisation globale du rucher (partie I)." : synthDirty || obs ? "Enregistre la partie II et l'observation météo ouverte. Le point GPS n'est pas modifié." : "Aucune modification à enregistrer."}</p>
+          {synthMsg && <p className={synthMsg.ok ? "pcms-notice" : "pcms-error"} role={synthMsg.ok ? "status" : "alert"}>{synthMsg.text}</p>}
+        </div>
       )}
     </section>
   );

@@ -73,7 +73,7 @@ export const uploadsCss = `
   .gm-fp-thumb { width:44px; height:44px; object-fit:cover; }
   .gm-fp-ico { width:44px; height:44px; display:grid; place-items:center; border:1px solid rgba(217,163,95,.5); color:#f4c77c; font-size:12px; letter-spacing:.08em; }
   .gm-fp-name { color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .gm-fp-size { color:rgba(255,255,255,.75); font-size:13px; white-space:nowrap; }
+  .gm-fp-size { color:#fff; font-size:13px; white-space:nowrap; }
   .gm-fp-total { color:#fff; font-size:14px; } .gm-fp-total.is-over { color:#ff9c9c; font-weight:700; }
   @media (max-width:520px) { .gm-fp-list li { grid-template-columns:44px minmax(0,1fr) auto; } .gm-fp-size { grid-column:2; } }
 `;

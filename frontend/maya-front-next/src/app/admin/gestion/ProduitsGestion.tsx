@@ -118,7 +118,7 @@ export default function ProduitsGestion() {
   }
 
   if (loading) {
-    return <p style={{ ...serif, color: "rgba(255,255,255,0.4)", textAlign: "center", fontSize: "20px" }}>Chargement…</p>;
+    return <p style={{ ...serif, color: "#fff", textAlign: "center", fontSize: "20px" }}>Chargement…</p>;
   }
 
   return (

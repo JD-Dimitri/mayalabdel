@@ -29,7 +29,7 @@ export async function GET(request) {
   try {
     const name = url.searchParams.get("vue") || "dashboard";
     if (name === "devises" || name === "dashboard") await autoRefresh();
-    if (["dashboard", "stock", "gestion", "ouverture", "etat"].includes(name)) await autoSync();
+    if (["dashboard", "stock", "gestion", "ouverture", "etat"].includes(name) || name.startsWith("rapport-")) await autoSync();
     return NextResponse.json({ ok: true, data: safe(view(name, ADMIN, Object.fromEntries(url.searchParams))) });
   } catch (e) {
     return fail(e);

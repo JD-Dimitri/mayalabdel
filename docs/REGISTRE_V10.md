@@ -239,8 +239,19 @@ Le registre V9 annonçait 62 % en A. Les deux chiffres ne sont pas comparables :
 |---|---|---|---|---|---|
 | V10-00 | Bilan exhaustif, identification du correctif serveur, règle commerciale définitive | — | `c7fa3c8`, `b5b6085` | ✅ | s.o. |
 | V10-00b | Correctif serveur du 16/12 intégré dans Git et fusionné avec V9.2-02 (sélecteur réduit + code en 4 cases) ; planchers de lisibilité mobile (16 px, 14 px, 44 px) ; retrait de la restriction « fiches seulement » des clients de collaborateur ou de partenaire | 230/230 ; eslint 0 erreur ; build local ; **recette navigateur 52/52** (PC 1440 et mobile 375 : portail, connexion compacte, mot de passe puis code pour collaborateur, client et Admin, aucune session avant le code, code de nouveau exigé après déconnexion, changement de langue sans reconnexion, pré-réservation d'un client de collaborateur acceptée, réservation bloquée par le verrou fermé, page Sécurité) | `48f0575` | ✅ | ✅ V10-01, 16/12 à 22 h 21, BUILD_ID `tpiU-vJ7__EdY9cDYJ3-S` ; connexion Admin réelle avec code confirmée par Dimitri — `JOURNAL_DEPLOIEMENT_V10_01.md` |
+| V10-04 | **Cinq rapports dans GESTION, en lecture seule** (§011 à §016) : récoltes ; commandes et réservations (12 indicateurs cliquables + disponibles, 11 filtres) ; collaborateurs ; partenaires ; clients. Zone « Supervision commerciale » en tête du tableau de bord. Page `/admin/gestion/rapports`. Aucune deuxième base : `src/lib/commerce/reports.mjs` lit le Suivi de production et la Gestion | 244/244 ; eslint 0 erreur ; build local réussi | recette navigateur 124/124 (1440, 768, 375 et 320 px) | ✅ | voir `JOURNAL_DEPLOIEMENT_V10_04.md` |
+| V10-04b | Demande du 22/12, onglet « 1. Données GPS » : **I.** captage (**A.** point GPSGM du rucher et liste des points ; **B.** ruches une par une) ; **II.** synthèse du rucher. Deux enregistrements séparés, garantis par le serveur : « Enregistrer la localisation globale du rucher (point GPSGM) » et « Enregistrer les informations relatives au rucher » (aussi en fin de formulaire). Récolte : « Enregistrer la récolte » placé juste après le bilan de répartition des bocaux. Le bloc « 3. Point GPSGM et météo » quitte la page des récoltes : point, météo et ruches de la récolte se choisissent dans l'onglet 1, formulaire « Observation météo de la récolte » | 244/244 ; eslint 0 erreur ; build local réussi | recette navigateur 58/58 (1440 et 375 px) | ✅ | voir `JOURNAL_DEPLOIEMENT_V10_04.md` |
+| V10-04c | Demande du 22/12 : **textes blancs en blanc plein** dans les espaces privés (administration, Gestion, rapports, suivi, produits, messagerie, espaces collaborateur et partenaire). Ils étaient affichés entre 25 et 85 % d'opacité. Dorés, couleurs d'état et site public inchangés | 244/244 ; eslint 0 erreur ; build local réussi | 20 écrans contrôlés dans le navigateur : aucun texte blanc atténué | ✅ | voir `JOURNAL_DEPLOIEMENT_V10_04.md` |
 
 Recette faite sur un serveur local isolé : données fictives, courriels capturés localement (aucun envoi réel), aucun accès aux données de production.
+
+### V10-04 — ce qui reste à faire ou à savoir
+
+- **Rapport des récoltes des collaborateurs, partenaires et clients (§011)** : pas encore livré. Le rapport actuel est réservé à Admin ; la version limitée aux informations autorisées, en six langues, relève de V10-05.
+- **Récoltes à venir** : aucune prévision n'est inventée. Une récolte apparaît « à venir » si elle n'a aucun bocal et une date future ou absente. Le statut enregistré ne suffit pas : il vaut « planifiée » par défaut, même récolte faite.
+- **Commandes en attente de paiement** : réservations dont les instructions de virement sont actives ou dont le virement est signalé. Elles font partie des réservations.
+- **Période** : elle porte sur la date de la demande ou de la réservation, pas sur celle du paiement.
+- Les quantités commercialisables restent à 0 en production tant qu'aucun article n'est composé (conditionnements à valider par Abdel).
 
 ---
 
@@ -267,3 +278,5 @@ Recette faite sur un serveur local isolé : données fictives, courriels captur�
 - **Gauges (V10, 26 domains):** code 64 %, validated in production 28 %.
 - **V10-00b delivered (`48f0575`, not deployed):** the server patch is merged into Git with the 4-box code input, mobile readability floors added (16 px fields, 44 px touch targets), the "product sheets only" restriction removed for clients of associates and partners; 230/230 tests, browser acceptance 52/52 (desktop and mobile).
 - **Proposed order:** V10-00b (merge the server patch) → V10-01 (deploy the Admin code with Dimitri present) → V10-04 (read-only reports) → V10-02 → V10-03 → V10-05 to V10-10.
+- **V10-04 (22 Dec):** five read-only reports in GESTION (harvests, orders and reservations, collaborators, partners, clients) with clickable figures and filters, reusing the existing data. The restricted harvest report for the other roles is still to do (V10-05).
+- **V10-04b (22 Dec):** the GPS tab is split into capture (A. apiary point, B. hives one by one) and apiary summary, with two separate saves enforced by the server.

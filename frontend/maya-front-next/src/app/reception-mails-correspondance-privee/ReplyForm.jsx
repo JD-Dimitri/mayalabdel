@@ -237,7 +237,7 @@ export default function ReplyForm({ id, lang, langInfo, senderName, senderEmail 
             {isNonFr ? ` et traduite en ${targetLangInfo.name}` : ""}.
           </p>
           {sentTo.length > 0 && (
-            <p style={{ ...serif, color: "rgba(255,255,255,0.35)", fontSize: "13px", textAlign: "center", margin: "0 0 4px", letterSpacing: ".04em" }}>
+            <p style={{ ...serif, color: "#fff", fontSize: "13px", textAlign: "center", margin: "0 0 4px", letterSpacing: ".04em" }}>
               {sentTo.join(" · ")}
             </p>
           )}
@@ -285,7 +285,7 @@ export default function ReplyForm({ id, lang, langInfo, senderName, senderEmail 
               onFocus={(e) => (e.target.style.borderBottomColor = "rgba(244,199,124,0.65)")}
               onBlur={(e) => (e.target.style.borderBottomColor = "rgba(217,163,95,0.28)")}
             />
-            <span style={{ ...serif, display: "block", color: "rgba(255,255,255,0.28)", fontSize: "12px", letterSpacing: ".06em", marginTop: "6px" }}>
+            <span style={{ ...serif, display: "block", color: "#fff", fontSize: "12px", letterSpacing: ".06em", marginTop: "6px" }}>
               Plusieurs adresses possibles, séparées par une virgule ou un point-virgule.
             </span>
             {invalid.length > 0 && (
@@ -359,7 +359,7 @@ export default function ReplyForm({ id, lang, langInfo, senderName, senderEmail 
           {isNonFr && (
             <div style={{ ...serif, margin: "12px 0 0" }}>
               {translationStatus === "idle" && (
-                <p style={{ color: "rgba(255,255,255,0.40)", fontSize: "13px", margin: 0, letterSpacing: ".06em" }}>
+                <p style={{ color: "#fff", fontSize: "13px", margin: 0, letterSpacing: ".06em" }}>
                   Cliquez sur {targetLangInfo.name} après avoir écrit le message pour afficher sa traduction.
                 </p>
               )}
