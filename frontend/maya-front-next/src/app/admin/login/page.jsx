@@ -337,7 +337,7 @@ export default function AdminLoginPage() {
 
       {/* ─── PANNEAU GLASSMORPHISME ─── */}
       <div
-        className="relative w-full max-w-[220px] px-5 py-6"
+        className={`relative w-full ${defi ? "max-w-[480px]" : "max-w-[220px]"} px-5 py-6`}
         style={{
           background: "linear-gradient(145deg, rgba(30,22,5,0.72) 0%, rgba(12,9,3,0.85) 100%)",
           backdropFilter: "blur(18px) saturate(1.4)",
@@ -406,7 +406,7 @@ export default function AdminLoginPage() {
             </p>
             <CodeInput
               value={code} onChange={setCode} disabled={loading} label="Code de vérification"
-              boxStyle={{ background:"transparent", color:"#f4e4b0", fontFamily:"var(--font-cormorant),serif", border:"1px solid rgba(217,163,95,0.45)", fontSize:18, width:"4.6ch", minWidth:0, padding:"0 2px" }}
+              boxStyle={{ background:"transparent", color:"#f4e4b0", fontFamily:"var(--font-cormorant),serif", border:"1px solid rgba(217,163,95,0.45)" }}
             />
             <p className="text-center" aria-live="polite" style={{ fontFamily:"var(--font-cormorant),serif", fontSize:"13px", color:"rgba(244,199,124,0.75)" }}>
               {restant > 0 ? <>Code valable encore <span dir="ltr">{mmss(restant)}</span></> : "Code expiré : demandez-en un nouveau."}

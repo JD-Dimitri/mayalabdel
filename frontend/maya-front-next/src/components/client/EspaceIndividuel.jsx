@@ -346,7 +346,7 @@ const CSS = `
 .ei-champ { display:flex; flex-direction:column; gap:6px; font-size:16px; color:#fff; min-width:0; }
 .ei-requis { font-weight:700; }
 .ei-champ input, .ei-champ select, .ei-champ textarea { background:#fff; color:#000; border:1px solid #d9a35f; border-radius:0; min-height:46px; padding:8px 12px; font:inherit; font-size:16px; width:100%; }
-.ei-case { background:#fff; color:#000; border:1px solid #d9a35f; border-radius:0; font-family:inherit; min-width:0; flex:1 1 0; max-width:6ch; }
+.ei-case { background:#fff; color:#000; border:1px solid #d9a35f; border-radius:0; font-family:inherit; }
 .ei-btn { min-height:46px; padding:8px 24px; background:transparent; color:#f4c77c; border:1.5px solid #d9a35f; border-radius:999px; font:inherit; font-size:16px; cursor:pointer; }
 a.ei-btn { display:inline-flex; align-items:center; text-decoration:none; }
 .ei-retour { margin:0 0 26px; }
@@ -377,7 +377,7 @@ a.ei-btn { display:inline-flex; align-items:center; text-decoration:none; }
 .ei-compact:has(.ei-etroit) { --ech: 0.5; }
 .ei-compact:has(.ei-etroit) .ei-titre { font-size: max(calc(clamp(24px,5.4vw,42px) * var(--ech)), 20px); margin-bottom: calc(30px * var(--ech)); }
 .ei-compact:has(.ei-etroit) .ei-etroit { max-width: max(calc(420px * var(--ech)), 260px); gap: calc(16px * var(--ech)); margin-block: calc(14px * var(--ech)); }
-.ei-compact:has(.ei-etroit) .ei-etroit:has(.ei-case) { max-width: 420px; }
+.ei-compact:has(.ei-etroit) .ei-etroit:has(.ei-case) { max-width: 480px; }
 .ei-compact:has(.ei-etroit) .ei-form h2 { font-size: max(calc(21px * var(--ech)), 16px); }
 .ei-compact:has(.ei-etroit) .ei-champ { font-size: max(calc(16px * var(--ech)), 14px); gap: calc(6px * var(--ech)); }
 .ei-compact:has(.ei-etroit) .ei-champ input, .ei-compact:has(.ei-etroit) .ei-champ select, .ei-compact:has(.ei-etroit) .ei-champ textarea { min-height: 44px; padding: calc(8px * var(--ech)) calc(12px * var(--ech)); font-size: 16px; }

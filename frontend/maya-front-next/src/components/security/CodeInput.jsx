@@ -57,7 +57,7 @@ export default function CodeInput({ value, onChange, disabled = false, label = "
   }
 
   return (
-    <div dir="ltr" role="group" aria-label={label} className={className} style={{ display: "flex", gap: 8, justifyContent: "center", alignItems: "center", direction: "ltr" }}>
+    <div dir="ltr" role="group" aria-label={label} className={className} style={{ display: "flex", width: "100%", gap: "clamp(3px, 1vw, 8px)", justifyContent: "center", alignItems: "center", direction: "ltr" }}>
       {parts.map((p, i) => (
         <span key={i} style={{ display: "contents" }}>
           {i > 0 && <span aria-hidden="true" style={{ opacity: 0.6 }}>-</span>}
@@ -76,7 +76,7 @@ export default function CodeInput({ value, onChange, disabled = false, label = "
             aria-label={boxLabel(i)}
             data-testid={`code-case-${i + 1}`}
             className={boxClassName}
-            style={{ width: "5.2ch", minHeight: 48, textAlign: "center", fontSize: 20, letterSpacing: "0.12em", fontVariantNumeric: "tabular-nums", textTransform: "uppercase", direction: "ltr", ...boxStyle }}
+            style={{ flex: "1 1 0", width: "100%", minWidth: 0, maxWidth: 104, minHeight: 58, padding: 0, textAlign: "center", fontSize: "clamp(16px, 4.6vw, 21px)", letterSpacing: 0, fontVariantNumeric: "tabular-nums", textTransform: "uppercase", direction: "ltr", ...boxStyle }}
           />
         </span>
       ))}
