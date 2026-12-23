@@ -38,6 +38,8 @@ const editable = editablePoint;
 
 // 22/12 — point GPSGM et météo d'une récolte : choisis ici, plus dans la page des récoltes.
 // La météo choisie est copiée et datée dans la récolte : modifier l'observation ne réécrit pas l'historique.
+// La météo relevée au captage du point est proposée d'office ; choisie, elle devient une observation du point.
+const CAPTAGE = "captage";
 function HarvestWeatherForm({ snap, siteId, run, Field }) {
   const sites = snap.harvestSites || [];
   const [harvestId, setHarvestId] = useState("");
@@ -54,13 +56,27 @@ function HarvestWeatherForm({ snap, siteId, run, Field }) {
   const nameOf = (id) => sites.find((x) => x.id === id)?.name || "—";
   const label = (x) => `${x.form?.year || snap.years.find((y) => y.id === x.yearId)?.year || "…"} · récolte n° ${x.number}`;
   const obsLabel = (o) => [o.date ? fmtDate(o.date) : "sans date", o.time, o.conditions, o.temperatureC != null ? `${o.temperatureC} °C` : ""].filter(Boolean).join(" · ");
-  const pick = (id) => { const x = snap.harvests.find((y) => y.id === id); setHarvestId(id); setObsId(linked(x, site)); setMsg(null); };
-  const pickSite = (id) => { setSite(id); setObsId(linked(h, id)); setMsg(null); };
+  // Météo du captage de ce point, sauf si elle existe déjà parmi ses observations.
+  const captureOf = (sid) => {
+    const o = observationFromWeather(sid, sites.find((x) => x.id === sid)?.terrain?.weather);
+    return o && (o.date || o.conditions || o.temperatureC) ? o : null;
+  };
+  const sameCapture = (sid) => { const c = captureOf(sid); return c && (snap.observations || []).find((o) => o.siteId === sid && o.date === c.date && o.time === c.time && o.description === c.description); };
+  const suggested = (x, sid) => linked(x, sid) || sameCapture(sid)?.id || (captureOf(sid) ? CAPTAGE : "");
+  const capture = sameCapture(site) ? null : captureOf(site);
+  const pick = (id) => { const x = snap.harvests.find((y) => y.id === id); setHarvestId(id); setObsId(x ? suggested(x, site) : ""); setMsg(null); };
+  const pickSite = (id) => { setSite(id); setObsId(h ? suggested(h, id) : ""); setMsg(null); };
   const save = async () => {
     const before = pointOf(h);
     if (before && before !== site && !ownSites.includes(site) && !window.confirm(`Le point GPSGM de cette récolte est « ${nameOf(before)} ». Le remplacer par « ${nameOf(site)} » ?`)) return;
     setBusy(true); setMsg(null);
-    const r = await run("setHarvestWeather", { harvestId, siteId: site, observationId: obsId }, "Point GPSGM et météo de la récolte enregistrés.", undefined, (m) => setMsg({ ok: false, text: `Enregistrement refusé : ${m}` }));
+    let observationId = obsId;
+    if (obsId === CAPTAGE) {
+      const o = await run("saveObservation", capture, "Météo du captage ajoutée aux observations du point.", undefined, (m) => setMsg({ ok: false, text: `Enregistrement refusé : ${m}` }));
+      if (!o) { setBusy(false); return; }
+      observationId = o.id; setObsId(o.id);
+    }
+    const r = await run("setHarvestWeather", { harvestId, siteId: site, observationId }, "Point GPSGM et météo de la récolte enregistrés.", undefined, (m) => setMsg({ ok: false, text: `Enregistrement refusé : ${m}` }));
     setBusy(false);
     if (r) setMsg({ ok: true, text: obsId ? "Point GPSGM et météo de la récolte enregistrés." : "Point GPSGM de la récolte enregistré, sans météo." });
   };
@@ -73,9 +89,9 @@ function HarvestWeatherForm({ snap, siteId, run, Field }) {
           <div className="pcms-form-grid">
             <Field label="Récolte" required><select className="pcms-select" value={harvestId} onChange={(e) => pick(e.target.value)}><option value="">— choisir —</option>{snap.harvests.map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select></Field>
             <Field label="Point GPSGM de la récolte" required><select className="pcms-select" value={site} onChange={(e) => pickSite(e.target.value)}>{sites.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
-            <Field label="Météo de la récolte"><select className="pcms-select" value={list.some((o) => o.id === obsId) ? obsId : ""} onChange={(e) => { setObsId(e.target.value); setMsg(null); }}><option value="">— aucune —</option>{list.map((o) => <option key={o.id} value={o.id}>{obsLabel(o)}</option>)}</select></Field>
+            <Field label="Météo de la récolte"><select className="pcms-select" value={(obsId === CAPTAGE && capture) || list.some((o) => o.id === obsId) ? obsId : ""} onChange={(e) => { setObsId(e.target.value); setMsg(null); }}><option value="">— aucune —</option>{capture && <option value={CAPTAGE}>Au captage du point : {obsLabel(capture)}</option>}{list.map((o) => <option key={o.id} value={o.id}>{obsLabel(o)}</option>)}</select></Field>
           </div>
-          {!list.length && <p className="pcms-hint">Aucune observation pour ce point : ajoutez-en une ci-dessus.</p>}
+          {!list.length && !capture && <p className="pcms-hint">Aucune météo pour ce point : captez-le ou ajoutez une observation ci-dessus.</p>}
           {saved && <p className="pcms-hint">Déjà enregistrée dans la récolte : {[saved.date ? fmtDate(saved.date) : "", saved.conditions, saved.temperatureC != null ? `${saved.temperatureC} °C` : "", saved.humidityPct != null ? `${saved.humidityPct} %` : "", saved.wind].filter(Boolean).join(" · ") || "saisie manuelle antérieure"}</p>}
           <div className="pcms-actions">
             <button type="button" className="pcms-btn pcms-btn-primary" disabled={busy || !harvestId || !site} onClick={save}>{busy ? "Enregistrement…" : "Enregistrer le point et la météo de la récolte"}</button>
@@ -219,6 +235,10 @@ export default function TerrainTab({ snap, run, ui }) {
     setSynthMsg({ ok: true, text: "Informations relatives au rucher enregistrées. Le point GPS n'a pas été modifié." });
     return true;
   };
+  const cancelSynthesis = () => {
+    if (synthDirty && !window.confirm("Annuler les modifications non enregistrées de la synthèse ?")) return;
+    setPoint(joinParts(point, base)); setSynthMsg(null); synthEdit.view();
+  };
   // Bouton de fin de formulaire : les informations du rucher et, si elle est ouverte, l'observation météo.
   const saveInformation = async () => { if ((!synthDirty || await saveSynthesis()) && obs) await saveObs(); };
   const pickOnMap = (pt) => {
@@ -354,15 +374,10 @@ export default function TerrainTab({ snap, run, ui }) {
       <h2 className="tt-part">II. Synthèse suite au captage du point GPSGM du rucher</h2>
       {point ? (
         <div data-testid="gpsgm-synthese">
-          {point.id ? (
-            <ModeBar mode={synthMode} busy={busy} dirty={synthDirty} saveLabel={SAVE_INFO} editLabel="Modifier les informations du rucher"
-              onEdit={() => { setSynthMsg(null); synthEdit.edit(); }} onSave={saveSynthesis}
-              onCancel={() => {
-                if (synthDirty && !window.confirm("Annuler les modifications non enregistrées de la synthèse ?")) return;
-                setPoint(joinParts(point, base)); setSynthMsg(null); synthEdit.view();
-              }} />
-          ) : <p className="pcms-hint">Remplie par le captage. Enregistrez d&apos;abord le point GPSGM (partie I) ; la synthèse s&apos;enregistre ensuite ici, séparément.</p>}
-          {synthMsg && <p className={synthMsg.ok ? "pcms-notice" : "pcms-error"} role={synthMsg.ok ? "status" : "alert"}>{synthMsg.text}</p>}
+          {/* En édition, « Enregistrer » et « Annuler » sont à la fin du formulaire. */}
+          {point.id ? synthMode === "view" && (
+            <ModeBar mode="view" editLabel="Modifier les informations du rucher" onEdit={() => { setSynthMsg(null); synthEdit.edit(); }} />
+          ) : <p className="pcms-hint">Remplie par le captage. Enregistrez d&apos;abord le point GPSGM (partie I) ; la synthèse s&apos;enregistre ensuite à la fin du formulaire, séparément.</p>}
           <ModeFieldset mode={synthMode}>
             <GpsgmSynthesisForm value={point} onChange={setPoint} ApiarySheet={ApiarySheet} Field={Field} />
           </ModeFieldset>
@@ -430,6 +445,8 @@ export default function TerrainTab({ snap, run, ui }) {
         <div className="gm-box" data-testid="rucher-fin">
           <div className="pcms-actions" style={{ marginTop: 0 }}>
             <button type="button" className="pcms-btn pcms-btn-primary" disabled={busy || !point.id || !(synthDirty || obs)} onClick={saveInformation}>{busy ? "Enregistrement…" : SAVE_INFO}</button>
+            {point.id && synthMode === "edit" && <button type="button" className="pcms-btn" disabled={busy} onClick={cancelSynthesis}>Annuler</button>}
+            {synthDirty && <span className="pcms-hint gm-dirty" role="status">Modifications non enregistrées</span>}
           </div>
           <p className="pcms-hint" style={{ margin: 0 }}>{!point.id ? "Enregistrez d'abord la localisation globale du rucher (partie I)." : synthDirty || obs ? "Enregistre la partie II et l'observation météo ouverte. Le point GPS n'est pas modifié." : "Aucune modification à enregistrer."}</p>
           {synthMsg && <p className={synthMsg.ok ? "pcms-notice" : "pcms-error"} role={synthMsg.ok ? "status" : "alert"}>{synthMsg.text}</p>}

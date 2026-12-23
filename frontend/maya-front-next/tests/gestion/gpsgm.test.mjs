@@ -350,6 +350,8 @@ test("SÉPARATION 22/12 : à l'écran, une partie modifiée n'est ni perdue ni e
   assert.ok(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `ordre des parties : ${order}`);
   assert.match(tt, /"Enregistrer la localisation globale du rucher \(point GPSGM\)"/);
   assert.match(tt, /"Enregistrer les informations relatives au rucher"/);
+  assert.equal(tt.match(/SAVE_INFO/g).length, 2, "un seul bouton, à la fin du formulaire");
+  assert.ok(tt.indexOf("onClick={cancelSynthesis}") > tt.indexOf("rucher-fin"));
 });
 
 test("RÉCOLTE 22/12 : « Enregistrer la récolte » suit le bilan de répartition des bocaux", () => {
@@ -368,6 +370,7 @@ test("LISIBILITÉ 22/12 : aucun texte blanc atténué dans la Gestion, les rappo
 test("RÉCOLTE 22/12 : point GPSGM et météo se choisissent dans l'onglet 1, plus dans la page des récoltes", async () => {
   const hf = src("HarvestFlow.jsx"), tt = src("TerrainTab.jsx");
   assert.doesNotMatch(hf, /Point GPSGM et météo de la récolte|HarvestHives|linkObservation/);
+  assert.match(tt, /value=\{CAPTAGE\}>Au captage du point/);
   assert.match(tt, /Observation météo de la récolte/); assert.match(tt, /<HarvestHives/);
   const a = await r("saveGpsPoint", { name: "Météo A", lat: "-21.1", lon: "55.4" }), b = await r("saveGpsPoint", { name: "Météo B", lat: "-21.3", lon: "55.6" });
   const oa = await r("saveObservation", { siteId: a.id, date: "2026-12-01", conditions: "Ensoleillé" }), ob = await r("saveObservation", { siteId: b.id, date: "2026-12-02", conditions: "Pluie" });
